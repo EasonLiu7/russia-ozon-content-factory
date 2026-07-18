@@ -221,7 +221,11 @@ class AuthenticationService:
             raise AuthenticationUnavailable() from error
 
         account = self._accounts.account_by_email(normalized_email)
-        password_hash = account.password_hash if account is not None else DUMMY_PASSWORD_HASH
+        password_hash = (
+            account.password_hash
+            if account is not None and account.is_active
+            else DUMMY_PASSWORD_HASH
+        )
         password_valid = self._passwords.verify(password, password_hash)
         if account is None or not account.is_active or not password_valid:
             self._record_failure(email=normalized_email, source=source, account=account)

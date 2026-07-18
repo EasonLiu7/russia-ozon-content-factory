@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -7,6 +7,7 @@ from app.core.security import PasswordService
 from app.modules.accounts.models import Account, AccountRole, Role
 from app.modules.accounts.repository import AccountRepository
 from app.modules.accounts.service import (
+    DUMMY_PASSWORD_HASH,
     AuthenticationFailed,
     AuthenticationService,
     AuthenticationUnavailable,
@@ -40,12 +41,14 @@ class UnavailableRedis(FakeRedis):
 class CountingPasswordService:
     delegate: PasswordService
     verify_calls: int = 0
+    verified_hashes: list[str] = field(default_factory=list)
 
     def hash(self, raw: str) -> str:
         return self.delegate.hash(raw)
 
     def verify(self, raw: str, encoded: str) -> bool:
         self.verify_calls += 1
+        self.verified_hashes.append(encoded)
         return self.delegate.verify(raw, encoded)
 
 
@@ -109,6 +112,7 @@ def test_successful_login_issues_session_and_clears_email_failure_counter(
 
     assert issued.expires_at > issued.created_at
     assert password_service.verify_calls == 1
+    assert password_service.verified_hashes == [owner.password_hash]
     assert session_issuer.resolve(raw_token=issued.raw_token) == owner.to_principal()
 
 
@@ -139,6 +143,10 @@ def test_each_failed_authentication_path_verifies_exactly_once(
 
     assert failure.value.code == "AUTHENTICATION_FAILED"
     assert password_service.verify_calls == 1
+    expected_hash = (
+        owner.password_hash if failure_kind == "wrong_password" else DUMMY_PASSWORD_HASH
+    )
+    assert password_service.verified_hashes == [expected_hash]
 
 
 def test_unavailable_rate_limiter_fails_closed_before_password_verification(session, owner: Account) -> None:
