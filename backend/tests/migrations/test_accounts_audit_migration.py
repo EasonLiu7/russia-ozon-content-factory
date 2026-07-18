@@ -21,11 +21,11 @@ def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
     return {tuple(item["column_names"]) for item in items}  # type: ignore[arg-type]
 
 
-def test_initial_migration_revision_is_registered() -> None:
+def test_current_migration_revision_is_registered() -> None:
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_current_head() == "0001_accounts_sessions_audit"
+    assert script.get_current_head() == "0002_upload_batches_items"
 
 
 def test_role_enum_persists_lowercase_business_values() -> None:

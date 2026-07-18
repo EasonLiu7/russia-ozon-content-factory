@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.core.database import Base
 from app.modules.accounts.models import Account, AccountRole, AuthSession  # noqa: F401
 from app.modules.audit.models import AuditEvent  # noqa: F401
+from app.modules.storage.models import UploadBatch, UploadItem  # noqa: F401
 
 config = context.config
 
