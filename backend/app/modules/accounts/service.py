@@ -3,9 +3,9 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from collections.abc import Callable
 from typing import Protocol, TypeVar
 
 from redis.exceptions import RedisError
@@ -20,6 +20,13 @@ SESSION_TTL_SECONDS = 43_200
 EMAIL_LIMIT = 10
 SOURCE_LIMIT = 5
 WINDOW_SECONDS = 900
+RATE_LIMIT_INCREMENT_LUA = """
+local value = redis.call("INCR", KEYS[1])
+if value == 1 then
+    redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return value
+"""
 Value = TypeVar("Value")
 
 
@@ -44,8 +51,8 @@ class SessionIssuer(Protocol):
 
 class DatabaseSessionIssuer:
     def __init__(self, *, session: Session, ttl_seconds: int = SESSION_TTL_SECONDS) -> None:
-        if not 1 <= ttl_seconds <= SESSION_TTL_SECONDS:
-            raise ValueError("session TTL must be between 1 and 43,200 seconds")
+        if ttl_seconds != SESSION_TTL_SECONDS:
+            raise ValueError("session TTL must be exactly 43,200 seconds")
         self.session = session
         self._repository = AccountRepository(session)
         self._ttl = timedelta(seconds=ttl_seconds)
@@ -104,9 +111,7 @@ class LoginRateLimiter(Protocol):
 
 
 class RedisClient(Protocol):
-    def incr(self, key: str) -> int: ...
-
-    def expire(self, key: str, seconds: int) -> bool: ...
+    def eval(self, script: str, numkeys: int, *keys_and_args: str | int) -> int: ...
 
     def get(self, key: str) -> bytes | str | int | None: ...
 
@@ -131,10 +136,9 @@ class RedisLoginRateLimiter:
         return self._count(self._email_key(email)) >= EMAIL_LIMIT
 
     def _increment(self, key: str) -> int:
-        value = int(self._run(lambda: self._redis.incr(key)))
-        if value == 1:
-            self._run(lambda: self._redis.expire(key, WINDOW_SECONDS))
-        return value
+        return self._run(
+            lambda: self._redis.eval(RATE_LIMIT_INCREMENT_LUA, 1, key, WINDOW_SECONDS)
+        )
 
     def _count(self, key: str) -> int:
         value = self._run(lambda: self._redis.get(key))

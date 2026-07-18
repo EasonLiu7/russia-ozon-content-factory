@@ -38,6 +38,11 @@ def test_raw_session_token_is_never_persisted(session, account: Account) -> None
     assert issued.expires_at - issued.created_at == timedelta(seconds=43_200)
 
 
+def test_session_issuer_rejects_any_ttl_other_than_twelve_hours(session) -> None:
+    with pytest.raises(ValueError, match="exactly 43,200"):
+        DatabaseSessionIssuer(session=session, ttl_seconds=3_600)
+
+
 def test_logout_revokes_session_immediately(
     session_issuer: DatabaseSessionIssuer, account: Account
 ) -> None:

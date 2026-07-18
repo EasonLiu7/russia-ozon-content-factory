@@ -27,8 +27,9 @@ def test_production_requires_https_origin() -> None:
         Settings(_env_file=None, **values)
 
 
-def test_session_ttl_cannot_exceed_twelve_hours() -> None:
-    values = production_values() | {"session_ttl_seconds": 43_201}
+@pytest.mark.parametrize("ttl_seconds", [3_600, 43_201])
+def test_session_ttl_must_be_exactly_twelve_hours(ttl_seconds: int) -> None:
+    values = production_values() | {"session_ttl_seconds": ttl_seconds}
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **values)
 

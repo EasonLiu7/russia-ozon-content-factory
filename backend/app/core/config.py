@@ -1,7 +1,8 @@
 from enum import StrEnum
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, model_validator
+from pydantic import AnyHttpUrl, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -20,7 +21,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://ozon:change-me@127.0.0.1:5432/ozon"
     redis_url: str = "redis://127.0.0.1:6379/0"
     app_origin: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:5173")
-    session_ttl_seconds: int = Field(default=43_200, ge=1, le=43_200)
+    session_ttl_seconds: Literal[43_200] = 43_200
     session_cookie_secure: bool = False
 
     @model_validator(mode="after")
