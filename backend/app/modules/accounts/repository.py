@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
-from app.modules.accounts.models import Account, AuthSession
+from app.modules.accounts.models import Account, AccountRole, AuthSession, Role
 
 
 class AccountRepository:
@@ -30,6 +30,39 @@ class AccountRepository:
         self._session.add(auth_session)
         self._session.flush()
         return auth_session
+
+    def count(self) -> int:
+        return int(self._session.scalar(select(func.count()).select_from(Account)) or 0)
+
+    def account_by_email(self, email_normalized: str) -> Account | None:
+        statement = (
+            select(Account)
+            .options(joinedload(Account.roles))
+            .where(Account.email_normalized == email_normalized)
+        )
+        return self._session.execute(statement).unique().scalar_one_or_none()
+
+    def create_account(
+        self, *, email_normalized: str, password_hash: str, roles: tuple[Role, ...]
+    ) -> Account:
+        account = Account(email_normalized=email_normalized, password_hash=password_hash)
+        account.roles = [AccountRole(role=role) for role in roles]
+        self._session.add(account)
+        self._session.flush()
+        return account
+
+    def update_password(self, *, account: Account, password_hash: str, changed_at: datetime) -> None:
+        account.password_hash = password_hash
+        account.password_changed_at = changed_at
+        self._session.flush()
+
+    def revoke_sessions_for_account(self, *, account_id: UUID, revoked_at: datetime) -> None:
+        self._session.execute(
+            update(AuthSession)
+            .where(AuthSession.account_id == account_id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=revoked_at)
+        )
+        self._session.flush()
 
     def auth_session_by_digest(self, token_digest: str) -> AuthSession | None:
         statement = (

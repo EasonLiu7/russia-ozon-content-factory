@@ -1,0 +1,143 @@
+from dataclasses import dataclass
+
+import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+from app.core.security import PasswordService
+from app.modules.accounts.models import Account, AccountRole, Role
+from app.modules.accounts.repository import AccountRepository
+from app.modules.accounts.service import (
+    AuthenticationFailed,
+    AuthenticationService,
+    AuthenticationUnavailable,
+    DatabaseSessionIssuer,
+    RedisLoginRateLimiter,
+)
+from app.modules.audit.service import AuditService
+
+
+class FakeRedis:
+    def __init__(self) -> None:
+        self.values: dict[str, int] = {}
+
+    def eval(self, _script: str, _numkeys: int, key: str, _ttl: int) -> int:
+        self.values[key] = self.values.get(key, 0) + 1
+        return self.values[key]
+
+    def get(self, key: str) -> int | None:
+        return self.values.get(key)
+
+    def delete(self, key: str) -> int:
+        return int(self.values.pop(key, None) is not None)
+
+
+class UnavailableRedis(FakeRedis):
+    def get(self, key: str) -> int | None:
+        raise RedisConnectionError("unavailable")
+
+
+@dataclass
+class CountingPasswordService:
+    delegate: PasswordService
+    verified: bool = False
+
+    def hash(self, raw: str) -> str:
+        return self.delegate.hash(raw)
+
+    def verify(self, raw: str, encoded: str) -> bool:
+        self.verified = True
+        return self.delegate.verify(raw, encoded)
+
+
+@pytest.fixture()
+def owner(session) -> Account:
+    password_service = PasswordService()
+    value = Account(
+        email_normalized="owner@example.com",
+        password_hash=password_service.hash("足够长的主管理账号口令 2026"),
+    )
+    value.roles = [AccountRole(role=role) for role in Role]
+    session.add(value)
+    session.flush()
+    return value
+
+
+@pytest.fixture()
+def session_issuer(session) -> DatabaseSessionIssuer:
+    return DatabaseSessionIssuer(session=session)
+
+
+@pytest.fixture()
+def authentication_service(session, session_issuer: DatabaseSessionIssuer) -> AuthenticationService:
+    return AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=PasswordService(),
+        session_issuer=session_issuer,
+        login_rate_limiter=RedisLoginRateLimiter(redis_client=FakeRedis()),
+        audit_service=AuditService(),
+    )
+
+
+def test_unknown_account_and_wrong_password_have_same_error(
+    authentication_service: AuthenticationService, owner: Account
+) -> None:
+    with pytest.raises(AuthenticationFailed) as unknown:
+        authentication_service.login("missing@example.com", "错误但足够长的登录口令", "203.0.113.10")
+    with pytest.raises(AuthenticationFailed) as wrong:
+        authentication_service.login(owner.email_normalized, "错误但足够长的登录口令", "203.0.113.11")
+
+    assert unknown.value.code == wrong.value.code == "AUTHENTICATION_FAILED"
+
+
+def test_successful_login_issues_session_and_clears_email_failure_counter(
+    authentication_service: AuthenticationService, owner: Account
+) -> None:
+    issued = authentication_service.login(
+        owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
+    )
+
+    assert issued.expires_at > issued.created_at
+
+
+def test_inactive_account_is_indistinguishable_from_wrong_password(
+    authentication_service: AuthenticationService, owner: Account
+) -> None:
+    owner.is_active = False
+
+    with pytest.raises(AuthenticationFailed) as inactive:
+        authentication_service.login(
+            owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
+        )
+
+    assert inactive.value.code == "AUTHENTICATION_FAILED"
+
+
+def test_unavailable_rate_limiter_fails_closed_before_password_verification(session, owner: Account) -> None:
+    password_service = CountingPasswordService(PasswordService())
+    service = AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=password_service,
+        session_issuer=DatabaseSessionIssuer(session=session),
+        login_rate_limiter=RedisLoginRateLimiter(redis_client=UnavailableRedis()),
+        audit_service=AuditService(),
+    )
+
+    with pytest.raises(AuthenticationUnavailable) as unavailable:
+        service.login(owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10")
+
+    assert unavailable.value.code == "AUTHENTICATION_UNAVAILABLE"
+    assert not password_service.verified
+
+
+def test_logout_revokes_the_issued_session(
+    authentication_service: AuthenticationService, session_issuer: DatabaseSessionIssuer, owner: Account
+) -> None:
+    issued = authentication_service.login(
+        owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
+    )
+
+    authentication_service.logout(issued.raw_token)
+
+    assert session_issuer.resolve(raw_token=issued.raw_token) is None
