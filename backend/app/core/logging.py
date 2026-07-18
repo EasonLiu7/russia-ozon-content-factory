@@ -9,7 +9,17 @@ REDACTED = "[REDACTED]"
 _STANDARD_LOG_RECORD_KEYS = frozenset(logging.makeLogRecord({}).__dict__)
 
 
+def _contains_sensitive_marker(value: str) -> bool:
+    normalized = _normalized_key(value)
+    return any(marker in normalized for marker in SENSITIVE_KEYS)
+
+
 def _sanitize_log_value(value: object) -> object:
+    if isinstance(value, str):
+        return REDACTED if _contains_sensitive_marker(value) else value
+    if isinstance(value, (bytes, bytearray)):
+        decoded = bytes(value).decode("utf-8", errors="ignore")
+        return REDACTED if _contains_sensitive_marker(decoded) else value
     if isinstance(value, Mapping):
         return {
             key: REDACTED
@@ -20,11 +30,6 @@ def _sanitize_log_value(value: object) -> object:
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         return [_sanitize_log_value(item) for item in value]
     return value
-
-
-def _contains_sensitive_marker(value: str) -> bool:
-    normalized = _normalized_key(value)
-    return any(marker in normalized for marker in SENSITIVE_KEYS)
 
 
 def _sanitize_log_argument(value: object) -> object:

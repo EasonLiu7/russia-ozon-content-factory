@@ -134,3 +134,65 @@ def test_exception_text_is_replaced_by_safe_type_metadata() -> None:
     assert payload["exception_type"] == "RuntimeError"
     assert "exception-password" not in formatted
     assert "exception-session" not in formatted
+
+
+def test_sensitive_strings_in_whitelisted_extra_fields_are_redacted() -> None:
+    record = logging.LogRecord(
+        name="app.security",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="request completed",
+        args=(),
+        exc_info=None,
+    )
+    record.path = "/api/v1/token=path-raw-secret"
+    record.request_id = "password=request-id-raw"
+    record.method = "session=method-raw"
+
+    assert SensitiveDataFilter().filter(record)
+    formatted = StructuredFormatter().format(record)
+    payload = json.loads(formatted)
+    assert payload["path"] == "[REDACTED]"
+    assert payload["request_id"] == "[REDACTED]"
+    assert payload["method"] == "[REDACTED]"
+    assert "path-raw-secret" not in formatted
+    assert "request-id-raw" not in formatted
+    assert "method-raw" not in formatted
+
+
+def test_sensitive_strings_in_nested_extra_sequences_are_redacted() -> None:
+    record = logging.LogRecord(
+        name="app.security",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="request completed",
+        args=(),
+        exc_info=None,
+    )
+    record.context = {
+        "values": ["safe-value", "token=nested-raw", b"password=nested-bytes-raw"],
+    }
+
+    assert SensitiveDataFilter().filter(record)
+    assert record.context == {
+        "values": ["safe-value", "[REDACTED]", "[REDACTED]"],
+    }
+
+
+def test_safe_path_extra_is_preserved() -> None:
+    record = logging.LogRecord(
+        name="app.security",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="request completed",
+        args=(),
+        exc_info=None,
+    )
+    record.path = "/api/v1/auth/me"
+
+    assert SensitiveDataFilter().filter(record)
+    payload = json.loads(StructuredFormatter().format(record))
+    assert payload["path"] == "/api/v1/auth/me"
