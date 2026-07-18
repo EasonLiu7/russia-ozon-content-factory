@@ -14,6 +14,18 @@ def test_password_round_trip_uses_argon2id() -> None:
     assert service.verify(raw, encoded)
 
 
+def test_password_verify_rejects_wrong_password() -> None:
+    service = PasswordService()
+    encoded = service.hash("这是一条足够长的安全口令 2026")
+
+    assert not service.verify("这是另一条足够长的安全口令 2026", encoded)
+
+
+@pytest.mark.parametrize("encoded", ["not-a-password-hash", "$argon2id$broken"])
+def test_password_verify_rejects_malformed_or_unknown_hash(encoded: str) -> None:
+    assert not PasswordService().verify("这是一条足够长的安全口令 2026", encoded)
+
+
 @pytest.mark.parametrize("raw", ["短密码", "x" * 129, "valid-length-but\nnewline"])
 def test_password_policy_rejects_out_of_bounds_or_non_printable(raw: str) -> None:
     with pytest.raises(PasswordPolicyError):
