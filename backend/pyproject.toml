@@ -1,0 +1,37 @@
+[project]
+name = "ozon-content-factory-backend"
+version = "0.1.0"
+description = "俄罗斯 Ozon 商品内容工厂后端服务"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic==1.15.2",
+    "boto3==1.38.23",
+    "celery==5.5.3",
+    "fastapi==0.115.12",
+    "psycopg[binary]==3.2.6",
+    "pydantic-settings==2.9.1",
+    "redis==5.2.1",
+    "sqlalchemy==2.0.40",
+    "uvicorn[standard]==0.34.2",
+]
+
+[dependency-groups]
+dev = [
+    "httpx==0.28.1",
+    "mypy==1.15.0",
+    "pytest==8.3.5",
+    "ruff==0.11.10",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["app"]

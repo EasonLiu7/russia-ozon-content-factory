@@ -1,0 +1,13 @@
+services:
+  backend:
+    build:
+      target: test
+    command: ["uv", "run", "pytest", "-q"]
+    restart: "no"
+  worker:
+    profiles: ["manual"]
+  frontend:
+    command: ["npm", "test", "--", "--run"]
+    restart: "no"
+  caddy:
+    profiles: ["manual"]

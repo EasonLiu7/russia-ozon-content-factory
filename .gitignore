@@ -1,6 +1,7 @@
 # 隔离工作树
 .worktrees/
 worktrees/
+.superpowers/
 
 # 密钥与本地配置
 .env
