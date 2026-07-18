@@ -1,3 +1,4 @@
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -47,5 +48,18 @@ def test_object_key_rejects_noncanonical_sha256(sha256: str) -> None:
             supplier_product_id="123456",
             snapshot_id=uuid4(),
             sha256=sha256,
+            content_type="image/jpeg",
+        )
+
+
+@pytest.mark.parametrize(
+    "snapshot_id", ["../../other-object", "11111111-1111-4111-8111-111111111111/.."]
+)
+def test_object_key_rejects_non_uuid_snapshot_id(snapshot_id: str) -> None:
+    with pytest.raises(InvalidUploadDeclaration):
+        original_object_key(
+            supplier_product_id="123456",
+            snapshot_id=cast(UUID, snapshot_id),
+            sha256="b" * 64,
             content_type="image/jpeg",
         )

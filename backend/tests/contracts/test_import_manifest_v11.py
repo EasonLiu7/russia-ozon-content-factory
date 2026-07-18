@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 import pytest
 
 
@@ -47,7 +47,7 @@ def valid_manifest() -> dict[str, object]:
 
 
 def validation_errors(instance: dict[str, object]) -> list[object]:
-    validator = Draft202012Validator(load_schema(SCHEMA_PATH))
+    validator = Draft202012Validator(load_schema(SCHEMA_PATH), format_checker=FormatChecker())
     return list(validator.iter_errors(instance))
 
 
@@ -74,6 +74,15 @@ def test_v11_schema_rejects_video_mp4_in_assets() -> None:
     assert validation_errors(manifest)
 
 
+def test_v11_schema_rejects_video_kind_in_assets() -> None:
+    manifest = valid_manifest()
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    assets[0]["kind"] = "video"
+
+    assert validation_errors(manifest)
+
+
 @pytest.mark.parametrize(
     "source_url",
     [
@@ -82,6 +91,21 @@ def test_v11_schema_rejects_video_mp4_in_assets() -> None:
     ],
 )
 def test_v11_schema_rejects_video_source_urls_with_query_or_fragment(source_url: str) -> None:
+    manifest = valid_manifest()
+    manifest["video_sources"] = [{"source_url": source_url}]
+
+    assert validation_errors(manifest)
+
+
+@pytest.mark.parametrize(
+    "source_url",
+    [
+        "http://video.example.com/source.mp4",
+        "https//video.example.com/source.mp4",
+        "https://not a valid url",
+    ],
+)
+def test_v11_schema_rejects_non_https_or_invalid_video_source_urls(source_url: str) -> None:
     manifest = valid_manifest()
     manifest["video_sources"] = [{"source_url": source_url}]
 

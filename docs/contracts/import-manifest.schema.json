@@ -275,7 +275,7 @@
         "source_url": {
           "type": "string",
           "format": "uri",
-          "pattern": "^https://[^?#]+$",
+          "pattern": "^https://[^\\s/?#]+(?:/[^\\s?#]*)?$",
           "maxLength": 2048
         }
       }

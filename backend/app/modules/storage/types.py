@@ -65,6 +65,8 @@ def original_object_key(
     """Build the only permitted content-addressed key for an original image."""
     if not _SUPPLIER_PRODUCT_ID_PATTERN.fullmatch(supplier_product_id):
         raise InvalidUploadDeclaration("supplier product ID must be a 1688 numeric identifier")
+    if not isinstance(snapshot_id, UUID):
+        raise InvalidUploadDeclaration("snapshot ID must be a UUID")
     if not _SHA256_PATTERN.fullmatch(sha256):
         raise InvalidUploadDeclaration("SHA-256 must be 64 lowercase hexadecimal characters")
     try:
