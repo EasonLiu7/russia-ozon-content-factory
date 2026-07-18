@@ -7,11 +7,11 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：独立 GitHub Private 仓库已建立并核验，待创建可重复工程骨架
+- 当前门禁：Task 2 可重复工程骨架已完成并通过技术验证，待用户验收
 - 当前分支：`codex/p0-s01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库只有设计、阶段真源、架构决策草案和导入契约，还没有业务代码，也不会调用 OpenAI 或写入 Ozon。
+当前仓库已经具备 FastAPI 健康接口、React 管理端壳、锁定依赖、七服务 Docker Compose 拓扑和 Caddy 同源入口；尚未实现业务模块，不会调用 OpenAI 或写入 Ozon。
 
 ## P0 交付路线
 
@@ -45,4 +45,4 @@
 1. [x] 创建项目独立 GitHub Private 仓库并验证可见性为 `PRIVATE`。
 2. [x] 把 `Codex必读/06-当前阶段实施真源.md` 状态更新为“已批准实施”。
 
-下一步只执行 Task 2“创建独立私库与可重复工程骨架”，不自动进入权限、存储或业务模块。
+Task 2 已完成。用户验收后，下一步只执行 Task 3“建立配置、单账号权限与审计基础”，不自动进入存储或业务导入模块。
