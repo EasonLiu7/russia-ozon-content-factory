@@ -53,7 +53,7 @@ def sanitize_audit_payload(value: object, *, depth: int = 0) -> object:
     raise TypeError("unsupported audit payload type")
 
 
-def canonical_digest(value: object) -> str:
+def _canonical_audit_payload(value: object) -> tuple[object, bytes]:
     sanitized = sanitize_audit_payload(value)
     encoded = json.dumps(
         sanitized,
@@ -64,7 +64,19 @@ def canonical_digest(value: object) -> str:
     ).encode()
     if len(encoded) > 16_384:
         raise ValueError("audit payload exceeds maximum byte size")
+    return sanitized, encoded
+
+
+def canonical_digest(value: object) -> str:
+    _, encoded = _canonical_audit_payload(value)
     return hashlib.sha256(encoded).hexdigest()
+
+
+def validate_audit_context(value: object) -> dict[str, object]:
+    sanitized, _ = _canonical_audit_payload(value)
+    if not isinstance(sanitized, dict):
+        raise TypeError("audit context must be an object")
+    return sanitized
 
 
 @dataclass(frozen=True)
@@ -81,9 +93,7 @@ class AuditEventDraft:
 
 class AuditService:
     def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
-        context = sanitize_audit_payload(draft.context)
-        if not isinstance(context, dict):
-            raise TypeError("audit context must be an object")
+        context = validate_audit_context(draft.context)
 
         event = AuditEvent(
             actor_id=draft.actor_id,

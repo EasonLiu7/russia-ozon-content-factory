@@ -3,8 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Uuid, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Uuid, event, func
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from app.core.database import Base
 
@@ -26,3 +27,14 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+@event.listens_for(AuditEvent, "before_insert")
+@event.listens_for(AuditEvent, "before_update")
+def _validate_audit_context_before_persist(
+    _mapper: Mapper[AuditEvent], _connection: Connection, target: AuditEvent
+) -> None:
+    # Mapper events must not call session APIs; assignment only normalizes validated data.
+    from app.modules.audit.service import validate_audit_context
+
+    target.context = validate_audit_context(target.context)
