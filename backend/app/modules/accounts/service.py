@@ -24,6 +24,9 @@ SESSION_TTL_SECONDS = 43_200
 EMAIL_LIMIT = 10
 SOURCE_LIMIT = 5
 WINDOW_SECONDS = 900
+DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$hI/Z6DOKn0giH+a9T8SDYQ$Z7KveBrOb7b6v2jbHaFimniux7tMas2VRxenPcaXU4k"
+)
 RATE_LIMIT_INCREMENT_LUA = """
 local value = redis.call("INCR", KEYS[1])
 if value == 1 then
@@ -218,9 +221,9 @@ class AuthenticationService:
             raise AuthenticationUnavailable() from error
 
         account = self._accounts.account_by_email(normalized_email)
-        if account is None or not account.is_active or not self._passwords.verify(
-            password, account.password_hash
-        ):
+        password_hash = account.password_hash if account is not None else DUMMY_PASSWORD_HASH
+        password_valid = self._passwords.verify(password, password_hash)
+        if account is None or not account.is_active or not password_valid:
             self._record_failure(email=normalized_email, source=source, account=account)
             raise AuthenticationFailed()
 

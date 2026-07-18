@@ -39,13 +39,13 @@ class UnavailableRedis(FakeRedis):
 @dataclass
 class CountingPasswordService:
     delegate: PasswordService
-    verified: bool = False
+    verify_calls: int = 0
 
     def hash(self, raw: str) -> str:
         return self.delegate.hash(raw)
 
     def verify(self, raw: str, encoded: str) -> bool:
-        self.verified = True
+        self.verify_calls += 1
         return self.delegate.verify(raw, encoded)
 
 
@@ -91,26 +91,54 @@ def test_unknown_account_and_wrong_password_have_same_error(
 
 
 def test_successful_login_issues_session_and_clears_email_failure_counter(
-    authentication_service: AuthenticationService, owner: Account
+    session, session_issuer: DatabaseSessionIssuer, owner: Account
 ) -> None:
-    issued = authentication_service.login(
+    password_service = CountingPasswordService(PasswordService())
+    service = AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=password_service,
+        session_issuer=session_issuer,
+        login_rate_limiter=RedisLoginRateLimiter(redis_client=FakeRedis()),
+        audit_service=AuditService(),
+    )
+
+    issued = service.login(
         owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
     )
 
     assert issued.expires_at > issued.created_at
+    assert password_service.verify_calls == 1
+    assert session_issuer.resolve(raw_token=issued.raw_token) == owner.to_principal()
 
 
-def test_inactive_account_is_indistinguishable_from_wrong_password(
-    authentication_service: AuthenticationService, owner: Account
+@pytest.mark.parametrize("failure_kind", ["unknown", "inactive", "wrong_password"])
+def test_each_failed_authentication_path_verifies_exactly_once(
+    session, session_issuer: DatabaseSessionIssuer, owner: Account, failure_kind: str
 ) -> None:
-    owner.is_active = False
+    password_service = CountingPasswordService(PasswordService())
+    service = AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=password_service,
+        session_issuer=session_issuer,
+        login_rate_limiter=RedisLoginRateLimiter(redis_client=FakeRedis()),
+        audit_service=AuditService(),
+    )
+    email = owner.email_normalized
+    password = "足够长的主管理账号口令 2026"
+    if failure_kind == "unknown":
+        email = "missing@example.com"
+    elif failure_kind == "inactive":
+        owner.is_active = False
+    else:
+        password = "错误但足够长的登录口令"
 
-    with pytest.raises(AuthenticationFailed) as inactive:
-        authentication_service.login(
-            owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
-        )
+    with pytest.raises(AuthenticationFailed) as failure:
+        service.login(email, password, "203.0.113.10")
 
-    assert inactive.value.code == "AUTHENTICATION_FAILED"
+    assert failure.value.code == "AUTHENTICATION_FAILED"
+    assert password_service.verify_calls == 1
 
 
 def test_unavailable_rate_limiter_fails_closed_before_password_verification(session, owner: Account) -> None:
@@ -128,7 +156,7 @@ def test_unavailable_rate_limiter_fails_closed_before_password_verification(sess
         service.login(owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10")
 
     assert unavailable.value.code == "AUTHENTICATION_UNAVAILABLE"
-    assert not password_service.verified
+    assert password_service.verify_calls == 0
 
 
 def test_logout_revokes_the_issued_session(
