@@ -5,13 +5,14 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.core.database import Base
+from app.modules.accounts.models import Account, AccountRole, AuthSession  # noqa: F401
+from app.modules.audit.models import AuditEvent  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Task 3 ORM modules are imported here as their models are introduced.
 target_metadata = Base.metadata
 
 

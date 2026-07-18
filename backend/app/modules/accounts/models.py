@@ -69,7 +69,13 @@ class AccountRole(Base):
         Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
     )
     role: Mapped[Role] = mapped_column(
-        Enum(Role, native_enum=False, create_constraint=True), primary_key=True
+        Enum(
+            Role,
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum_class: [item.value for item in enum_class],
+        ),
+        primary_key=True,
     )
 
     account: Mapped[Account] = relationship(back_populates="roles")
