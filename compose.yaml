@@ -44,6 +44,7 @@ services:
     restart: unless-stopped
 
   backend:
+    image: ${BACKEND_IMAGE:-ozon-content-factory-backend:0.1.0}
     build:
       context: ./backend
     environment:
@@ -61,18 +62,20 @@ services:
     restart: unless-stopped
 
   worker:
-    build:
-      context: ./backend
+    image: ${BACKEND_IMAGE:-ozon-content-factory-backend:0.1.0}
     command: ["uv", "run", "celery", "--broker", "${REDIS_URL:?set REDIS_URL in .env}", "worker", "--loglevel=INFO"]
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
     depends_on:
+      backend:
+        condition: service_started
       redis:
         condition: service_healthy
     restart: unless-stopped
 
   frontend:
+    image: ${FRONTEND_IMAGE:-ozon-content-factory-frontend:0.1.0}
     build:
       context: ./frontend
     restart: unless-stopped

@@ -1,0 +1,14 @@
+.env*
+node_modules/
+dist/
+coverage/
+.vite/
+.cache/
+playwright-report/
+test-results/
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+.git/
