@@ -1,0 +1,53 @@
+from uuid import uuid4
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base
+from app.modules.accounts.models import Account
+from app.modules.audit.models import AuditEvent
+from app.modules.audit.service import AuditEventDraft, AuditService, canonical_digest
+
+
+def test_digest_is_stable_for_key_order() -> None:
+    assert canonical_digest({"b": 2, "a": 1}) == canonical_digest({"a": 1, "b": 2})
+
+
+def test_digest_changes_when_value_changes() -> None:
+    assert canonical_digest({"a": 1}) != canonical_digest({"a": 2})
+
+
+def test_append_adds_audit_event_without_committing() -> None:
+    engine = create_engine(
+        "sqlite+pysqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine, tables=[Account.__table__, AuditEvent.__table__])
+    commits = 0
+
+    def count_commit(*_: object) -> None:
+        nonlocal commits
+        commits += 1
+
+    with Session(engine) as session:
+        event.listen(session, "after_commit", count_commit)
+        draft = AuditEventDraft(
+            actor_id=uuid4(),
+            action="account.initialized",
+            entity_type="account",
+            entity_id="account-1",
+            request_id="request-1",
+            before=None,
+            after={"roles": ["operator", "reviewer", "publisher"]},
+            context={"source": "cli"},
+        )
+
+        audit_event = AuditService().append(session, draft)
+
+        assert audit_event in session.new
+        assert commits == 0
+
+    Base.metadata.drop_all(engine, tables=[AuditEvent.__table__, Account.__table__])
+    engine.dispose()
