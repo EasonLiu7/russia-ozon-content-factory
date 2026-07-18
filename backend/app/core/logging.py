@@ -22,6 +22,28 @@ def _sanitize_log_value(value: object) -> object:
     return value
 
 
+def _contains_sensitive_marker(value: str) -> bool:
+    normalized = _normalized_key(value)
+    return any(marker in normalized for marker in SENSITIVE_KEYS)
+
+
+def _sanitize_log_argument(value: object) -> object:
+    if isinstance(value, (str, bytes, bytearray)):
+        return REDACTED
+    if isinstance(value, Mapping):
+        return {
+            key: REDACTED
+            if isinstance(key, str) and _contains_sensitive_marker(key)
+            else _sanitize_log_argument(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, Sequence):
+        return [_sanitize_log_argument(item) for item in value]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return REDACTED
+
+
 class SensitiveDataFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         for key, value in tuple(record.__dict__.items()):
@@ -31,17 +53,36 @@ class SensitiveDataFilter(logging.Filter):
                 setattr(record, key, REDACTED)
             else:
                 setattr(record, key, _sanitize_log_value(value))
-        record.msg = _sanitize_log_value(record.msg)
-        if isinstance(record.args, Mapping):
-            record.args = {
-                key: REDACTED
-                if isinstance(key, str)
-                and any(marker in _normalized_key(key) for marker in SENSITIVE_KEYS)
-                else _sanitize_log_value(value)
-                for key, value in record.args.items()
-            }
-        elif record.args is not None:
-            record.args = tuple(_sanitize_log_value(value) for value in record.args)
+
+        exception_type: str | None = None
+        if record.exc_info is not None and record.exc_info[0] is not None:
+            exception_type = record.exc_info[0].__name__
+        elif record.exc_text:
+            exception_type = "Exception"
+        record.exc_info = None
+        record.exc_text = None
+        if exception_type is None:
+            record.__dict__.pop("exception_type", None)
+        else:
+            record.exception_type = exception_type
+
+        if isinstance(record.msg, str) and _contains_sensitive_marker(record.msg):
+            record.msg = REDACTED
+            record.args = ()
+        elif isinstance(record.msg, (bytes, bytearray)):
+            record.msg = REDACTED
+            record.args = ()
+        else:
+            record.msg = _sanitize_log_value(record.msg)
+            if isinstance(record.args, Mapping):
+                record.args = {
+                    key: REDACTED
+                    if isinstance(key, str) and _contains_sensitive_marker(key)
+                    else _sanitize_log_argument(value)
+                    for key, value in record.args.items()
+                }
+            elif record.args is not None:
+                record.args = tuple(_sanitize_log_argument(value) for value in record.args)
         return True
 
 
@@ -52,7 +93,7 @@ class StructuredFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
         }
-        for key in ("request_id", "method", "path", "status_code"):
+        for key in ("request_id", "method", "path", "status_code", "exception_type"):
             if hasattr(record, key):
                 payload[key] = getattr(record, key)
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
