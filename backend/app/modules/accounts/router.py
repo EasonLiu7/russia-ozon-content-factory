@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+import ipaddress
+from collections.abc import Callable, Generator, Mapping
+from typing import Annotated, cast
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.core.security import AuthenticatedPrincipal, PasswordService
+from app.modules.accounts.repository import AccountRepository
+from app.modules.accounts.schemas import LoginRequest
+from app.modules.accounts.service import (
+    AuthenticationFailed,
+    AuthenticationService,
+    AuthenticationUnavailable,
+    DatabaseSessionIssuer,
+    LoginRateLimited,
+    RedisLoginRateLimiter,
+    SessionIssuer,
+)
+from app.modules.audit.service import AuditService
+
+auth_router = APIRouter()
+
+
+class ApiError(Exception):
+    def __init__(
+        self,
+        *,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.headers = headers
+
+
+def get_request_settings(request: Request) -> Settings:
+    return cast(Settings, request.app.state.settings)
+
+
+def get_database_session(request: Request) -> Generator[Session, None, None]:
+    with request.app.state.container.session_factory.begin() as session:
+        yield session
+
+
+def get_session_issuer(
+    session: Annotated[Session, Depends(get_database_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> SessionIssuer:
+    return DatabaseSessionIssuer.from_settings(session=session, settings=settings)
+
+
+def get_authentication_service(
+    request: Request,
+    session: Annotated[Session, Depends(get_database_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> AuthenticationService:
+    return AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=PasswordService(),
+        session_issuer=DatabaseSessionIssuer.from_settings(session=session, settings=settings),
+        login_rate_limiter=RedisLoginRateLimiter(
+            redis_client=request.app.state.container.redis_client
+        ),
+        audit_service=AuditService(),
+    )
+
+
+def get_current_principal(
+    request: Request,
+    session_issuer: Annotated[SessionIssuer, Depends(get_session_issuer)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> AuthenticatedPrincipal:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    if raw_token is None:
+        raise ApiError(status_code=401, code="SESSION_INVALID", message="会话无效或已过期")
+    principal = session_issuer.resolve(raw_token=raw_token)
+    if principal is None:
+        raise ApiError(status_code=401, code="SESSION_INVALID", message="会话无效或已过期")
+    return principal
+
+
+def require_capability(capability: str) -> Callable[[AuthenticatedPrincipal], AuthenticatedPrincipal]:
+    def check(principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)]) -> AuthenticatedPrincipal:
+        if capability not in principal.capabilities:
+            raise ApiError(status_code=403, code="CAPABILITY_REQUIRED", message="当前账号缺少所需能力")
+        return principal
+
+    return check
+
+
+def _request_source(request: Request) -> str:
+    candidate = request.client.host if request.client is not None else "0.0.0.0"
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return "0.0.0.0"
+
+
+def _error_response(error: ApiError) -> JSONResponse:
+    return JSONResponse(
+        status_code=error.status_code,
+        content={"code": error.code, "message": error.message},
+        headers=error.headers,
+    )
+
+
+@auth_router.post("/login", status_code=204, response_class=Response, response_model=None)
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    service: Annotated[AuthenticationService, Depends(get_authentication_service)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> Response:
+    try:
+        issued = service.login(payload.email, payload.password, _request_source(request))
+    except LoginRateLimited as error:
+        return _error_response(
+            ApiError(
+                status_code=429,
+                code="LOGIN_RATE_LIMITED",
+                message="登录尝试过于频繁，请稍后重试",
+                headers={"Retry-After": str(error.retry_after_seconds)},
+            )
+        )
+    except AuthenticationUnavailable:
+        return _error_response(
+            ApiError(
+                status_code=503,
+                code="AUTHENTICATION_UNAVAILABLE",
+                message="认证服务暂时不可用",
+            )
+        )
+    except AuthenticationFailed:
+        return _error_response(
+            ApiError(
+                status_code=401,
+                code="AUTHENTICATION_FAILED",
+                message="账号或密码错误",
+            )
+        )
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=issued.raw_token,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.status_code = 204
+    return response
+
+
+@auth_router.post("/logout", status_code=204, response_class=Response, response_model=None)
+def logout(
+    request: Request,
+    response: Response,
+    service: Annotated[AuthenticationService, Depends(get_authentication_service)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> Response:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    if raw_token is not None:
+        service.logout(raw_token)
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+    )
+    response.status_code = 204
+    return response
+
+
+@auth_router.get("/me")
+def me(
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+) -> dict[str, object]:
+    return {
+        "account_id": str(principal.account_id),
+        "email": principal.email_normalized,
+        "roles": sorted(principal.roles),
+        "capabilities": sorted(principal.capabilities),
+    }

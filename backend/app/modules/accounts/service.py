@@ -121,6 +121,12 @@ class AuthenticationUnavailable(RuntimeError):
         self.code = "AUTHENTICATION_UNAVAILABLE"
 
 
+class LoginRateLimited(RuntimeError):
+    def __init__(self, retry_after_seconds: int = WINDOW_SECONDS) -> None:
+        super().__init__("login rate limit exceeded")
+        self.retry_after_seconds = retry_after_seconds
+
+
 class BootstrapService:
     """Creates or resets the sole owner within the caller's transaction."""
 
@@ -216,7 +222,7 @@ class AuthenticationService:
         normalized_email = self._normalizable_email(email)
         try:
             if self._rate_limiter.is_limited(email=normalized_email, source=source):
-                raise AuthenticationFailed()
+                raise LoginRateLimited()
         except LoginRateLimitUnavailable as error:
             raise AuthenticationUnavailable() from error
 
