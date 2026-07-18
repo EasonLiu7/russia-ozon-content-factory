@@ -5,12 +5,14 @@ import re
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Uuid, event, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from app.core.database import Base
 
 _SHA256_DIGEST = re.compile(r"[0-9a-f]{64}")
+_AUDIT_CONTEXT_TYPE = JSON().with_variant(JSONB(), "postgresql")
 
 
 class AuditEvent(Base):
@@ -26,7 +28,9 @@ class AuditEvent(Base):
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)
     before_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     after_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    context: Mapped[dict[str, object]] = mapped_column("metadata", JSON, nullable=False, default=dict)
+    context: Mapped[dict[str, object]] = mapped_column(
+        "metadata", _AUDIT_CONTEXT_TYPE, nullable=False, default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

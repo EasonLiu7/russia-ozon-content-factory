@@ -5,10 +5,13 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy import Connection, create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
-from app.modules.accounts.models import AccountRole
+from app.modules.accounts.models import Account, AccountRole, Role
+from app.modules.audit.models import AuditEvent
 
 
 EXPECTED_TABLES = {"accounts", "account_roles", "auth_sessions", "audit_events"}
@@ -31,6 +34,37 @@ def test_role_enum_persists_lowercase_business_values() -> None:
         "reviewer",
         "publisher",
     ]
+
+
+def test_audit_context_uses_jsonb_for_postgresql_and_json_for_sqlite() -> None:
+    column_type = AuditEvent.__table__.c.metadata.type
+
+    assert str(column_type.compile(dialect=postgresql.dialect())) == "JSONB"
+    assert str(column_type.compile(dialect=sqlite.dialect())) == "JSON"
+
+
+def test_migration_database_url_uses_dedicated_environment_variable(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    dedicated_url = "postgresql+psycopg://user:password@db/ozon_task3_verify"
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+psycopg://user:password@db/ozon_content_factory",
+    )
+    monkeypatch.setenv("MIGRATION_TEST_DATABASE_URL", dedicated_url)
+
+    assert request.getfixturevalue("database_url") == dedicated_url
+
+
+def test_migration_database_url_rejects_production_style_database_name(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    unsafe_url = "postgresql+psycopg://user:password@db/ozon_content_factory"
+    monkeypatch.setenv("DATABASE_URL", unsafe_url)
+    monkeypatch.setenv("MIGRATION_TEST_DATABASE_URL", unsafe_url)
+
+    with pytest.raises(ValueError, match="dedicated test database"):
+        request.getfixturevalue("database_url")
 
 
 def test_migration_creates_auth_and_audit_tables(
@@ -89,6 +123,30 @@ def test_migration_creates_keys_checks_and_indexes(
 
     audit_indexes = _column_sets(inspector.get_indexes("audit_events"))
     assert {("request_id",), ("actor_id",), ("entity_type", "entity_id")} <= audit_indexes
+
+
+def test_role_round_trip_uses_lowercase_database_value(
+    migrated_connection: Connection,
+) -> None:
+    with Session(bind=migrated_connection, expire_on_commit=False) as session:
+        account = Account(
+            email_normalized="role-roundtrip@example.test",
+            password_hash="test-only-password-hash",
+            roles=[AccountRole(role=Role.OPERATOR)],
+        )
+        session.add(account)
+        session.commit()
+
+        stored_role = migrated_connection.scalar(
+            text("SELECT role FROM account_roles WHERE account_id=:account_id"),
+            {"account_id": account.id},
+        )
+        session.expire_all()
+        loaded_role = session.get(AccountRole, (account.id, Role.OPERATOR))
+
+        assert stored_role == "operator"
+        assert loaded_role is not None
+        assert loaded_role.role is Role.OPERATOR
 
 
 def test_audit_context_maps_to_metadata_jsonb(

@@ -1,11 +1,16 @@
 services:
   postgres:
+    environment:
+      POSTGRES_DB: ozon_content_factory_test
     ports:
       - "127.0.0.1:55432:5432"
   backend:
     build:
       target: test
     command: ["uv", "run", "pytest", "-q"]
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ozon_content_factory_test"
+      MIGRATION_TEST_DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/ozon_content_factory_test"
     restart: "no"
   worker:
     profiles: ["manual"]

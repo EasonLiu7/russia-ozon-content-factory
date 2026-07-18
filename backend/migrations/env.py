@@ -16,11 +16,15 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def get_database_url() -> str:
+    configured_url = config.get_main_option("sqlalchemy.url")
+    return configured_url or get_settings().database_url
+
+
 def run_migrations_offline() -> None:
     """Run migrations without creating an Engine."""
-    database_url = get_settings().database_url
     context.configure(
-        url=database_url,
+        url=get_database_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -33,7 +37,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations with an Engine created only for this command."""
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = get_settings().database_url
+    configuration["sqlalchemy.url"] = get_database_url()
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",
