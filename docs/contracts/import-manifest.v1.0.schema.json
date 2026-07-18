@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ozon-content-factory:schema:import-manifest:1.0",
+  "title": "俄罗斯 Ozon 商品内容工厂 1688 导入清单",
+  "description": "Codex 在用户授权范围内采集并上传到云端的结构化商品资料。该契约不允许 Cookie、Token、浏览器会话或其他未声明字段。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source",
+    "product",
+    "skus",
+    "assets"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "product": {
+      "$ref": "#/$defs/product"
+    },
+    "skus": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/sku"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "product_url",
+        "supplier_product_id",
+        "captured_at"
+      ],
+      "properties": {
+        "platform": {
+          "const": "1688"
+        },
+        "product_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://detail\\.1688\\.com/offer/[0-9]+\\.html(?:[?#].*)?$",
+          "maxLength": 2048
+        },
+        "supplier_product_id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,32}$"
+        },
+        "captured_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "collector_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title_zh"
+      ],
+      "properties": {
+        "title_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "description_zh": {
+          "$ref": "#/$defs/nonEmptyText"
+        },
+        "selling_points_zh": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "usage_zh": {
+          "$ref": "#/$defs/nonEmptyText"
+        },
+        "category_text_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "raw_attributes": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/attribute"
+          }
+        }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name_zh",
+        "value_zh"
+      ],
+      "properties": {
+        "name_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "value_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "source_locator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    },
+    "sku": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attributes",
+        "asset_client_ids"
+      ],
+      "properties": {
+        "supplier_sku_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "supplier_sku_name_zh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "attributes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/attribute"
+          }
+        },
+        "asset_client_ids": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/clientId"
+          }
+        },
+        "price_cny": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,4})?$"
+        },
+        "minimum_order_quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        }
+      }
+    },
+    "clientId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "client_id",
+        "kind",
+        "filename",
+        "sha256",
+        "content_type",
+        "byte_size"
+      ],
+      "properties": {
+        "client_id": {
+          "$ref": "#/$defs/clientId"
+        },
+        "kind": {
+          "enum": [
+            "product_image",
+            "detail_image",
+            "instruction_image",
+            "sku_image",
+            "package_image",
+            "video"
+          ]
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[^/\\\\]+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "content_type": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "video/mp4"
+          ]
+        },
+        "byte_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52428800
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "width_px": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "video"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "content_type": {
+                "const": "video/mp4"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "content_type": {
+                "enum": [
+                  "image/jpeg",
+                  "image/png",
+                  "image/webp"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

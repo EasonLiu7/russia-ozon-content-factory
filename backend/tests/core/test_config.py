@@ -1,7 +1,12 @@
 from pydantic import ValidationError
 import pytest
 
-from app.core.config import AppEnv, Settings
+from app.core.config import (
+    AppEnv,
+    SchemaVersionUnsupported,
+    Settings,
+    select_import_manifest_schema_version,
+)
 
 
 def production_values() -> dict[str, object]:
@@ -12,6 +17,11 @@ def production_values() -> dict[str, object]:
         "app_origin": "https://ozon.example.com",
         "session_ttl_seconds": 43_200,
         "session_cookie_secure": True,
+        "s3_endpoint_url": "https://s3.example.com",
+        "s3_bucket": "ozon-content-factory",
+        "s3_region": "us-east-1",
+        "s3_access_key_id": "production-access-key",
+        "s3_secret_access_key": "production-secret-key",
     }
 
 
@@ -63,3 +73,43 @@ def test_production_rejects_unparseable_database_url() -> None:
 def test_invalid_trusted_proxy_cidr_is_rejected() -> None:
     with pytest.raises(ValidationError, match="trusted proxy CIDR"):
         Settings(_env_file=None, trusted_proxy_cidrs="not-a-cidr")
+
+
+def test_s3_presign_seconds_defaults_to_fifteen_minutes() -> None:
+    assert Settings(_env_file=None).s3_presign_seconds == 900
+
+
+def test_s3_bucket_must_not_be_blank() -> None:
+    with pytest.raises(ValidationError, match="S3 bucket"):
+        Settings(_env_file=None, s3_bucket="   ")
+
+
+@pytest.mark.parametrize("s3_presign_seconds", [0, 901])
+def test_s3_presign_seconds_must_be_between_one_and_fifteen_minutes(
+    s3_presign_seconds: int,
+) -> None:
+    with pytest.raises(ValidationError, match="S3 presign"):
+        Settings(_env_file=None, s3_presign_seconds=s3_presign_seconds)
+
+
+def test_production_rejects_example_s3_credentials() -> None:
+    values = production_values() | {"s3_secret_access_key": "example-only-not-a-real-password"}
+
+    with pytest.raises(ValidationError, match="S3 credentials"):
+        Settings(_env_file=None, **values)
+
+
+def test_production_rejects_http_external_s3_endpoint() -> None:
+    values = production_values() | {"s3_endpoint_url": "http://s3.example.com"}
+
+    with pytest.raises(ValidationError, match="S3 endpoint"):
+        Settings(_env_file=None, **values)
+
+
+def test_import_manifest_schema_version_selector_only_accepts_v11() -> None:
+    assert select_import_manifest_schema_version("1.1") == "1.1"
+
+    with pytest.raises(SchemaVersionUnsupported) as error:
+        select_import_manifest_schema_version("1.0")
+
+    assert error.value.code == "SCHEMA_VERSION_UNSUPPORTED"

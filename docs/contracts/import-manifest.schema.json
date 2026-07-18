@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ozon-content-factory:schema:import-manifest:1.0",
+  "$id": "urn:ozon-content-factory:schema:import-manifest:1.1",
   "title": "俄罗斯 Ozon 商品内容工厂 1688 导入清单",
   "description": "Codex 在用户授权范围内采集并上传到云端的结构化商品资料。该契约不允许 Cookie、Token、浏览器会话或其他未声明字段。",
   "type": "object",
@@ -14,7 +14,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0"
+      "const": "1.1"
     },
     "source": {
       "$ref": "#/$defs/source"
@@ -36,6 +36,13 @@
       "maxItems": 2000,
       "items": {
         "$ref": "#/$defs/asset"
+      }
+    },
+    "video_sources": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/videoSource"
       }
     }
   },
@@ -215,8 +222,7 @@
             "detail_image",
             "instruction_image",
             "sku_image",
-            "package_image",
-            "video"
+            "package_image"
           ]
         },
         "filename": {
@@ -233,8 +239,7 @@
           "enum": [
             "image/jpeg",
             "image/png",
-            "image/webp",
-            "video/mp4"
+            "image/webp"
           ]
         },
         "byte_size": {
@@ -258,39 +263,22 @@
           "minimum": 1,
           "maximum": 50000
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "video"
-              }
-            },
-            "required": [
-              "kind"
-            ]
-          },
-          "then": {
-            "properties": {
-              "content_type": {
-                "const": "video/mp4"
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "content_type": {
-                "enum": [
-                  "image/jpeg",
-                  "image/png",
-                  "image/webp"
-                ]
-              }
-            }
-          }
+      }
+    },
+    "videoSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_url"
+      ],
+      "properties": {
+        "source_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://[^?#]+$",
+          "maxLength": 2048
         }
-      ]
+      }
     }
   }
 }

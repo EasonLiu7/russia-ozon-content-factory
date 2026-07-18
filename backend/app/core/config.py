@@ -1,6 +1,6 @@
 from enum import StrEnum
 from functools import lru_cache
-from ipaddress import IPv4Network, IPv6Network, ip_network
+from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 from pydantic import AnyHttpUrl, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -13,6 +13,36 @@ class AppEnv(StrEnum):
     PRODUCTION = "production"
 
 
+class SchemaVersionUnsupported(ValueError):
+    code = "SCHEMA_VERSION_UNSUPPORTED"
+
+    def __init__(self, schema_version: str) -> None:
+        super().__init__(self.code)
+        self.schema_version = schema_version
+
+
+def select_import_manifest_schema_version(schema_version: str) -> str:
+    if schema_version != "1.1":
+        raise SchemaVersionUnsupported(schema_version)
+    return schema_version
+
+
+def _is_internal_s3_host(host: str) -> bool:
+    normalized_host = host.rstrip(".").lower()
+    if normalized_host in {"localhost", "minio"} or normalized_host.endswith(".local"):
+        return True
+    try:
+        address = ip_address(normalized_host)
+    except ValueError:
+        return False
+    return address.is_private or address.is_loopback or address.is_link_local
+
+
+def _is_example_credential(value: str) -> bool:
+    normalized_value = value.lower()
+    return any(marker in normalized_value for marker in ("example", "change-me", "not-a-real"))
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -23,12 +53,33 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 43_200
     session_cookie_secure: bool = False
     trusted_proxy_cidrs: str = ""
+    s3_endpoint_url: AnyHttpUrl = AnyHttpUrl("http://minio:9000")
+    s3_bucket: str = "ozon-content-factory"
+    s3_region: str = "us-east-1"
+    s3_access_key_id: str = "example-minio-user"
+    s3_secret_access_key: str = "example-only-not-a-real-password"
+    s3_presign_seconds: int = 900
 
     @field_validator("session_ttl_seconds")
     @classmethod
     def validate_session_ttl_seconds(cls, value: int) -> int:
         if value != 43_200:
             raise ValueError("session TTL must be exactly twelve hours")
+        return value
+
+    @field_validator("s3_bucket")
+    @classmethod
+    def validate_s3_bucket(cls, value: str) -> str:
+        bucket = value.strip()
+        if not bucket:
+            raise ValueError("S3 bucket must not be blank")
+        return bucket
+
+    @field_validator("s3_presign_seconds")
+    @classmethod
+    def validate_s3_presign_seconds(cls, value: int) -> int:
+        if not 1 <= value <= 900:
+            raise ValueError("S3 presign seconds must be between 1 and 900")
         return value
 
     @field_validator("trusted_proxy_cidrs")
@@ -57,6 +108,15 @@ class Settings(BaseSettings):
                 raise ValueError("production database URL must use PostgreSQL psycopg")
             if any(marker in self.database_url for marker in ("change-me", "example-only", "not-a-real")):
                 raise ValueError("production database URL cannot use placeholder values")
+            if _is_example_credential(self.s3_access_key_id) or _is_example_credential(
+                self.s3_secret_access_key
+            ):
+                raise ValueError("production S3 credentials cannot use placeholder values")
+            s3_host = self.s3_endpoint_url.host
+            if self.s3_endpoint_url.scheme == "http" and (
+                s3_host is None or not _is_internal_s3_host(s3_host)
+            ):
+                raise ValueError("production S3 endpoint must use HTTPS when external")
         return self
 
     @property
