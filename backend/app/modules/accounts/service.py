@@ -218,7 +218,9 @@ class AuthenticationService:
         self._rate_limiter = login_rate_limiter
         self._audit = audit_service
 
-    def login(self, email: str, password: str, source: str) -> IssuedSession:
+    def login(
+        self, email: str, password: str, source: str, *, request_id: str
+    ) -> IssuedSession:
         normalized_email = self._normalizable_email(email)
         try:
             if self._rate_limiter.is_limited(email=normalized_email, source=source):
@@ -234,7 +236,12 @@ class AuthenticationService:
         )
         password_valid = self._passwords.verify(password, password_hash)
         if account is None or not account.is_active or not password_valid:
-            self._record_failure(email=normalized_email, source=source, account=account)
+            self._record_failure(
+                email=normalized_email,
+                source=source,
+                account=account,
+                request_id=request_id,
+            )
             raise AuthenticationFailed()
 
         try:
@@ -243,11 +250,16 @@ class AuthenticationService:
             raise AuthenticationUnavailable() from error
 
         issued = self._session_issuer.issue(principal=account.to_principal())
-        self._append_login_audit(action="authentication.login_succeeded", account=account, source=source)
+        self._append_login_audit(
+            action="authentication.login_succeeded",
+            account=account,
+            source=source,
+            request_id=request_id,
+        )
         self._session.flush()
         return issued
 
-    def logout(self, raw_token: str) -> None:
+    def logout(self, raw_token: str, *, request_id: str) -> None:
         principal = self._session_issuer.resolve(raw_token=raw_token)
         self._session_issuer.revoke(raw_token=raw_token)
         if principal is None:
@@ -259,7 +271,7 @@ class AuthenticationService:
                 action="authentication.logout",
                 entity_type="account",
                 entity_id=str(principal.account_id),
-                request_id=str(uuid4()),
+                request_id=request_id,
                 before=None,
                 after=None,
                 context={},
@@ -267,15 +279,34 @@ class AuthenticationService:
         )
         self._session.flush()
 
-    def _record_failure(self, *, email: str, source: str, account: Account | None) -> None:
+    def _record_failure(
+        self,
+        *,
+        email: str,
+        source: str,
+        account: Account | None,
+        request_id: str,
+    ) -> None:
         try:
             self._rate_limiter.record_failure(email=email, source=source)
         except LoginRateLimitUnavailable as error:
             raise AuthenticationUnavailable() from error
-        self._append_login_audit(action="authentication.login_failed", account=account, source=source)
+        self._append_login_audit(
+            action="authentication.login_failed",
+            account=account,
+            source=source,
+            request_id=request_id,
+        )
         self._session.flush()
 
-    def _append_login_audit(self, *, action: str, account: Account | None, source: str) -> None:
+    def _append_login_audit(
+        self,
+        *,
+        action: str,
+        account: Account | None,
+        source: str,
+        request_id: str,
+    ) -> None:
         self._audit.append(
             self._session,
             AuditEventDraft(
@@ -283,7 +314,7 @@ class AuthenticationService:
                 action=action,
                 entity_type="account",
                 entity_id=str(account.id) if account is not None else "unknown",
-                request_id=str(uuid4()),
+                request_id=request_id,
                 before=None,
                 after=None,
                 context={"source": source},

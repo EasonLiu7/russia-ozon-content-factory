@@ -86,9 +86,19 @@ def test_unknown_account_and_wrong_password_have_same_error(
     authentication_service: AuthenticationService, owner: Account
 ) -> None:
     with pytest.raises(AuthenticationFailed) as unknown:
-        authentication_service.login("missing@example.com", "错误但足够长的登录口令", "203.0.113.10")
+        authentication_service.login(
+            "missing@example.com",
+            "错误但足够长的登录口令",
+            "203.0.113.10",
+            request_id="unknown-login",
+        )
     with pytest.raises(AuthenticationFailed) as wrong:
-        authentication_service.login(owner.email_normalized, "错误但足够长的登录口令", "203.0.113.11")
+        authentication_service.login(
+            owner.email_normalized,
+            "错误但足够长的登录口令",
+            "203.0.113.11",
+            request_id="wrong-login",
+        )
 
     assert unknown.value.code == wrong.value.code == "AUTHENTICATION_FAILED"
 
@@ -107,7 +117,10 @@ def test_successful_login_issues_session_and_clears_email_failure_counter(
     )
 
     issued = service.login(
-        owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
+        owner.email_normalized,
+        "足够长的主管理账号口令 2026",
+        "203.0.113.10",
+        request_id="successful-login",
     )
 
     assert issued.expires_at > issued.created_at
@@ -139,7 +152,7 @@ def test_each_failed_authentication_path_verifies_exactly_once(
         password = "错误但足够长的登录口令"
 
     with pytest.raises(AuthenticationFailed) as failure:
-        service.login(email, password, "203.0.113.10")
+        service.login(email, password, "203.0.113.10", request_id="failed-login")
 
     assert failure.value.code == "AUTHENTICATION_FAILED"
     assert password_service.verify_calls == 1
@@ -161,7 +174,12 @@ def test_unavailable_rate_limiter_fails_closed_before_password_verification(sess
     )
 
     with pytest.raises(AuthenticationUnavailable) as unavailable:
-        service.login(owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10")
+        service.login(
+            owner.email_normalized,
+            "足够长的主管理账号口令 2026",
+            "203.0.113.10",
+            request_id="unavailable-login",
+        )
 
     assert unavailable.value.code == "AUTHENTICATION_UNAVAILABLE"
     assert password_service.verify_calls == 0
@@ -171,9 +189,12 @@ def test_logout_revokes_the_issued_session(
     authentication_service: AuthenticationService, session_issuer: DatabaseSessionIssuer, owner: Account
 ) -> None:
     issued = authentication_service.login(
-        owner.email_normalized, "足够长的主管理账号口令 2026", "203.0.113.10"
+        owner.email_normalized,
+        "足够长的主管理账号口令 2026",
+        "203.0.113.10",
+        request_id="logout-login",
     )
 
-    authentication_service.logout(issued.raw_token)
+    authentication_service.logout(issued.raw_token, request_id="logout-request")
 
     assert session_issuer.resolve(raw_token=issued.raw_token) is None

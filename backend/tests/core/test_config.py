@@ -34,6 +34,12 @@ def test_session_ttl_must_be_exactly_twelve_hours(ttl_seconds: int) -> None:
         Settings(_env_file=None, **values)
 
 
+def test_session_ttl_accepts_the_environment_string_for_twelve_hours() -> None:
+    settings = Settings(_env_file=None, session_ttl_seconds="43200")
+
+    assert settings.session_ttl_seconds == 43_200
+
+
 def test_production_rejects_example_database_value() -> None:
     values = production_values() | {
         "database_url": "postgresql+psycopg://app:example-only-not-a-real-password@postgres/app"
@@ -52,3 +58,8 @@ def test_production_rejects_unparseable_database_url() -> None:
     values = production_values() | {"database_url": "not a database URL"}
     with pytest.raises(ValidationError, match="valid PostgreSQL"):
         Settings(_env_file=None, **values)
+
+
+def test_invalid_trusted_proxy_cidr_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="trusted proxy CIDR"):
+        Settings(_env_file=None, trusted_proxy_cidrs="not-a-cidr")

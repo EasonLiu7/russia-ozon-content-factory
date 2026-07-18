@@ -21,7 +21,7 @@ from app.modules.accounts.service import (
     RedisLoginRateLimiter,
     SessionIssuer,
 )
-from app.modules.audit.service import AuditService
+from app.modules.audit.service import AuditEventDraft, AuditService
 
 auth_router = APIRouter()
 
@@ -41,13 +41,26 @@ class ApiError(Exception):
         self.headers = headers
 
 
+class CapabilityDenied(ApiError):
+    """Commits only the already-flushed denial audit before returning 403."""
+
+
 def get_request_settings(request: Request) -> Settings:
     return cast(Settings, request.app.state.settings)
 
 
 def get_database_session(request: Request) -> Generator[Session, None, None]:
-    with request.app.state.container.session_factory.begin() as session:
-        yield session
+    with request.app.state.container.session_factory() as session:
+        try:
+            yield session
+        except CapabilityDenied:
+            session.commit()
+            raise
+        except Exception:
+            session.rollback()
+            raise
+        else:
+            session.commit()
 
 
 def get_session_issuer(
@@ -88,21 +101,51 @@ def get_current_principal(
     return principal
 
 
-def require_capability(capability: str) -> Callable[[AuthenticatedPrincipal], AuthenticatedPrincipal]:
-    def check(principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)]) -> AuthenticatedPrincipal:
+def require_capability(capability: str) -> Callable[..., AuthenticatedPrincipal]:
+    def check(
+        request: Request,
+        principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+        session: Annotated[Session, Depends(get_database_session)],
+    ) -> AuthenticatedPrincipal:
         if capability not in principal.capabilities:
-            raise ApiError(status_code=403, code="CAPABILITY_REQUIRED", message="当前账号缺少所需能力")
+            AuditService().append(
+                session,
+                AuditEventDraft(
+                    actor_id=principal.account_id,
+                    action="authorization.capability_denied",
+                    entity_type="capability",
+                    entity_id=capability,
+                    request_id=request.state.request_id,
+                    before=None,
+                    after=None,
+                    context={"capability": capability},
+                ),
+            )
+            session.flush()
+            raise CapabilityDenied(
+                status_code=403,
+                code="CAPABILITY_REQUIRED",
+                message="当前账号缺少所需能力",
+            )
         return principal
 
     return check
 
 
-def _request_source(request: Request) -> str:
+def _request_source(request: Request, settings: Settings) -> str:
     candidate = request.client.host if request.client is not None else "0.0.0.0"
     try:
-        return str(ipaddress.ip_address(candidate))
+        peer = ipaddress.ip_address(candidate)
     except ValueError:
         return "0.0.0.0"
+    if any(peer in network for network in settings.trusted_proxy_networks):
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            try:
+                return str(ipaddress.ip_address(forwarded.rsplit(",", maxsplit=1)[-1].strip()))
+            except ValueError:
+                pass
+    return str(peer)
 
 
 def _error_response(error: ApiError) -> JSONResponse:
@@ -122,7 +165,12 @@ def login(
     settings: Annotated[Settings, Depends(get_request_settings)],
 ) -> Response:
     try:
-        issued = service.login(payload.email, payload.password, _request_source(request))
+        issued = service.login(
+            payload.email,
+            payload.password,
+            _request_source(request, settings),
+            request_id=request.state.request_id,
+        )
     except LoginRateLimited as error:
         return _error_response(
             ApiError(
@@ -169,7 +217,7 @@ def logout(
 ) -> Response:
     raw_token = request.cookies.get(settings.session_cookie_name)
     if raw_token is not None:
-        service.logout(raw_token)
+        service.logout(raw_token, request_id=request.state.request_id)
     response.delete_cookie(
         key=settings.session_cookie_name,
         path="/",
