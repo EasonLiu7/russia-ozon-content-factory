@@ -1,0 +1,43 @@
+# 隔离工作树
+.worktrees/
+worktrees/
+
+# 密钥与本地配置
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+htmlcov/
+.coverage
+
+# Node.js
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# 本地运行产物
+data/
+logs/
+out/
+runs/
+backups/
+*.log
+
+# 编辑器和操作系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
