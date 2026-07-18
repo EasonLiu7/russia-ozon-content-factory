@@ -115,3 +115,67 @@ def test_direct_orm_add_rejects_unsafe_context_on_flush(context: dict[str, objec
 
     Base.metadata.drop_all(engine, tables=[AuditEvent.__table__, Account.__table__])
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [
+        ("before_digest", "too-short"),
+        ("after_digest", "A" * 64),
+        ("before_digest", "g" * 64),
+    ],
+    ids=["short", "uppercase", "non-hex"],
+)
+def test_direct_orm_add_rejects_malformed_digest_on_flush(field_name: str, value: str) -> None:
+    engine = create_engine(
+        "sqlite+pysqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine, tables=[Account.__table__, AuditEvent.__table__])
+
+    with Session(engine) as session:
+        event_value = AuditEvent(
+            actor_id=None,
+            action="account.initialized",
+            entity_type="account",
+            entity_id="account-1",
+            request_id="request-1",
+            context={"source": "test"},
+        )
+        setattr(event_value, field_name, value)
+        session.add(event_value)
+
+        with pytest.raises(ValueError, match="digest"):
+            session.flush()
+
+    Base.metadata.drop_all(engine, tables=[AuditEvent.__table__, Account.__table__])
+    engine.dispose()
+
+
+def test_direct_orm_add_accepts_canonical_digests_on_flush() -> None:
+    engine = create_engine(
+        "sqlite+pysqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine, tables=[Account.__table__, AuditEvent.__table__])
+
+    with Session(engine) as session:
+        event_value = AuditEvent(
+            actor_id=None,
+            action="account.initialized",
+            entity_type="account",
+            entity_id="account-1",
+            request_id="request-1",
+            before_digest=canonical_digest({"before": 1}),
+            after_digest=canonical_digest({"after": 2}),
+            context={"source": "test"},
+        )
+        session.add(event_value)
+        session.flush()
+
+        assert event_value.id is not None
+
+    Base.metadata.drop_all(engine, tables=[AuditEvent.__table__, Account.__table__])
+    engine.dispose()

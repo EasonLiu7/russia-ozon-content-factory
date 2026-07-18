@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Uuid, event, func
@@ -8,6 +9,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from app.core.database import Base
+
+_SHA256_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 class AuditEvent(Base):
@@ -37,4 +40,12 @@ def _validate_audit_context_before_persist(
     # Mapper events must not call session APIs; assignment only normalizes validated data.
     from app.modules.audit.service import validate_audit_context
 
+    _validate_digest_shape(target.before_digest)
+    _validate_digest_shape(target.after_digest)
     target.context = validate_audit_context(target.context)
+
+
+def _validate_digest_shape(value: object) -> None:
+    # This validates representation only; it cannot prove how a digest was produced.
+    if value is not None and (not isinstance(value, str) or _SHA256_DIGEST.fullmatch(value) is None):
+        raise ValueError("audit digest must be a lowercase SHA-256 hexadecimal string")
