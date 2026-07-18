@@ -3,6 +3,8 @@ from functools import lru_cache
 
 from pydantic import AnyHttpUrl, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class AppEnv(StrEnum):
@@ -28,6 +30,12 @@ class Settings(BaseSettings):
                 raise ValueError("production session cookie must use Secure")
             if self.app_origin.scheme != "https":
                 raise ValueError("production app origin must use HTTPS")
+            try:
+                database_url = make_url(self.database_url)
+            except ArgumentError as error:
+                raise ValueError("production database URL must be a valid PostgreSQL URL") from error
+            if database_url.drivername != "postgresql+psycopg":
+                raise ValueError("production database URL must use PostgreSQL psycopg")
             if any(marker in self.database_url for marker in ("change-me", "example-only", "not-a-real")):
                 raise ValueError("production database URL cannot use placeholder values")
         return self

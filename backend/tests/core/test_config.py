@@ -39,3 +39,15 @@ def test_production_rejects_example_database_value() -> None:
     }
     with pytest.raises(ValidationError, match="placeholder"):
         Settings(_env_file=None, **values)
+
+
+def test_production_requires_psycopg_postgresql_database_url() -> None:
+    values = production_values() | {"database_url": "sqlite:///prod.db"}
+    with pytest.raises(ValidationError, match="PostgreSQL"):
+        Settings(_env_file=None, **values)
+
+
+def test_production_rejects_unparseable_database_url() -> None:
+    values = production_values() | {"database_url": "not a database URL"}
+    with pytest.raises(ValidationError, match="valid PostgreSQL"):
+        Settings(_env_file=None, **values)
