@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
+import boto3
 import pytest
 from botocore.exceptions import ClientError, ConnectTimeoutError
 
@@ -17,13 +19,15 @@ class RecordingS3Client:
     def __init__(self, *, head_response: dict[str, Any] | None = None) -> None:
         self.head_response = head_response or {}
         self.presign_call: dict[str, Any] | None = None
+        self.head_call: dict[str, Any] | None = None
         self.deleted: list[dict[str, str]] = []
 
     def generate_presigned_url(self, operation: str, **kwargs: Any) -> str:
         self.presign_call = {"operation": operation, **kwargs}
         return "http://minio:9000/ozon-content-factory/object?redacted"
 
-    def head_object(self, **_kwargs: Any) -> dict[str, Any]:
+    def head_object(self, **kwargs: Any) -> dict[str, Any]:
+        self.head_call = kwargs
         return self.head_response
 
     def delete_object(self, **kwargs: str) -> None:
@@ -68,6 +72,47 @@ def test_presigned_put_signs_all_integrity_and_non_overwrite_parameters() -> Non
     assert upload.expires_at > datetime.now(timezone.utc)
 
 
+def test_locked_boto3_defaults_to_sigv2_for_custom_endpoint_without_adapter_policy() -> None:
+    client = boto3.client(
+        "s3",
+        endpoint_url="http://minio:9000",
+        region_name="us-east-1",
+        aws_access_key_id="example-access-key",
+        aws_secret_access_key="example-secret-key",
+    )
+
+    parameter_names = _presigned_parameter_names(_presign_with_required_headers(client))
+
+    assert "AWSAccessKeyId" in parameter_names
+    assert "X-Amz-Algorithm" not in parameter_names
+
+
+@pytest.mark.filterwarnings("ignore:datetime.datetime.utcnow.*:DeprecationWarning:botocore.auth")
+def test_s3_client_factory_forces_sigv4_and_signs_all_required_headers() -> None:
+    s3_module = __import__("app.modules.storage.s3", fromlist=["create_s3_client"])
+    client = s3_module.create_s3_client(
+        endpoint_url="http://minio:9000",
+        region="us-east-1",
+        access_key_id="example-access-key",
+        secret_access_key="example-secret-key",
+    )
+
+    url = _presign_with_required_headers(client)
+    query = parse_qs(urlparse(url).query, keep_blank_values=True)
+    parameter_names = set(query)
+    signed_headers = set(query["X-Amz-SignedHeaders"][0].split(";"))
+
+    assert "AWSAccessKeyId" not in parameter_names
+    assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
+    assert {
+        "content-length",
+        "content-type",
+        "host",
+        "if-none-match",
+        "x-amz-checksum-sha256",
+    } <= signed_headers
+
+
 def test_presigned_put_rejects_any_overwrite_condition_other_than_wildcard() -> None:
     with pytest.raises(ValueError, match="If-None-Match"):
         _adapter(RecordingS3Client()).create_presigned_put(
@@ -94,6 +139,24 @@ def test_head_returns_only_server_reported_integrity_metadata() -> None:
     assert metadata.byte_size == 123
     assert metadata.content_type == "image/jpeg"
     assert metadata.checksum_sha256_base64 == "A" * 43 + "="
+
+
+def test_head_enables_server_checksum_mode() -> None:
+    client = RecordingS3Client(
+        head_response={
+            "ContentLength": 123,
+            "ContentType": "image/jpeg",
+            "ChecksumSHA256": "A" * 43 + "=",
+        }
+    )
+
+    _adapter(client).head(object_key="original/1688/123/object.jpg")
+
+    assert client.head_call == {
+        "Bucket": "ozon-content-factory",
+        "Key": "original/1688/123/object.jpg",
+        "ChecksumMode": "ENABLED",
+    }
 
 
 @pytest.mark.parametrize("field", ["ContentLength", "ContentType", "ChecksumSHA256"])
@@ -167,3 +230,23 @@ def _raise_client_error(code: str) -> Any:
 
 def _raise_timeout(**_kwargs: Any) -> None:
     raise ConnectTimeoutError(endpoint_url="http://minio:9000")
+
+
+def _presign_with_required_headers(client: Any) -> str:
+    return client.generate_presigned_url(
+        "put_object",
+        Params={
+            "Bucket": "ozon-content-factory",
+            "Key": "probe/object.bin",
+            "ContentType": "application/octet-stream",
+            "ContentLength": 1,
+            "ChecksumSHA256": "A" * 43 + "=",
+            "IfNoneMatch": "*",
+        },
+        ExpiresIn=60,
+        HttpMethod="PUT",
+    )
+
+
+def _presigned_parameter_names(url: str) -> set[str]:
+    return set(parse_qs(urlparse(url).query, keep_blank_values=True))

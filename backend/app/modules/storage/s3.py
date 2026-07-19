@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
+import boto3  # type: ignore[import-untyped]
+from botocore.config import Config  # type: ignore[import-untyped]
 from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]
 
 from app.modules.storage.types import PresignedUpload, StoredObjectMetadata
@@ -35,7 +37,9 @@ class S3Client(Protocol):
         HttpMethod: str,
     ) -> str: ...
 
-    def head_object(self, *, Bucket: str, Key: str) -> Mapping[str, object]: ...
+    def head_object(
+        self, *, Bucket: str, Key: str, ChecksumMode: str
+    ) -> Mapping[str, object]: ...
 
     def delete_object(self, *, Bucket: str, Key: str) -> object: ...
 
@@ -84,7 +88,9 @@ class S3StorageAdapter:
 
     def head(self, *, object_key: str) -> StoredObjectMetadata:
         try:
-            response = self._client.head_object(Bucket=self._bucket, Key=object_key)
+            response = self._client.head_object(
+                Bucket=self._bucket, Key=object_key, ChecksumMode="ENABLED"
+            )
         except (BotoCoreError, ClientError) as error:
             raise _storage_error(error) from error
 
@@ -125,6 +131,23 @@ def _is_single_complete_object_key(object_key: str) -> bool:
         and "*" not in object_key
         and "?" not in object_key
         and "\x00" not in object_key
+    )
+
+
+def create_s3_client(
+    *, endpoint_url: str, region: str, access_key_id: str, secret_access_key: str
+) -> S3Client:
+    """Construct the only S3 client permitted to create upload signatures."""
+    return cast(
+        S3Client,
+        boto3.client(
+            "s3",
+            endpoint_url=endpoint_url,
+            region_name=region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        ),
     )
 
 
