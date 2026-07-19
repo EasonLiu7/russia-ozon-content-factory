@@ -40,9 +40,10 @@ Task 4 当前状态为“已实施待用户验收”。本记录证明不可变�
 | `.venv\\Scripts\\mypy.exe app` | 0 | 29 个源文件无问题 |
 | `.venv\\Scripts\\storage-cleanup.exe --help` | 0 | 显示一次性命令和 `--batch-size`，范围说明为 1–100 |
 | OpenAPI 静态与 TestClient 观察 | 0 | 四条 storage 路由全部存在；`/api/v1/health`、`/docs`、`/openapi.json` 均为 200 |
-| `git diff --exit-code -- backend/uv.lock` | 0 | Task 8 未修改锁文件；这不能替代 `uv lock --check` |
+| `git diff --exit-code -- backend/uv.lock` | 0 | Task 8 未修改锁文件 |
+| 云端固定 uv 0.11.29 `uv lock --check` | 0 | `Resolved 67 packages in 1ms`、`UV_LOCK_CHECK=PASS` |
 
-本机 PATH 中没有 `uv` 和 Docker 命令，因此本轮不能在当前电脑真实执行 `uv sync --frozen`、`uv lock --check` 或两套 `docker compose ... config --quiet`。上述本机限制按事实保留，不把“命令不存在”写成通过；Compose 与端到端路径已由主控在下节隔离云环境执行。
+本机 PATH 中没有 `uv` 和 Docker 命令，因此本轮不能在当前电脑直接执行对应命令；没有把本机“命令不存在”写成通过。主控随后使用项目 backend test 镜像和固定 uv 0.11.29 完成 `uv lock --check`，并在隔离云环境完成 Compose 与端到端路径验证。
 
 23 个 skip 只对应需要专用 PostgreSQL 或 MinIO 的条件集成测试，不能按本机通过计数。相应能力已由上表各分项和下节最终组合云端证据覆盖。
 
@@ -75,7 +76,10 @@ Task 4 当前状态为“已实施待用户验收”。本记录证明不可变�
 - 确认、查询成功；已确认项目 refresh 不返回新 URL；其他账号查询同一批次按 404 隐藏所有权。
 - 模拟 7 日到期后只按数据库精确 key 删除未确认对象，confirmed 对象仍保留；审计中无预签名 URL。
 - `/api/v1/health`、`/docs`、`/openapi.json` 可观察，OpenAPI 包含四条 storage 路由。
+- 项目 backend test 镜像内固定 uv 0.11.29 执行 `uv lock --check`，输出 `Resolved 67 packages in 1ms`、`UV_LOCK_CHECK=PASS`，退出码 0。
 - 验证结束后精确核对随机 `/tmp`、临时容器、网络、后端测试镜像和本地临时文件均已清理；本轮首次拉取的 MinIO 镜像也已删除。
+
+补充锁文件门禁使用的随机 `/tmp`、临时测试镜像和首次拉取的独立 uv 镜像也已删除。
 
 该验证只使用合成图片和隔离资源，没有生产部署、真实商品数据、生产密钥或公网 MinIO 端口。
 
