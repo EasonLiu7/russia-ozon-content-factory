@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -9,6 +10,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import Account
@@ -20,18 +22,71 @@ from app.modules.storage.models import (
     UploadItemStatus,
 )
 from app.modules.storage.repository import UploadBatchRepository
+from app.modules.storage.s3 import ObjectNotFound, StorageUnavailable
 from app.modules.storage.schemas import (
     CreateUploadBatchRequest,
     CreateUploadBatchResponse,
     UploadItemPresignResponse,
+    UploadItemResult,
 )
 from app.modules.storage.types import (
     MAX_PENDING_ACCOUNT_BYTES,
     MAX_PRESIGN_SECONDS,
     UNCONFIRMED_RETENTION_DAYS,
     ObjectStorage,
+    PresignedUpload,
+    StoredObjectMetadata,
     original_object_key,
 )
+
+
+ALLOWED_ITEM_TRANSITIONS = {
+    UploadItemStatus.PENDING: {
+        UploadItemStatus.UPLOADED,
+        UploadItemStatus.EXPIRED,
+        UploadItemStatus.CLEANUP_PENDING,
+    },
+    UploadItemStatus.UPLOADED: {
+        UploadItemStatus.CONFIRMED,
+        UploadItemStatus.FAILED_INTEGRITY,
+    },
+    UploadItemStatus.EXPIRED: {
+        UploadItemStatus.PENDING,
+        UploadItemStatus.CLEANUP_PENDING,
+    },
+    UploadItemStatus.FAILED_INTEGRITY: set(),
+    UploadItemStatus.CLEANUP_PENDING: {UploadItemStatus.CLEANED},
+    UploadItemStatus.CONFIRMED: set(),
+    UploadItemStatus.CLEANED: set(),
+}
+
+_ALLOWED_BATCH_TRANSITIONS = {
+    UploadBatchStatus.OPEN: {
+        UploadBatchStatus.PARTIALLY_UPLOADED,
+        UploadBatchStatus.READY_TO_CONFIRM,
+        UploadBatchStatus.CONFIRMED,
+        UploadBatchStatus.BLOCKED,
+        UploadBatchStatus.EXPIRED,
+    },
+    UploadBatchStatus.PARTIALLY_UPLOADED: {
+        UploadBatchStatus.READY_TO_CONFIRM,
+        UploadBatchStatus.CONFIRMED,
+        UploadBatchStatus.BLOCKED,
+        UploadBatchStatus.EXPIRED,
+    },
+    UploadBatchStatus.READY_TO_CONFIRM: {
+        UploadBatchStatus.CONFIRMED,
+        UploadBatchStatus.BLOCKED,
+        UploadBatchStatus.EXPIRED,
+    },
+    UploadBatchStatus.EXPIRED: {
+        UploadBatchStatus.OPEN,
+        UploadBatchStatus.PARTIALLY_UPLOADED,
+        UploadBatchStatus.BLOCKED,
+    },
+    UploadBatchStatus.CONFIRMED: set(),
+    UploadBatchStatus.BLOCKED: set(),
+}
 
 
 class IdempotencyKeyReused(RuntimeError):
@@ -44,6 +99,30 @@ class UploadPendingQuotaExceeded(RuntimeError):
     def __init__(self) -> None:
         super().__init__("account pending upload quota exceeded")
         self.code = "UPLOAD_PENDING_QUOTA_EXCEEDED"
+
+
+class UploadBatchNotFound(LookupError):
+    def __init__(self) -> None:
+        super().__init__("upload batch was not found")
+        self.code = "UPLOAD_BATCH_NOT_FOUND"
+
+
+class UploadItemNotFound(LookupError):
+    def __init__(self) -> None:
+        super().__init__("upload item was not found")
+        self.code = "UPLOAD_ITEM_NOT_FOUND"
+
+
+class UploadInvalidState(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("upload state transition is not permitted")
+        self.code = "UPLOAD_INVALID_STATE"
+
+
+class UploadLifecycleUnavailable(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("upload lifecycle is temporarily unavailable")
+        self.code = "STORAGE_TEMPORARILY_UNAVAILABLE"
 
 
 def canonical_request_digest(request: CreateUploadBatchRequest) -> str:
@@ -64,7 +143,7 @@ def canonical_request_digest(request: CreateUploadBatchRequest) -> str:
 
 
 class UploadBatchService:
-    """Creates upload batches inside a transaction owned by the caller."""
+    """Manages upload batches inside a transaction owned by the caller."""
 
     def __init__(
         self,
@@ -182,6 +261,143 @@ class UploadBatchService:
             items=responses,
         )
 
+    def get_batch(
+        self,
+        *,
+        account_id: UUID,
+        batch_id: UUID,
+    ) -> CreateUploadBatchResponse:
+        batch = self._owned_batch(
+            account_id=account_id,
+            batch_id=batch_id,
+            for_update=False,
+        )
+        return self._batch_response(
+            batch,
+            [self._without_upload(item) for item in self._sorted_items(batch)],
+        )
+
+    def refresh(
+        self,
+        *,
+        account_id: UUID,
+        batch_id: UUID,
+        client_ids: list[str],
+        request_id: str,
+    ) -> CreateUploadBatchResponse:
+        batch = self._owned_batch(
+            account_id=account_id,
+            batch_id=batch_id,
+            for_update=True,
+        )
+        responses: list[UploadItemPresignResponse] = []
+        for item in self._selected_items(batch, client_ids):
+            if item.status not in {UploadItemStatus.PENDING, UploadItemStatus.EXPIRED}:
+                responses.append(self._without_upload(item))
+                continue
+
+            presigned = self._presign_one(item)
+            if item.status is UploadItemStatus.EXPIRED:
+                self._transition_item(
+                    batch=batch,
+                    item=item,
+                    target=UploadItemStatus.PENDING,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+                self._derive_and_transition_batch(
+                    batch=batch,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+            responses.append(self._presigned_response(item, presigned))
+
+        self._session.flush()
+        return self._batch_response(batch, responses)
+
+    def confirm(
+        self,
+        *,
+        account_id: UUID,
+        batch_id: UUID,
+        client_ids: list[str],
+        request_id: str,
+    ) -> CreateUploadBatchResponse:
+        batch = self._owned_batch(
+            account_id=account_id,
+            batch_id=batch_id,
+            for_update=True,
+        )
+        responses: list[UploadItemPresignResponse] = []
+        for item in self._selected_items(batch, client_ids):
+            stable_result = self._stable_result(item.status)
+            if stable_result is not None:
+                responses.append(self._without_upload(item, result=stable_result))
+                continue
+            if item.status not in {UploadItemStatus.PENDING, UploadItemStatus.UPLOADED}:
+                responses.append(self._without_upload(item, result="invalid_state"))
+                continue
+
+            try:
+                metadata = self._storage.head(object_key=item.object_key)
+            except ObjectNotFound:
+                responses.append(self._without_upload(item, result="object_not_found"))
+                continue
+            except StorageUnavailable:
+                responses.append(self._without_upload(item, result="storage_unavailable"))
+                continue
+
+            if item.status is UploadItemStatus.PENDING:
+                self._transition_item(
+                    batch=batch,
+                    item=item,
+                    target=UploadItemStatus.UPLOADED,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+                self._derive_and_transition_batch(
+                    batch=batch,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+
+            if not self._metadata_matches(item, metadata):
+                item.failure_code = "UPLOAD_OBJECT_CONFLICT"
+                self._transition_item(
+                    batch=batch,
+                    item=item,
+                    target=UploadItemStatus.FAILED_INTEGRITY,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+                self._derive_and_transition_batch(
+                    batch=batch,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+                responses.append(self._without_upload(item, result="failed_integrity"))
+                continue
+
+            confirmed_at = datetime.now(UTC)
+            item.failure_code = None
+            item.confirmed_at = confirmed_at
+            self._transition_item(
+                batch=batch,
+                item=item,
+                target=UploadItemStatus.CONFIRMED,
+                account_id=account_id,
+                request_id=request_id,
+            )
+            self._derive_and_transition_batch(
+                batch=batch,
+                account_id=account_id,
+                request_id=request_id,
+            )
+            responses.append(self._without_upload(item, result="confirmed"))
+
+        self._session.flush()
+        return self._batch_response(batch, responses)
+
     def _replay(
         self, *, existing: UploadBatch, request_digest: str
     ) -> CreateUploadBatchResponse:
@@ -250,31 +466,222 @@ class UploadBatchService:
     def _presign(self, items: list[UploadItem]) -> list[UploadItemPresignResponse]:
         responses: list[UploadItemPresignResponse] = []
         for item in items:
-            presigned = self._storage.create_presigned_put(
-                object_key=item.object_key,
-                content_type=item.content_type,
-                byte_size=item.byte_size,
-                checksum_sha256_base64=item.checksum_sha256_base64,
-                expires_seconds=MAX_PRESIGN_SECONDS,
-                if_none_match="*",
-            )
-            item.presign_expires_at = presigned.expires_at
-            responses.append(
-                UploadItemPresignResponse(
-                    client_id=item.client_id,
-                    object_key=item.object_key,
-                    checksum_sha256_base64=item.checksum_sha256_base64,
-                    upload_url=presigned.url,
-                    required_headers=dict(presigned.required_headers),
-                    expires_at=presigned.expires_at,
-                )
-            )
+            responses.append(self._presigned_response(item, self._presign_one(item)))
         return responses
 
+    def _presign_one(self, item: UploadItem) -> PresignedUpload:
+        presigned = self._storage.create_presigned_put(
+            object_key=item.object_key,
+            content_type=item.content_type,
+            byte_size=item.byte_size,
+            checksum_sha256_base64=item.checksum_sha256_base64,
+            expires_seconds=MAX_PRESIGN_SECONDS,
+            if_none_match="*",
+        )
+        item.presign_expires_at = presigned.expires_at
+        return presigned
+
     @staticmethod
-    def _without_upload(item: UploadItem) -> UploadItemPresignResponse:
+    def _presigned_response(
+        item: UploadItem,
+        presigned: PresignedUpload,
+    ) -> UploadItemPresignResponse:
         return UploadItemPresignResponse(
             client_id=item.client_id,
             object_key=item.object_key,
             checksum_sha256_base64=item.checksum_sha256_base64,
+            status=item.status,
+            failure_code=item.failure_code,
+            upload_url=presigned.url,
+            required_headers=dict(presigned.required_headers),
+            expires_at=presigned.expires_at,
+        )
+
+    @staticmethod
+    def _without_upload(
+        item: UploadItem,
+        *,
+        result: UploadItemResult | None = None,
+    ) -> UploadItemPresignResponse:
+        return UploadItemPresignResponse(
+            client_id=item.client_id,
+            object_key=item.object_key,
+            checksum_sha256_base64=item.checksum_sha256_base64,
+            status=item.status,
+            failure_code=item.failure_code,
+            result=result,
+        )
+
+    def _owned_batch(
+        self,
+        *,
+        account_id: UUID,
+        batch_id: UUID,
+        for_update: bool,
+    ) -> UploadBatch:
+        try:
+            batch = self._repository.by_id_for_account(
+                account_id=account_id,
+                batch_id=batch_id,
+                for_update=for_update,
+            )
+        except SQLAlchemyError as error:
+            raise UploadLifecycleUnavailable() from error
+        if batch is None:
+            raise UploadBatchNotFound()
+        return batch
+
+    @staticmethod
+    def _sorted_items(batch: UploadBatch) -> list[UploadItem]:
+        return sorted(batch.items, key=lambda item: item.client_id)
+
+    def _selected_items(
+        self,
+        batch: UploadBatch,
+        client_ids: list[str],
+    ) -> list[UploadItem]:
+        by_client_id = {item.client_id: item for item in batch.items}
+        selected: list[UploadItem] = []
+        for client_id in dict.fromkeys(client_ids):
+            try:
+                selected.append(by_client_id[client_id])
+            except KeyError as error:
+                raise UploadItemNotFound() from error
+        return selected
+
+    @staticmethod
+    def _metadata_matches(item: UploadItem, metadata: StoredObjectMetadata) -> bool:
+        return (
+            item.byte_size == metadata.byte_size
+            and hmac.compare_digest(item.content_type, metadata.content_type)
+            and hmac.compare_digest(
+                item.checksum_sha256_base64,
+                metadata.checksum_sha256_base64,
+            )
+        )
+
+    def _transition_item(
+        self,
+        *,
+        batch: UploadBatch,
+        item: UploadItem,
+        target: UploadItemStatus,
+        account_id: UUID,
+        request_id: str,
+    ) -> bool:
+        previous = item.status
+        if previous is target:
+            return False
+        if target not in ALLOWED_ITEM_TRANSITIONS[previous]:
+            raise UploadInvalidState()
+        before = self._item_audit_state(item)
+        item.status = target
+        after = self._item_audit_state(item)
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=account_id,
+                action="storage.upload_item.status_changed",
+                entity_type="upload_item",
+                entity_id=str(item.id),
+                request_id=request_id,
+                before=before,
+                after=after,
+                context={
+                    "batch_id": str(batch.id),
+                    "from_status": previous.value,
+                    "to_status": target.value,
+                    "failure_code": item.failure_code,
+                },
+            ),
+        )
+        return True
+
+    def _derive_and_transition_batch(
+        self,
+        *,
+        batch: UploadBatch,
+        account_id: UUID,
+        request_id: str,
+    ) -> bool:
+        target = self._derived_batch_status(batch)
+        previous = batch.status
+        if previous is target:
+            return False
+        if target not in _ALLOWED_BATCH_TRANSITIONS[previous]:
+            raise UploadInvalidState()
+        before = self._batch_audit_state(batch)
+        batch.status = target
+        if target is UploadBatchStatus.CONFIRMED:
+            batch.confirmed_at = datetime.now(UTC)
+        after = self._batch_audit_state(batch)
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=account_id,
+                action="storage.upload_batch.status_changed",
+                entity_type="upload_batch",
+                entity_id=str(batch.id),
+                request_id=request_id,
+                before=before,
+                after=after,
+                context={
+                    "from_status": previous.value,
+                    "to_status": target.value,
+                },
+            ),
+        )
+        return True
+
+    @staticmethod
+    def _derived_batch_status(batch: UploadBatch) -> UploadBatchStatus:
+        statuses = {item.status for item in batch.items}
+        if UploadItemStatus.FAILED_INTEGRITY in statuses:
+            return UploadBatchStatus.BLOCKED
+        if statuses == {UploadItemStatus.CONFIRMED}:
+            return UploadBatchStatus.CONFIRMED
+        if statuses <= {UploadItemStatus.UPLOADED, UploadItemStatus.CONFIRMED}:
+            return UploadBatchStatus.READY_TO_CONFIRM
+        if statuses.intersection({UploadItemStatus.UPLOADED, UploadItemStatus.CONFIRMED}):
+            return UploadBatchStatus.PARTIALLY_UPLOADED
+        if UploadItemStatus.EXPIRED in statuses or statuses.intersection(
+            {UploadItemStatus.CLEANUP_PENDING, UploadItemStatus.CLEANED}
+        ):
+            return UploadBatchStatus.EXPIRED
+        return UploadBatchStatus.OPEN
+
+    @staticmethod
+    def _stable_result(status: UploadItemStatus) -> UploadItemResult | None:
+        if status is UploadItemStatus.CONFIRMED:
+            return "confirmed"
+        if status is UploadItemStatus.FAILED_INTEGRITY:
+            return "failed_integrity"
+        return None
+
+    @staticmethod
+    def _item_audit_state(item: UploadItem) -> dict[str, object]:
+        return {
+            "status": item.status.value,
+            "failure_code": item.failure_code,
+            "confirmed": item.confirmed_at is not None,
+        }
+
+    @staticmethod
+    def _batch_audit_state(batch: UploadBatch) -> dict[str, object]:
+        return {
+            "status": batch.status.value,
+            "confirmed": batch.confirmed_at is not None,
+        }
+
+    @staticmethod
+    def _batch_response(
+        batch: UploadBatch,
+        items: list[UploadItemPresignResponse],
+    ) -> CreateUploadBatchResponse:
+        return CreateUploadBatchResponse(
+            batch_id=batch.id,
+            snapshot_id=batch.snapshot_id,
+            status=batch.status,
+            cleanup_after=batch.cleanup_after,
+            items=items,
         )

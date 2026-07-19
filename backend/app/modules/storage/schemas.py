@@ -11,8 +11,16 @@ from pydantic import (
     model_validator,
 )
 
-from app.modules.storage.models import UploadBatchStatus
+from app.modules.storage.models import UploadBatchStatus, UploadItemStatus
 from app.modules.storage.types import MAX_BATCH_BYTES, MAX_FILE_BYTES
+
+UploadItemResult = Literal[
+    "confirmed",
+    "failed_integrity",
+    "object_not_found",
+    "storage_unavailable",
+    "invalid_state",
+]
 
 
 class UploadItemDeclaration(BaseModel):
@@ -69,6 +77,9 @@ class UploadItemPresignResponse(BaseModel):
     client_id: str
     object_key: str
     checksum_sha256_base64: str
+    status: UploadItemStatus
+    failure_code: str | None = None
+    result: UploadItemResult | None = None
     upload_url: str | None = None
     required_headers: dict[str, str] | None = None
     expires_at: datetime | None = None
@@ -82,3 +93,31 @@ class CreateUploadBatchResponse(BaseModel):
     status: UploadBatchStatus
     cleanup_after: datetime
     items: list[UploadItemPresignResponse]
+
+
+class _UploadBatchActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_ids: Annotated[
+        list[
+            Annotated[
+                str,
+                StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"),
+            ]
+        ],
+        Field(min_length=1, max_length=200),
+    ]
+
+    @model_validator(mode="after")
+    def validate_client_ids(self) -> "_UploadBatchActionRequest":
+        if len(self.client_ids) != len(set(self.client_ids)):
+            raise ValueError("client_id values must be unique")
+        return self
+
+
+class RefreshUploadBatchRequest(_UploadBatchActionRequest):
+    pass
+
+
+class ConfirmUploadBatchRequest(_UploadBatchActionRequest):
+    pass
