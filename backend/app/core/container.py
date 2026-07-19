@@ -1,10 +1,44 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from redis import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.database import create_engine_from_settings, create_session_factory
+from app.modules.storage.s3 import S3StorageAdapter, create_s3_client
+from app.modules.storage.types import ObjectStorage, PresignedUpload, StoredObjectMetadata
+
+
+class _UnconfiguredObjectStorage:
+    """Fail closed for narrow tests that never exercise storage routes."""
+
+    def create_presigned_put(
+        self,
+        *,
+        object_key: str,
+        content_type: str,
+        byte_size: int,
+        checksum_sha256_base64: str,
+        expires_seconds: int,
+        if_none_match: str,
+    ) -> PresignedUpload:
+        del (
+            object_key,
+            content_type,
+            byte_size,
+            checksum_sha256_base64,
+            expires_seconds,
+            if_none_match,
+        )
+        raise RuntimeError("object storage is not configured")
+
+    def head(self, *, object_key: str) -> StoredObjectMetadata:
+        del object_key
+        raise RuntimeError("object storage is not configured")
+
+    def delete_unconfirmed(self, *, object_key: str) -> None:
+        del object_key
+        raise RuntimeError("object storage is not configured")
 
 
 @dataclass(slots=True)
@@ -12,12 +46,20 @@ class AppContainer:
     settings: Settings
     session_factory: sessionmaker[Session]
     redis_client: Redis
+    object_storage: ObjectStorage = field(default_factory=_UnconfiguredObjectStorage)
 
 
 def build_container(settings: Settings) -> AppContainer:
     engine = create_engine_from_settings(settings)
+    s3_client = create_s3_client(
+        endpoint_url=str(settings.s3_endpoint_url).rstrip("/"),
+        region=settings.s3_region,
+        access_key_id=settings.s3_access_key_id,
+        secret_access_key=settings.s3_secret_access_key,
+    )
     return AppContainer(
         settings=settings,
         session_factory=create_session_factory(engine),
         redis_client=Redis.from_url(settings.redis_url, decode_responses=True),
+        object_storage=S3StorageAdapter(client=s3_client, bucket=settings.s3_bucket),
     )

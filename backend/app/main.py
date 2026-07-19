@@ -3,6 +3,8 @@ import re
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -10,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.container import AppContainer, build_container
 from app.core.logging import configure_logging
 from app.modules.accounts.router import ApiError, auth_router
+from app.modules.storage.router import storage_router, storage_validation_api_error
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 logger = logging.getLogger("app")
@@ -25,6 +28,7 @@ def create_app(
     application.state.container = resolved_container
     application.state.settings = resolved_settings
     application.include_router(auth_router, prefix="/api/v1/auth")
+    application.include_router(storage_router, prefix="/api/v1/storage")
 
     @application.exception_handler(ApiError)
     async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:
@@ -33,6 +37,18 @@ def create_app(
             content={"code": error.code, "message": error.message},
             headers=error.headers,
         )
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request, error: RequestValidationError
+    ) -> Response:
+        if request.url.path.startswith("/api/v1/storage/upload-batches"):
+            api_error = storage_validation_api_error(error.errors())
+            return JSONResponse(
+                status_code=api_error.status_code,
+                content={"code": api_error.code, "message": api_error.message},
+            )
+        return await request_validation_exception_handler(request, error)
 
     @application.middleware("http")
     async def request_context(
