@@ -12,6 +12,10 @@ from app.modules.storage.s3 import (
     S3StorageAdapter,
     StorageIntegrityUnavailable,
     StorageUnavailable,
+    S3_CONNECT_TIMEOUT_SECONDS,
+    S3_OPERATION_MAX_BUDGET_SECONDS,
+    S3_READ_TIMEOUT_SECONDS,
+    S3_TOTAL_MAX_ATTEMPTS,
 )
 
 
@@ -111,6 +115,23 @@ def test_s3_client_factory_forces_sigv4_and_signs_all_required_headers() -> None
         "if-none-match",
         "x-amz-checksum-sha256",
     } <= signed_headers
+
+
+def test_s3_client_factory_bounds_real_network_timeouts_and_sdk_attempts() -> None:
+    s3_module = __import__("app.modules.storage.s3", fromlist=["create_s3_client"])
+    client = s3_module.create_s3_client(
+        endpoint_url="http://minio:9000",
+        region="us-east-1",
+        access_key_id="example-access-key",
+        secret_access_key="example-secret-key",
+    )
+
+    config = client.meta.config
+    assert config.connect_timeout == S3_CONNECT_TIMEOUT_SECONDS == 5
+    assert config.read_timeout == S3_READ_TIMEOUT_SECONDS == 20
+    assert config.retries["total_max_attempts"] == S3_TOTAL_MAX_ATTEMPTS == 2
+    assert config.retries["mode"] == "standard"
+    assert S3_OPERATION_MAX_BUDGET_SECONDS == 60
 
 
 def test_presigned_put_rejects_any_overwrite_condition_other_than_wildcard() -> None:

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from threading import Event
-from time import monotonic
+from threading import active_count
 from uuid import UUID, uuid4
 
 import pytest
@@ -13,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
+from app.modules.audit.service import AuditEventDraft, AuditService
 from app.modules.storage.cleanup import CLEANUP_CLAIM_LEASE_SECONDS, UploadCleanupService
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
 from app.modules.storage.repository import UploadBatchRepository
@@ -32,14 +32,21 @@ class RecordingStorage:
         self.deleted.append(object_key)
 
 
-class BlockingStorage(RecordingStorage):
-    def __init__(self, release: Event) -> None:
-        super().__init__()
-        self.release = release
-
+class FailingStorage(RecordingStorage):
     def delete_unconfirmed(self, *, object_key: str) -> None:
         self.deleted.append(object_key)
-        self.release.wait(timeout=10)
+        raise RuntimeError("synthetic storage timeout")
+
+
+class FailFirstCleanAudit(AuditService):
+    def __init__(self) -> None:
+        self.failed = False
+
+    def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+        if draft.action == "storage.upload_item.cleaned" and not self.failed:
+            self.failed = True
+            raise RuntimeError("synthetic secret commit failure https://internal")
+        return super().append(session, draft)
 
 
 def test_stale_lease_is_reclaimed_and_old_token_cannot_write_result() -> None:
@@ -109,6 +116,38 @@ def test_claim_expires_open_batch_once_and_leaves_blocked_batch_blocked() -> Non
     assert events[0].context == {"from_status": "open", "to_status": "expired"}
 
 
+def test_claim_batch_limit_is_shared_fairly_across_oldest_candidate_batches() -> None:
+    factory, account_id = _database()
+    now = datetime(2026, 7, 20, 12, tzinfo=UTC)
+    first_batch = uuid4()
+    second_batch = uuid4()
+    for index in range(3):
+        _seed(
+            factory,
+            account_id,
+            now=now,
+            batch_id=first_batch,
+            client_id=f"first-{index}",
+        )
+        _seed(
+            factory,
+            account_id,
+            now=now,
+            batch_id=second_batch,
+            client_id=f"second-{index}",
+        )
+
+    candidates = UploadCleanupService(
+        session_factory=factory, storage=RecordingStorage()
+    )._reserve_candidates(now=now, limit=2, request_id="fair-claim")
+
+    assert len(candidates) == 2
+    assert {candidate.batch_id for candidate in candidates} == {
+        first_batch,
+        second_batch,
+    }
+
+
 def test_pending_quota_releases_each_item_only_after_it_is_cleaned() -> None:
     factory, account_id = _database()
     now = datetime(2026, 7, 20, 12, tzinfo=UTC)
@@ -134,25 +173,20 @@ def test_pending_quota_releases_each_item_only_after_it_is_cleaned() -> None:
     assert second.cleaned == 1 and after_second == 0
 
 
-def test_storage_hard_timeout_is_shorter_than_lease_and_exhausts_safely() -> None:
+def test_repeated_storage_timeouts_do_not_accumulate_cleanup_threads() -> None:
     factory, account_id = _database()
     now = datetime(2026, 7, 20, 12, tzinfo=UTC)
     item_id = _seed(factory, account_id, now=now)
-    release = Event()
+    before_threads = active_count()
     service = UploadCleanupService(
         session_factory=factory,
-        storage=BlockingStorage(release),
+        storage=FailingStorage(),
         sleeper=lambda _seconds: None,
-        storage_timeout_seconds=0.01,
     )
 
-    started = monotonic()
-    try:
-        result = service.run_once(now=now, batch_size=1)
-    finally:
-        release.set()
+    result = service.run_once(now=now, batch_size=1)
 
-    assert monotonic() - started < 1
+    assert active_count() == before_threads
     assert result.exhausted == 1
     with factory() as session:
         item = session.get(UploadItem, item_id)
@@ -162,15 +196,36 @@ def test_storage_hard_timeout_is_shorter_than_lease_and_exhausts_safely() -> Non
         assert item.cleanup_claim_token is None
 
 
-def test_storage_timeout_configuration_cannot_outlive_claim_lease() -> None:
-    factory, _account_id = _database()
+def test_first_result_transaction_failure_does_not_block_next_exact_key() -> None:
+    factory, account_id = _database()
+    now = datetime(2026, 7, 20, 12, tzinfo=UTC)
+    first_id = _seed(factory, account_id, now=now, batch_id=uuid4())
+    second_id = _seed(factory, account_id, now=now, batch_id=uuid4())
+    storage = RecordingStorage()
 
-    with pytest.raises(ValueError, match="claim lease"):
-        UploadCleanupService(
-            session_factory=factory,
-            storage=RecordingStorage(),
-            storage_timeout_seconds=CLEANUP_CLAIM_LEASE_SECONDS / 3,
-        )
+    result = UploadCleanupService(
+        session_factory=factory,
+        storage=storage,
+        audit_service=FailFirstCleanAudit(),
+    ).run_once(now=now, batch_size=2)
+
+    assert len(storage.deleted) == 2
+    assert len(set(storage.deleted)) == 2
+    assert result.cleaned == 1
+    assert result.failed == 1
+    assert result.result_write_failed == 1
+    assert "secret" not in repr(result).casefold()
+    assert "http" not in repr(result).casefold()
+    with factory() as session:
+        states: dict[UUID, UploadItemStatus] = {}
+        for item_id in (first_id, second_id):
+            item = session.get(UploadItem, item_id)
+            assert item is not None
+            states[item_id] = item.status
+    assert set(states.values()) == {
+        UploadItemStatus.CLEANUP_PENDING,
+        UploadItemStatus.CLEANED,
+    }
 
 
 @pytest.mark.parametrize(

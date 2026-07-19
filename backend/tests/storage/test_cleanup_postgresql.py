@@ -6,22 +6,26 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Event
+from time import sleep
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.accounts.models import Account
+from app.modules.audit.service import AuditService
 from app.modules.storage.cleanup import (
     CLEANUP_CLAIM_LEASE_SECONDS,
     CleanupCandidate,
     UploadCleanupService,
 )
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
+from app.modules.storage.repository import UploadBatchRepository
+from app.modules.storage.service import UploadBatchService
 from app.modules.storage.types import ObjectStorage
 
 _TEST_DATABASE_NAME = re.compile(r"(?:^|[_-])(?:test|verify)(?:$|[_-])", re.IGNORECASE)
@@ -85,14 +89,15 @@ def postgresql_engine() -> Iterator[Engine]:
         command.downgrade(config, "base")
 
 
-def test_two_postgresql_workers_skip_locked_and_claim_distinct_items(
+def test_two_postgresql_workers_skip_same_locked_batch_then_clean_both_items(
     postgresql_engine: Engine,
 ) -> None:
     factory = sessionmaker(bind=postgresql_engine, expire_on_commit=False)
     now = datetime.now(UTC)
     account_id = _account(factory)
-    _seed(factory, account_id, now=now, batch_id=uuid4())
-    _seed(factory, account_id, now=now, batch_id=uuid4())
+    batch_id = uuid4()
+    _seed(factory, account_id, now=now, batch_id=batch_id, client_id="one")
+    _seed(factory, account_id, now=now, batch_id=batch_id, client_id="two")
     storage = PostgreSQLStorage()
     claim_locked = Event()
     release_claim = Event()
@@ -113,10 +118,63 @@ def test_two_postgresql_workers_skip_locked_and_claim_distinct_items(
         finally:
             release_claim.set()
         first_result = first_future.result(timeout=10)
+    third_result = second.run_once(now=now, batch_size=1)
 
-    assert first_result.cleaned == second_result.cleaned == 1
+    assert first_result.cleaned == third_result.cleaned == 1
+    assert second_result.selected == 0
     assert len(storage.deleted) == 2
     assert len(set(storage.deleted)) == 2
+
+
+@pytest.mark.parametrize("operation", ["confirm", "refresh"])
+def test_postgresql_cleanup_and_lifecycle_share_batch_then_item_lock_order(
+    postgresql_engine: Engine,
+    operation: str,
+) -> None:
+    factory = sessionmaker(bind=postgresql_engine, expire_on_commit=False)
+    now = datetime.now(UTC)
+    account_id = _account(factory)
+    batch_id = uuid4()
+    _seed(factory, account_id, now=now, batch_id=batch_id, client_id="one")
+    storage = PostgreSQLStorage()
+    claim_locked = Event()
+    release_claim = Event()
+    cleanup = BlockingClaimService(
+        session_factory=factory,
+        storage=storage,
+        claim_locked=claim_locked,
+        release_claim=release_claim,
+    )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        cleanup_future = executor.submit(cleanup.run_once, now=now, batch_size=1)
+        assert claim_locked.wait(timeout=10)
+        lifecycle_future = executor.submit(
+            _run_lifecycle,
+            postgresql_engine,
+            storage,
+            operation,
+            account_id,
+            batch_id,
+        )
+        try:
+            sleep(0.1)
+            assert not lifecycle_future.done()
+        finally:
+            release_claim.set()
+        cleanup_result = cleanup_future.result(timeout=10)
+        lifecycle_status = lifecycle_future.result(timeout=10)
+
+    assert cleanup_result.cleaned == 1
+    assert lifecycle_status in {
+        UploadItemStatus.CLEANUP_PENDING,
+        UploadItemStatus.CLEANED,
+    }
+    with factory() as session:
+        item = session.scalar(
+            select(UploadItem).where(UploadItem.batch_id == batch_id)
+        )
+        assert item is not None and item.status is UploadItemStatus.CLEANED
 
 
 def test_postgresql_stale_claim_recovery_and_token_fencing(
@@ -162,6 +220,37 @@ def _account(factory: sessionmaker[Session]) -> UUID:
     return account_id
 
 
+def _run_lifecycle(
+    engine: Engine,
+    storage: PostgreSQLStorage,
+    operation: str,
+    account_id: UUID,
+    batch_id: UUID,
+) -> UploadItemStatus:
+    with Session(engine) as session, session.begin():
+        service = UploadBatchService(
+            session=session,
+            repository=UploadBatchRepository(session),
+            storage=storage,
+            audit_service=AuditService(),
+        )
+        if operation == "confirm":
+            response = service.confirm(
+                account_id=account_id,
+                batch_id=batch_id,
+                client_ids=["one"],
+                request_id="pg-confirm-during-cleanup",
+            )
+        else:
+            response = service.refresh(
+                account_id=account_id,
+                batch_id=batch_id,
+                client_ids=["one"],
+                request_id="pg-refresh-during-cleanup",
+            )
+    return response.items[0].status
+
+
 def _seed(
     factory: sessionmaker[Session],
     account_id: UUID,
@@ -171,11 +260,13 @@ def _seed(
     status: UploadItemStatus = UploadItemStatus.PENDING,
     claimed_at: datetime | None = None,
     claim_token: UUID | None = None,
+    client_id: str = "one",
 ) -> UUID:
     item_id = uuid4()
     with factory.begin() as session:
-        session.add(
-            UploadBatch(
+        batch = session.get(UploadBatch, batch_id)
+        if batch is None:
+            batch = UploadBatch(
                 id=batch_id,
                 snapshot_id=uuid4(),
                 account_id=account_id,
@@ -189,12 +280,15 @@ def _seed(
                 cleanup_after=now - timedelta(days=1),
                 created_at=now - timedelta(days=8),
             )
-        )
+            session.add(batch)
+        else:
+            batch.item_count += 1
+            batch.total_byte_size += 1
         session.add(
             UploadItem(
                 id=item_id,
                 batch_id=batch_id,
-                client_id="one",
+                client_id=client_id,
                 object_key=f"original/1688/123456/{batch_id}/{item_id}.jpg",
                 original_filename="test.jpg",
                 content_type="image/jpeg",

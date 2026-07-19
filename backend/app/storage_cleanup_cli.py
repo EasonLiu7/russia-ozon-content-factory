@@ -45,7 +45,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             binding.dispose()
     print(
         "清理批次完成："
-        f"选中 {result.selected}，清理 {result.cleaned}，失败 {result.failed}，耗尽 {result.exhausted}。"
+        f"选中 {result.selected}，清理 {result.cleaned}，失败 {result.failed}，"
+        f"耗尽 {result.exhausted}，结果写入失败 {result.result_write_failed}。"
     )
     return 0
 

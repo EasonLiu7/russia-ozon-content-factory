@@ -10,6 +10,11 @@ from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[impor
 
 from app.modules.storage.types import PresignedUpload, StoredObjectMetadata
 
+S3_CONNECT_TIMEOUT_SECONDS = 5
+S3_READ_TIMEOUT_SECONDS = 20
+S3_TOTAL_MAX_ATTEMPTS = 2
+S3_OPERATION_MAX_BUDGET_SECONDS = 60
+
 
 class StorageUnavailable(RuntimeError):
     """Raised when the object store cannot provide a reliable response."""
@@ -146,7 +151,13 @@ def create_s3_client(
             region_name=region,
             aws_access_key_id=access_key_id,
             aws_secret_access_key=secret_access_key,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+            config=Config(
+                signature_version="s3v4",
+                connect_timeout=S3_CONNECT_TIMEOUT_SECONDS,
+                read_timeout=S3_READ_TIMEOUT_SECONDS,
+                retries={"total_max_attempts": S3_TOTAL_MAX_ATTEMPTS, "mode": "standard"},
+                s3={"addressing_style": "path"},
+            ),
         ),
     )
 

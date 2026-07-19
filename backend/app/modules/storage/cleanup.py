@@ -3,12 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from queue import Queue
-from threading import Thread
 import time
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.audit.service import AuditEventDraft, AuditService
@@ -18,7 +16,11 @@ from app.modules.storage.models import (
     UploadItem,
     UploadItemStatus,
 )
-from app.modules.storage.s3 import ObjectNotFound, StorageUnavailable
+from app.modules.storage.s3 import (
+    S3_OPERATION_MAX_BUDGET_SECONDS,
+    ObjectNotFound,
+    StorageUnavailable,
+)
 from app.modules.storage.service import transition_batch_status, transition_item_status
 from app.modules.storage.types import ObjectStorage
 
@@ -26,9 +28,8 @@ MAX_CLEANUP_BATCH_SIZE = 100
 MAX_CLEANUP_ATTEMPTS = 3
 CLEANUP_RETRY_BASE_SECONDS = 0.25
 CLEANUP_CLAIM_LEASE_SECONDS = 300
-STORAGE_DELETE_TIMEOUT_SECONDS = 30.0
 _MAX_TOTAL_STORAGE_WAIT_SECONDS = (
-    MAX_CLEANUP_ATTEMPTS * STORAGE_DELETE_TIMEOUT_SECONDS
+    MAX_CLEANUP_ATTEMPTS * S3_OPERATION_MAX_BUDGET_SECONDS
     + CLEANUP_RETRY_BASE_SECONDS
     + CLEANUP_RETRY_BASE_SECONDS * 2
 )
@@ -49,10 +50,6 @@ _BATCHES_EXPIRED_BY_CLEANUP = (
 )
 
 
-class CleanupStorageTimeout(StorageUnavailable):
-    """The exact-key delete did not finish before the cleanup lease safety limit."""
-
-
 @dataclass(frozen=True, slots=True)
 class CleanupCandidate:
     item_id: UUID
@@ -67,6 +64,7 @@ class CleanupRunResult:
     cleaned: int
     failed: int
     exhausted: int
+    result_write_failed: int
 
 
 class UploadCleanupService:
@@ -79,20 +77,11 @@ class UploadCleanupService:
         storage: ObjectStorage,
         audit_service: AuditService | None = None,
         sleeper: Callable[[float], None] = time.sleep,
-        storage_timeout_seconds: float = STORAGE_DELETE_TIMEOUT_SECONDS,
     ) -> None:
-        maximum_wait = (
-            MAX_CLEANUP_ATTEMPTS * storage_timeout_seconds
-            + CLEANUP_RETRY_BASE_SECONDS
-            + CLEANUP_RETRY_BASE_SECONDS * 2
-        )
-        if storage_timeout_seconds <= 0 or maximum_wait >= CLEANUP_CLAIM_LEASE_SECONDS:
-            raise ValueError("all storage attempts must finish before the claim lease expires")
         self._session_factory = session_factory
         self._storage = storage
         self._audit = audit_service or AuditService()
         self._sleeper = sleeper
-        self._storage_timeout_seconds = storage_timeout_seconds
 
     def run_once(
         self,
@@ -114,14 +103,26 @@ class UploadCleanupService:
         cleaned = 0
         failed = 0
         exhausted = 0
+        result_write_failed = 0
         for candidate in candidates:
-            candidate_cleaned, candidate_exhausted = self._cleanup_candidate(
-                candidate, request_id=effective_request_id
-            )
+            try:
+                candidate_cleaned, candidate_exhausted = self._cleanup_candidate(
+                    candidate, request_id=effective_request_id
+                )
+            except Exception:
+                failed += 1
+                result_write_failed += 1
+                continue
             cleaned += int(candidate_cleaned)
             failed += int(not candidate_cleaned)
             exhausted += int(candidate_exhausted)
-        return CleanupRunResult(len(candidates), cleaned, failed, exhausted)
+        return CleanupRunResult(
+            selected=len(candidates),
+            cleaned=cleaned,
+            failed=failed,
+            exhausted=exhausted,
+            result_write_failed=result_write_failed,
+        )
 
     def _reserve_candidates(
         self,
@@ -139,27 +140,79 @@ class UploadCleanupService:
                     UploadItem.cleanup_claimed_at <= lease_cutoff,
                 ),
             )
-            statement = (
-                select(UploadItem)
-                .join(UploadItem.batch)
+            eligible_item = or_(
+                UploadItem.status.in_(_CLEANABLE_ITEM_STATUSES), reclaimable_claim
+            )
+            eligible_batch = exists(
+                select(UploadItem.id).where(
+                    UploadItem.batch_id == UploadBatch.id,
+                    eligible_item,
+                    UploadItem.cleanup_attempts < MAX_CLEANUP_ATTEMPTS,
+                )
+            )
+            batch_statement = (
+                select(UploadBatch)
                 .where(
                     UploadBatch.cleanup_after < now,
                     UploadBatch.status != UploadBatchStatus.CONFIRMED,
-                    or_(UploadItem.status.in_(_CLEANABLE_ITEM_STATUSES), reclaimable_claim),
-                    UploadItem.cleanup_attempts < MAX_CLEANUP_ATTEMPTS,
+                    eligible_batch,
                 )
-                .order_by(UploadItem.batch_id, UploadItem.id)
+                .order_by(UploadBatch.cleanup_after, UploadBatch.id)
                 .limit(limit)
-                .with_for_update(of=UploadItem, skip_locked=True)
+                .with_for_update(skip_locked=True)
             )
-            items = list(session.scalars(statement).all())
-            batches: dict[UUID, UploadBatch] = {}
-            for item in items:
-                batch = item.batch
-                batches[batch.id] = batch
-            for batch_id in sorted(batches, key=str):
-                batch = batches[batch_id]
-                session.refresh(batch, with_for_update=True)
+            batches = list(session.scalars(batch_statement).all())
+            items: list[UploadItem] = []
+            selected_ids: set[UUID] = set()
+            selected_batch_ids: set[UUID] = set()
+            fair_share = max(1, limit // max(1, len(batches)))
+            for batch in batches:
+                remaining = limit - len(items)
+                if remaining <= 0:
+                    break
+                item_statement = (
+                    select(UploadItem)
+                    .where(
+                        UploadItem.batch_id == batch.id,
+                        eligible_item,
+                        UploadItem.cleanup_attempts < MAX_CLEANUP_ATTEMPTS,
+                    )
+                    .order_by(UploadItem.id)
+                    .limit(min(fair_share, remaining))
+                    .with_for_update(skip_locked=True)
+                )
+                batch_items = list(session.scalars(item_statement).all())
+                if not batch_items:
+                    continue
+                items.extend(batch_items)
+                selected_ids.update(item.id for item in batch_items)
+                selected_batch_ids.add(batch.id)
+
+            for batch in batches:
+                remaining = limit - len(items)
+                if remaining <= 0:
+                    break
+                item_statement = (
+                    select(UploadItem)
+                    .where(
+                        UploadItem.batch_id == batch.id,
+                        eligible_item,
+                        UploadItem.cleanup_attempts < MAX_CLEANUP_ATTEMPTS,
+                        UploadItem.id.not_in(selected_ids),
+                    )
+                    .order_by(UploadItem.id)
+                    .limit(remaining)
+                    .with_for_update(skip_locked=True)
+                )
+                batch_items = list(session.scalars(item_statement).all())
+                items.extend(batch_items)
+                selected_ids.update(item.id for item in batch_items)
+                if batch_items:
+                    selected_batch_ids.add(batch.id)
+
+            for batch in batches:
+                if batch.id not in selected_batch_ids:
+                    continue
                 if batch.status in _BATCHES_EXPIRED_BY_CLEANUP:
                     self._expire_batch(batch, session=session, request_id=request_id)
 
@@ -202,7 +255,7 @@ class UploadCleanupService:
     ) -> tuple[bool, bool]:
         while True:
             try:
-                self._delete_with_timeout(candidate.object_key)
+                self._storage.delete_unconfirmed(object_key=candidate.object_key)
             except ObjectNotFound:
                 return self._record_success(candidate, request_id=request_id), False
             except Exception as error:
@@ -224,26 +277,6 @@ class UploadCleanupService:
                 self._sleeper(CLEANUP_RETRY_BASE_SECONDS * (2 ** (attempts - 1)))
             else:
                 return self._record_success(candidate, request_id=request_id), False
-
-    def _delete_with_timeout(self, object_key: str) -> None:
-        outcomes: Queue[BaseException | None] = Queue(maxsize=1)
-
-        def delete() -> None:
-            try:
-                self._storage.delete_unconfirmed(object_key=object_key)
-            except BaseException as error:
-                outcomes.put_nowait(error)
-            else:
-                outcomes.put_nowait(None)
-
-        worker = Thread(target=delete, name="storage-cleanup-delete", daemon=True)
-        worker.start()
-        worker.join(self._storage_timeout_seconds)
-        if worker.is_alive():
-            raise CleanupStorageTimeout("object deletion exceeded the cleanup hard timeout")
-        outcome = outcomes.get_nowait()
-        if outcome is not None:
-            raise outcome
 
     def _record_success(self, candidate: CleanupCandidate, *, request_id: str) -> bool:
         with self._session_factory.begin() as session:
@@ -315,6 +348,13 @@ class UploadCleanupService:
 
     @staticmethod
     def _locked_claimed_item(session: Session, candidate: CleanupCandidate) -> UploadItem | None:
+        batch = session.scalar(
+            select(UploadBatch)
+            .where(UploadBatch.id == candidate.batch_id)
+            .with_for_update()
+        )
+        if batch is None:
+            return None
         statement = (
             select(UploadItem)
             .where(
