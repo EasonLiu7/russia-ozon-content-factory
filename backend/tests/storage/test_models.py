@@ -1,10 +1,15 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from importlib import import_module
 from importlib.util import find_spec
 from uuid import uuid4
 
+from sqlalchemy import create_engine
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
+from app.core.database import Base
+from app.modules.accounts.models import Account
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
 
 
@@ -64,6 +69,12 @@ def test_upload_item_metadata_encodes_required_uniqueness_checks_and_restrict_fo
     assert "delete-orphan" not in UploadBatch.items.property.cascade
 
 
+def test_upload_batch_account_foreign_key_uses_restrict_delete() -> None:
+    foreign_key = next(iter(UploadBatch.__table__.c.account_id.foreign_keys))
+
+    assert foreign_key.ondelete == "RESTRICT"
+
+
 def test_upload_status_columns_compile_to_lowercase_check_constraints() -> None:
     batch_type = UploadBatch.__table__.c.status.type
     item_type = UploadItem.__table__.c.status.type
@@ -118,6 +129,86 @@ def test_upload_batch_repository_returns_only_expired_unconfirmed_items_for_clea
     assert "cleaned" in sql
 
 
+def test_pending_bytes_counts_all_unconfirmed_statuses_for_only_the_requested_account() -> None:
+    repository_class = _repository_class()
+    engine = create_engine(
+        "sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    account_id = uuid4()
+    other_account_id = uuid4()
+    now = datetime.now(timezone.utc)
+
+    try:
+        with Session(engine) as session:
+            session.add_all(
+                [
+                    Account(
+                        id=account_id,
+                        email_normalized="pending-bytes@example.test",
+                        password_hash="test-only-password-hash",
+                    ),
+                    Account(
+                        id=other_account_id,
+                        email_normalized="pending-bytes-other@example.test",
+                        password_hash="test-only-password-hash",
+                    ),
+                ]
+            )
+            session.add_all(
+                [
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.OPEN,
+                        total_byte_size=10,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.PARTIALLY_UPLOADED,
+                        total_byte_size=20,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.READY_TO_CONFIRM,
+                        total_byte_size=30,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.BLOCKED,
+                        total_byte_size=40,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.EXPIRED,
+                        total_byte_size=50,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=account_id,
+                        status=UploadBatchStatus.CONFIRMED,
+                        total_byte_size=60,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                    _upload_batch(
+                        account_id=other_account_id,
+                        status=UploadBatchStatus.OPEN,
+                        total_byte_size=70,
+                        cleanup_after=now + timedelta(days=7),
+                    ),
+                ]
+            )
+            session.commit()
+
+            assert repository_class(session).pending_bytes_for_account(account_id=account_id) == 150
+    finally:
+        Base.metadata.drop_all(engine)
+        engine.dispose()
+
+
 def _postgresql_sql(statement: object) -> str:
     return str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
 
@@ -160,3 +251,21 @@ class _RecordingSession:
     def scalars(self, statement: object) -> _ScalarsResult:
         self.scalars_statement = statement
         return _ScalarsResult(self._scalars_result)
+
+
+def _upload_batch(
+    *, account_id: object, status: UploadBatchStatus, total_byte_size: int, cleanup_after: datetime
+) -> UploadBatch:
+    return UploadBatch(
+        id=uuid4(),
+        snapshot_id=uuid4(),
+        account_id=account_id,
+        source_platform="1688",
+        supplier_product_id="123456",
+        idempotency_key=str(uuid4()),
+        request_digest="a" * 64,
+        status=status,
+        item_count=1,
+        total_byte_size=total_byte_size,
+        cleanup_after=cleanup_after,
+    )

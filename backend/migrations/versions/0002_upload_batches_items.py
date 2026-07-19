@@ -51,7 +51,10 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("cleanup_after > created_at", name="ck_upload_batches_cleanup_after"),
         sa.ForeignKeyConstraint(
-            ["account_id"], ["accounts.id"], name="fk_upload_batches_account_id_accounts"
+            ["account_id"],
+            ["accounts.id"],
+            name="fk_upload_batches_account_id_accounts",
+            ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_upload_batches"),
         sa.UniqueConstraint("snapshot_id", name="uq_upload_batches_snapshot_id"),

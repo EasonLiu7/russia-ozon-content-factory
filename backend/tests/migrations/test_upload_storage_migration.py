@@ -55,10 +55,12 @@ def test_upload_storage_migration_creates_constraints_and_indexes(
         "ck_upload_items_status",
         "ck_upload_items_cleanup_attempts",
     } <= item_checks
-    foreign_key = next(
-        item for item in inspector.get_foreign_keys("upload_items") if item["referred_table"] == "upload_batches"
-    )
-    assert foreign_key["options"].get("ondelete") == "RESTRICT"
+    batch_foreign_key = next(iter(inspector.get_foreign_keys("upload_batches")))
+    item_foreign_key = next(iter(inspector.get_foreign_keys("upload_items")))
+    assert batch_foreign_key["referred_table"] == "accounts"
+    assert batch_foreign_key["options"].get("ondelete") == "RESTRICT"
+    assert item_foreign_key["referred_table"] == "upload_batches"
+    assert item_foreign_key["options"].get("ondelete") == "RESTRICT"
     assert ("account_id", "status", "cleanup_after") in {
         tuple(item["column_names"]) for item in inspector.get_indexes("upload_batches")
     }

@@ -84,7 +84,7 @@ class UploadBatch(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     account_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
     )
     source_platform: Mapped[str] = mapped_column(String(4), nullable=False, default="1688")
     supplier_product_id: Mapped[str] = mapped_column(String(128), nullable=False)
