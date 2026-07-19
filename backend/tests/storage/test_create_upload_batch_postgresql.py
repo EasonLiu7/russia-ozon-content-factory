@@ -3,10 +3,11 @@ from __future__ import annotations
 import base64
 import os
 import re
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from threading import Barrier, Event
-from time import sleep
+from threading import Barrier
+from time import monotonic, sleep
 from uuid import UUID, uuid4
 
 import pytest
@@ -103,14 +104,129 @@ class HiddenInitialLookupRepository(UploadBatchRepository):
 class ClaimPathUploadBatchService(UploadBatchService):
     """Exercises the ON CONFLICT race path without the normal account lock."""
 
-    claim_started: Event
-
     def _lock_account(self, account_id: UUID) -> None:
         del account_id
 
-    def _claim_batch(self, batch: UploadBatch) -> bool:
-        self.claim_started.set()
-        return super()._claim_batch(batch)
+
+def _poll_for_upload_insert_lock(
+    *,
+    probe: Callable[[], Mapping[str, object] | None],
+    timeout_seconds: float,
+    poll_interval_seconds: float,
+    monotonic_clock: Callable[[], float] = monotonic,
+    sleeper: Callable[[float], None] = sleep,
+) -> None:
+    deadline = monotonic_clock() + timeout_seconds
+    while True:
+        activity = probe()
+        if activity is not None and _is_upload_insert_transaction_lock(activity):
+            return
+        if monotonic_clock() >= deadline:
+            raise AssertionError(
+                "timed out waiting for upload batch INSERT lock"
+            )
+        sleeper(poll_interval_seconds)
+
+
+def _is_upload_insert_transaction_lock(
+    activity: Mapping[str, object],
+) -> bool:
+    query = " ".join(str(activity.get("query", "")).split()).casefold()
+    return (
+        str(activity.get("state", "")).casefold() == "active"
+        and str(activity.get("wait_event_type", "")).casefold() == "lock"
+        and str(activity.get("wait_event", "")).casefold() == "transactionid"
+        and "insert into upload_batches" in query
+        and "on conflict" in query
+    )
+
+
+def _wait_for_postgresql_upload_insert_lock(
+    engine: Engine,
+    *,
+    application_name: str,
+    timeout_seconds: float = 10.0,
+) -> None:
+    with engine.connect() as controller:
+
+        def probe() -> Mapping[str, object] | None:
+            return (
+                controller.execute(
+                    text(
+                        """SELECT state, wait_event_type, wait_event, query
+                        FROM pg_stat_activity
+                        WHERE application_name = :application_name
+                          AND pid <> pg_backend_pid()
+                        ORDER BY backend_start DESC
+                        LIMIT 1"""
+                    ),
+                    {"application_name": application_name},
+                )
+                .mappings()
+                .one_or_none()
+            )
+
+        _poll_for_upload_insert_lock(
+            probe=probe,
+            timeout_seconds=timeout_seconds,
+            poll_interval_seconds=0.05,
+        )
+
+
+def test_lock_wait_polling_fails_closed_on_timeout() -> None:
+    clock_values = iter([0.0, 1.0])
+
+    with pytest.raises(
+        AssertionError,
+        match="timed out waiting for upload batch INSERT lock",
+    ):
+        _poll_for_upload_insert_lock(
+            probe=lambda: None,
+            timeout_seconds=0.5,
+            poll_interval_seconds=0.01,
+            monotonic_clock=lambda: next(clock_values),
+            sleeper=lambda _seconds: None,
+        )
+
+
+def test_lock_wait_polling_requires_target_insert_transaction_lock() -> None:
+    activities: list[Mapping[str, object]] = [
+        {
+            "state": "active",
+            "wait_event_type": "Lock",
+            "wait_event": "transactionid",
+            "query": "SELECT 1",
+        },
+        {
+            "state": "active",
+            "wait_event_type": "Client",
+            "wait_event": "ClientRead",
+            "query": "INSERT INTO upload_batches VALUES (...) ON CONFLICT DO NOTHING",
+        },
+        {
+            "state": "active",
+            "wait_event_type": "Lock",
+            "wait_event": "transactionid",
+            "query": "INSERT INTO upload_batches VALUES (...) ON CONFLICT DO NOTHING",
+        },
+    ]
+    probes = 0
+
+    def probe() -> Mapping[str, object] | None:
+        nonlocal probes
+        activity = activities[probes]
+        probes += 1
+        return activity
+
+    _poll_for_upload_insert_lock(
+        probe=probe,
+        timeout_seconds=1.0,
+        poll_interval_seconds=0.01,
+        monotonic_clock=lambda: 0.0,
+        sleeper=lambda _seconds: None,
+    )
+
+    assert probes == 3
 
 
 @pytest.fixture()
@@ -310,22 +426,29 @@ def test_on_conflict_waits_then_loads_the_committed_winner(
     )
     winner_session.flush()
 
-    claim_started = Event()
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        future = executor.submit(
-            _run_claim_path,
+    application_name = f"task4-on-conflict-{uuid4().hex}"
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(
+        _run_claim_path,
+        postgresql_engine,
+        account_id,
+        request,
+        application_name,
+    )
+    try:
+        _wait_for_postgresql_upload_insert_lock(
             postgresql_engine,
-            account_id,
-            request,
-            claim_started,
+            application_name=application_name,
         )
-        assert claim_started.wait(timeout=10)
-        sleep(0.2)
         assert not future.done()
         winner_transaction.commit()
         replay_batch_id = future.result(timeout=20)
-
-    winner_session.close()
+    finally:
+        if winner_session.in_transaction():
+            winner_session.rollback()
+        winner_session.close()
+        future.cancel()
+        executor.shutdown(wait=True, cancel_futures=True)
     assert replay_batch_id == winner_batch_id
 
 
@@ -501,9 +624,15 @@ def _run_claim_path(
     engine: Engine,
     account_id: UUID,
     request: CreateUploadBatchRequest,
-    claim_started: Event,
+    application_name: str,
 ) -> UUID:
     with Session(engine) as session, session.begin():
+        session.execute(
+            text(
+                "SELECT set_config('application_name', :application_name, true)"
+            ),
+            {"application_name": application_name},
+        )
         repository = HiddenInitialLookupRepository(session)
         service = ClaimPathUploadBatchService(
             session=session,
@@ -511,7 +640,6 @@ def _run_claim_path(
             storage=PostgreSQLRecordingStorage(),
             audit_service=AuditService(),
         )
-        service.claim_started = claim_started
         response = service.create(
             account_id=account_id,
             idempotency_key="on-conflict-key",
