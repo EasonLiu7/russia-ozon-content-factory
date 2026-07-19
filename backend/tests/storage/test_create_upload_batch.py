@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -16,7 +16,12 @@ from app.core.database import Base
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import AuditService
-from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem
+from app.modules.storage.models import (
+    UploadBatch,
+    UploadBatchStatus,
+    UploadItem,
+    UploadItemStatus,
+)
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.schemas import CreateUploadBatchRequest, UploadItemDeclaration
 from app.modules.storage.service import (
@@ -96,6 +101,36 @@ def test_create_request_rejects_duplicate_client_ids() -> None:
                 UploadItemDeclaration(**_item(client_id="duplicate", sha256="2" * 64)),
             ],
         )
+
+
+def test_create_request_rejects_duplicate_content_with_different_client_ids() -> None:
+    with pytest.raises(ValidationError, match="sha256.*content_type"):
+        CreateUploadBatchRequest(
+            supplier_product_id="1",
+            items=[
+                UploadItemDeclaration(**_item(client_id="first", sha256="9" * 64)),
+                UploadItemDeclaration(**_item(client_id="second", sha256="9" * 64)),
+            ],
+        )
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "nul\x00image.jpg",
+        "c0\x01image.jpg",
+        "unit-separator\x1fimage.jpg",
+        "delete\x7fimage.jpg",
+        "c1\x85image.jpg",
+        "path/image.jpg",
+        "path\\image.jpg",
+    ],
+)
+def test_upload_item_rejects_control_characters_and_path_separators(
+    filename: str,
+) -> None:
+    with pytest.raises(ValidationError, match="filename"):
+        UploadItemDeclaration(**_item(filename=filename))
 
 
 def test_create_request_enforces_total_batch_byte_limit() -> None:
@@ -257,7 +292,7 @@ def test_create_batch_derives_checksum_and_server_object_key_in_caller_transacti
         supplier_product_id="123456",
         items=[
             UploadItemDeclaration(
-                **_item(filename="../../client-name.png", sha256="00" * 32)
+                **_item(filename="client-name.png", sha256="00" * 32)
             )
         ],
     )
@@ -276,6 +311,7 @@ def test_create_batch_derives_checksum_and_server_object_key_in_caller_transacti
     assert response.items[0].object_key == (
         f"original/1688/123456/{response.snapshot_id}/{'00' * 32}.jpg"
     )
+    assert "client-name" not in response.items[0].object_key
     assert storage.calls == [
         {
             "object_key": response.items[0].object_key,
@@ -307,6 +343,52 @@ def test_create_batch_derives_checksum_and_server_object_key_in_caller_transacti
     serialized = response.model_dump_json()
     assert "create-001" not in serialized
     assert "test-only-password-hash" not in serialized
+
+
+def test_account_lock_is_acquired_before_pending_quota_is_read(
+    db_session: Session,
+) -> None:
+    account = _account(db_session, "lock-before-quota@example.test")
+    storage = RecordingStorage()
+    statements: list[str] = []
+
+    def record_statement(
+        _connection: object,
+        _cursor: object,
+        statement: str,
+        _parameters: object,
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        statements.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", record_statement)
+    try:
+        with db_session.begin():
+            _service(db_session, storage).create(
+                account_id=account.id,
+                idempotency_key="lock-before-quota",
+                request_id="request-lock-before-quota",
+                request=CreateUploadBatchRequest(
+                    supplier_product_id="123456",
+                    items=[UploadItemDeclaration(**_item(sha256="b" * 64))],
+                ),
+            )
+    finally:
+        event.remove(bind, "before_cursor_execute", record_statement)
+
+    account_lock_index = next(
+        index
+        for index, statement in enumerate(statements)
+        if "SELECT accounts.id" in statement
+    )
+    quota_index = next(
+        index
+        for index, statement in enumerate(statements)
+        if "sum(upload_batches.total_byte_size)" in statement
+    )
+    assert account_lock_index < quota_index
 
 
 def test_same_account_key_and_request_returns_original_batch(db_session: Session) -> None:
@@ -372,6 +454,100 @@ def test_idempotent_digest_and_response_normalize_item_order(db_session: Session
     assert replay.batch_id == first.batch_id
     assert [item.client_id for item in first.items] == ["a-item", "z-item"]
     assert [item.client_id for item in replay.items] == ["a-item", "z-item"]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        UploadBatchStatus.CONFIRMED,
+        UploadBatchStatus.BLOCKED,
+        UploadBatchStatus.EXPIRED,
+    ],
+)
+def test_terminal_batch_replay_returns_real_status_without_put_urls(
+    db_session: Session,
+    status: UploadBatchStatus,
+) -> None:
+    account = _account(db_session, f"replay-{status.value}@example.test")
+    storage = RecordingStorage()
+    request = CreateUploadBatchRequest(
+        supplier_product_id="123456",
+        items=[UploadItemDeclaration(**_item(sha256="c" * 64))],
+    )
+    with db_session.begin():
+        created = _service(db_session, storage).create(
+            account_id=account.id,
+            idempotency_key="terminal-replay",
+            request_id="request-terminal-created",
+            request=request,
+        )
+    batch = db_session.get(UploadBatch, created.batch_id)
+    assert batch is not None
+    batch.status = status
+    batch.items[0].status = (
+        UploadItemStatus.CONFIRMED
+        if status is UploadBatchStatus.CONFIRMED
+        else UploadItemStatus.PENDING
+    )
+    db_session.commit()
+    storage.calls.clear()
+
+    with db_session.begin():
+        replay = _service(db_session, storage).create(
+            account_id=account.id,
+            idempotency_key="terminal-replay",
+            request_id="request-terminal-replay",
+            request=request,
+        )
+
+    assert replay.batch_id == created.batch_id
+    assert replay.status == status.value
+    assert storage.calls == []
+    assert replay.items[0].upload_url is None
+    assert replay.items[0].required_headers is None
+    assert replay.items[0].expires_at is None
+
+
+def test_open_batch_replay_only_signs_pending_items(db_session: Session) -> None:
+    account = _account(db_session, "replay-mixed@example.test")
+    storage = RecordingStorage()
+    request = CreateUploadBatchRequest(
+        supplier_product_id="123456",
+        items=[
+            UploadItemDeclaration(**_item(client_id="confirmed", sha256="d" * 64)),
+            UploadItemDeclaration(**_item(client_id="pending", sha256="e" * 64)),
+        ],
+    )
+    with db_session.begin():
+        created = _service(db_session, storage).create(
+            account_id=account.id,
+            idempotency_key="mixed-replay",
+            request_id="request-mixed-created",
+            request=request,
+        )
+    batch = db_session.get(UploadBatch, created.batch_id)
+    assert batch is not None
+    by_client_id = {item.client_id: item for item in batch.items}
+    by_client_id["confirmed"].status = UploadItemStatus.CONFIRMED
+    db_session.commit()
+    storage.calls.clear()
+
+    with db_session.begin():
+        replay = _service(db_session, storage).create(
+            account_id=account.id,
+            idempotency_key="mixed-replay",
+            request_id="request-mixed-replay",
+            request=request,
+        )
+
+    replay_by_client_id = {item.client_id: item for item in replay.items}
+    assert [call["object_key"] for call in storage.calls] == [
+        by_client_id["pending"].object_key
+    ]
+    assert replay_by_client_id["pending"].upload_url is not None
+    assert replay_by_client_id["confirmed"].upload_url is None
+    assert replay_by_client_id["confirmed"].required_headers is None
+    assert replay_by_client_id["confirmed"].expires_at is None
 
 
 def test_same_account_key_with_different_request_is_rejected(db_session: Session) -> None:

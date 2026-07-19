@@ -12,7 +12,11 @@ class Base(DeclarativeBase):
 
 
 def create_engine_from_settings(settings: Settings) -> Engine:
-    return create_engine(settings.database_url, pool_pre_ping=True)
+    return create_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        isolation_level="READ COMMITTED",
+    )
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:

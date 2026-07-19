@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import Account
 from app.modules.audit.service import AuditEventDraft, AuditService
-from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem
+from app.modules.storage.models import (
+    UploadBatch,
+    UploadBatchStatus,
+    UploadItem,
+    UploadItemStatus,
+)
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.schemas import (
     CreateUploadBatchRequest,
@@ -172,7 +177,7 @@ class UploadBatchService:
         return CreateUploadBatchResponse(
             batch_id=batch.id,
             snapshot_id=batch.snapshot_id,
-            status="open",
+            status=batch.status,
             cleanup_after=cleanup_after,
             items=responses,
         )
@@ -182,12 +187,20 @@ class UploadBatchService:
     ) -> CreateUploadBatchResponse:
         if existing.request_digest != request_digest:
             raise IdempotencyKeyReused()
-        responses = self._presign(sorted(existing.items, key=lambda item: item.client_id))
+        responses: list[UploadItemPresignResponse] = []
+        for item in sorted(existing.items, key=lambda candidate: candidate.client_id):
+            if (
+                existing.status is UploadBatchStatus.OPEN
+                and item.status is UploadItemStatus.PENDING
+            ):
+                responses.extend(self._presign([item]))
+            else:
+                responses.append(self._without_upload(item))
         self._session.flush()
         return CreateUploadBatchResponse(
             batch_id=existing.id,
             snapshot_id=existing.snapshot_id,
-            status="open",
+            status=existing.status,
             cleanup_after=existing.cleanup_after,
             items=responses,
         )
@@ -257,3 +270,11 @@ class UploadBatchService:
                 )
             )
         return responses
+
+    @staticmethod
+    def _without_upload(item: UploadItem) -> UploadItemPresignResponse:
+        return UploadItemPresignResponse(
+            client_id=item.client_id,
+            object_key=item.object_key,
+            checksum_sha256_base64=item.checksum_sha256_base64,
+        )
