@@ -16,6 +16,20 @@ dependencies = [
     "uvicorn[standard]==0.34.2",
 ]
 
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project.scripts]
+storage-cleanup = "app.storage_cleanup_cli:main"
+
+[tool.uv]
+package = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
 [dependency-groups]
 dev = [
     "httpx==0.28.1",
