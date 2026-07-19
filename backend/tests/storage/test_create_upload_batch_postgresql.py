@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from queue import Queue
 from threading import Barrier
 from time import monotonic, sleep
 from uuid import UUID, uuid4
@@ -136,6 +137,7 @@ def _is_upload_insert_transaction_lock(
         str(activity.get("state", "")).casefold() == "active"
         and str(activity.get("wait_event_type", "")).casefold() == "lock"
         and str(activity.get("wait_event", "")).casefold() == "transactionid"
+        and activity.get("waiting_transactionid") is True
         and "insert into upload_batches" in query
         and "on conflict" in query
     )
@@ -144,23 +146,33 @@ def _is_upload_insert_transaction_lock(
 def _wait_for_postgresql_upload_insert_lock(
     engine: Engine,
     *,
-    application_name: str,
+    backend_pid: int,
     timeout_seconds: float = 10.0,
 ) -> None:
-    with engine.connect() as controller:
+    with engine.connect().execution_options(
+        isolation_level="AUTOCOMMIT"
+    ) as controller:
 
         def probe() -> Mapping[str, object] | None:
             return (
                 controller.execute(
                     text(
-                        """SELECT state, wait_event_type, wait_event, query
-                        FROM pg_stat_activity
-                        WHERE application_name = :application_name
-                          AND pid <> pg_backend_pid()
-                        ORDER BY backend_start DESC
-                        LIMIT 1"""
+                        """SELECT
+                            activity.state,
+                            activity.wait_event_type,
+                            activity.wait_event,
+                            activity.query,
+                            EXISTS (
+                                SELECT 1
+                                FROM pg_locks AS lock
+                                WHERE lock.pid = activity.pid
+                                  AND lock.locktype = 'transactionid'
+                                  AND NOT lock.granted
+                            ) AS waiting_transactionid
+                        FROM pg_stat_activity AS activity
+                        WHERE activity.pid = :backend_pid"""
                     ),
-                    {"application_name": application_name},
+                    {"backend_pid": backend_pid},
                 )
                 .mappings()
                 .one_or_none()
@@ -208,6 +220,14 @@ def test_lock_wait_polling_requires_target_insert_transaction_lock() -> None:
             "wait_event_type": "Lock",
             "wait_event": "transactionid",
             "query": "INSERT INTO upload_batches VALUES (...) ON CONFLICT DO NOTHING",
+            "waiting_transactionid": False,
+        },
+        {
+            "state": "active",
+            "wait_event_type": "Lock",
+            "wait_event": "transactionid",
+            "query": "INSERT INTO upload_batches VALUES (...) ON CONFLICT DO NOTHING",
+            "waiting_transactionid": True,
         },
     ]
     probes = 0
@@ -226,7 +246,15 @@ def test_lock_wait_polling_requires_target_insert_transaction_lock() -> None:
         sleeper=lambda _seconds: None,
     )
 
-    assert probes == 3
+    assert probes == 4
+
+
+def test_concurrent_request_id_fits_audit_column() -> None:
+    request_id = _concurrent_request_id("shared-idempotency-key")
+    maximum_length = AuditEvent.__table__.c.request_id.type.length
+
+    assert maximum_length is not None
+    assert len(request_id) <= maximum_length
 
 
 @pytest.fixture()
@@ -427,6 +455,7 @@ def test_on_conflict_waits_then_loads_the_committed_winner(
     winner_session.flush()
 
     application_name = f"task4-on-conflict-{uuid4().hex}"
+    backend_pids: Queue[int] = Queue(maxsize=1)
     executor = ThreadPoolExecutor(max_workers=1)
     future = executor.submit(
         _run_claim_path,
@@ -434,11 +463,13 @@ def test_on_conflict_waits_then_loads_the_committed_winner(
         account_id,
         request,
         application_name,
+        backend_pids,
     )
     try:
+        backend_pid = backend_pids.get(timeout=10)
         _wait_for_postgresql_upload_insert_lock(
             postgresql_engine,
-            application_name=application_name,
+            backend_pid=backend_pid,
         )
         assert not future.done()
         winner_transaction.commit()
@@ -612,7 +643,7 @@ def _create_in_thread(
             ).create(
                 account_id=account_id,
                 idempotency_key=idempotency_key,
-                request_id=f"request-{idempotency_key}-{uuid4()}",
+                request_id=_concurrent_request_id(idempotency_key),
                 request=request,
             )
         return response.batch_id
@@ -625,6 +656,7 @@ def _run_claim_path(
     account_id: UUID,
     request: CreateUploadBatchRequest,
     application_name: str,
+    backend_pids: Queue[int],
 ) -> UUID:
     with Session(engine) as session, session.begin():
         session.execute(
@@ -633,6 +665,9 @@ def _run_claim_path(
             ),
             {"application_name": application_name},
         )
+        backend_pid = session.scalar(text("SELECT pg_backend_pid()"))
+        assert isinstance(backend_pid, int)
+        backend_pids.put_nowait(backend_pid)
         repository = HiddenInitialLookupRepository(session)
         service = ClaimPathUploadBatchService(
             session=session,
@@ -648,6 +683,10 @@ def _run_claim_path(
         )
         assert repository.lookups == 3
     return response.batch_id
+
+
+def _concurrent_request_id(idempotency_key: str) -> str:
+    return f"request-{idempotency_key[:16]}-{uuid4().hex}"
 
 
 def _request_digest(request: CreateUploadBatchRequest) -> str:
