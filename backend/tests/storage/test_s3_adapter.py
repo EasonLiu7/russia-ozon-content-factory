@@ -1,0 +1,169 @@
+from datetime import datetime, timezone
+from typing import Any
+
+import pytest
+from botocore.exceptions import ClientError, ConnectTimeoutError
+
+from app.modules.storage.s3 import (
+    ObjectAlreadyExists,
+    ObjectNotFound,
+    S3StorageAdapter,
+    StorageIntegrityUnavailable,
+    StorageUnavailable,
+)
+
+
+class RecordingS3Client:
+    def __init__(self, *, head_response: dict[str, Any] | None = None) -> None:
+        self.head_response = head_response or {}
+        self.presign_call: dict[str, Any] | None = None
+        self.deleted: list[dict[str, str]] = []
+
+    def generate_presigned_url(self, operation: str, **kwargs: Any) -> str:
+        self.presign_call = {"operation": operation, **kwargs}
+        return "http://minio:9000/ozon-content-factory/object?redacted"
+
+    def head_object(self, **_kwargs: Any) -> dict[str, Any]:
+        return self.head_response
+
+    def delete_object(self, **kwargs: str) -> None:
+        self.deleted.append(kwargs)
+
+
+def _adapter(client: RecordingS3Client) -> S3StorageAdapter:
+    return S3StorageAdapter(client=client, bucket="ozon-content-factory")
+
+
+def test_presigned_put_signs_all_integrity_and_non_overwrite_parameters() -> None:
+    client = RecordingS3Client()
+
+    upload = _adapter(client).create_presigned_put(
+        object_key="original/1688/123/object.jpg",
+        content_type="image/jpeg",
+        byte_size=123,
+        checksum_sha256_base64="A" * 43 + "=",
+        expires_seconds=900,
+        if_none_match="*",
+    )
+
+    assert client.presign_call == {
+        "operation": "put_object",
+        "Params": {
+            "Bucket": "ozon-content-factory",
+            "Key": "original/1688/123/object.jpg",
+            "ContentType": "image/jpeg",
+            "ContentLength": 123,
+            "ChecksumSHA256": "A" * 43 + "=",
+            "IfNoneMatch": "*",
+        },
+        "ExpiresIn": 900,
+        "HttpMethod": "PUT",
+    }
+    assert upload.required_headers == {
+        "Content-Type": "image/jpeg",
+        "Content-Length": "123",
+        "x-amz-checksum-sha256": "A" * 43 + "=",
+        "If-None-Match": "*",
+    }
+    assert upload.expires_at > datetime.now(timezone.utc)
+
+
+def test_presigned_put_rejects_any_overwrite_condition_other_than_wildcard() -> None:
+    with pytest.raises(ValueError, match="If-None-Match"):
+        _adapter(RecordingS3Client()).create_presigned_put(
+            object_key="original/1688/123/object.jpg",
+            content_type="image/jpeg",
+            byte_size=123,
+            checksum_sha256_base64="A" * 43 + "=",
+            expires_seconds=900,
+            if_none_match="",
+        )
+
+
+def test_head_returns_only_server_reported_integrity_metadata() -> None:
+    metadata = _adapter(
+        RecordingS3Client(
+            head_response={
+                "ContentLength": 123,
+                "ContentType": "image/jpeg",
+                "ChecksumSHA256": "A" * 43 + "=",
+            }
+        )
+    ).head(object_key="original/1688/123/object.jpg")
+
+    assert metadata.byte_size == 123
+    assert metadata.content_type == "image/jpeg"
+    assert metadata.checksum_sha256_base64 == "A" * 43 + "="
+
+
+@pytest.mark.parametrize("field", ["ContentLength", "ContentType", "ChecksumSHA256"])
+def test_head_fails_closed_when_server_omits_required_integrity_metadata(field: str) -> None:
+    response: dict[str, Any] = {
+        "ContentLength": 123,
+        "ContentType": "image/jpeg",
+        "ChecksumSHA256": "A" * 43 + "=",
+    }
+    response.pop(field)
+
+    with pytest.raises(StorageIntegrityUnavailable):
+        _adapter(RecordingS3Client(head_response=response)).head(
+            object_key="original/1688/123/object.jpg"
+        )
+
+
+def test_head_maps_not_found_to_domain_error() -> None:
+    client = RecordingS3Client()
+    client.head_object = _raise_client_error("404")  # type: ignore[method-assign]
+
+    with pytest.raises(ObjectNotFound):
+        _adapter(client).head(object_key="original/1688/123/object.jpg")
+
+
+def test_head_maps_timeout_to_storage_unavailable() -> None:
+    client = RecordingS3Client()
+    client.head_object = _raise_timeout  # type: ignore[method-assign]
+
+    with pytest.raises(StorageUnavailable):
+        _adapter(client).head(object_key="original/1688/123/object.jpg")
+
+
+def test_head_maps_server_failure_to_storage_unavailable() -> None:
+    client = RecordingS3Client()
+    client.head_object = _raise_client_error("500")  # type: ignore[method-assign]
+
+    with pytest.raises(StorageUnavailable):
+        _adapter(client).head(object_key="original/1688/123/object.jpg")
+
+
+def test_delete_accepts_one_complete_object_key_only() -> None:
+    client = RecordingS3Client()
+    storage = _adapter(client)
+
+    storage.delete_unconfirmed(object_key="original/1688/123/object.jpg")
+
+    assert client.deleted == [
+        {"Bucket": "ozon-content-factory", "Key": "original/1688/123/object.jpg"}
+    ]
+    with pytest.raises(ValueError, match="single complete object key"):
+        storage.delete_unconfirmed(object_key="original/1688/123/")
+    with pytest.raises(ValueError, match="single complete object key"):
+        storage.delete_unconfirmed(object_key="original/1688/*")
+
+
+def test_delete_maps_precondition_failure_to_object_already_exists() -> None:
+    client = RecordingS3Client()
+    client.delete_object = _raise_client_error("412")  # type: ignore[method-assign]
+
+    with pytest.raises(ObjectAlreadyExists):
+        _adapter(client).delete_unconfirmed(object_key="original/1688/123/object.jpg")
+
+
+def _raise_client_error(code: str) -> Any:
+    def raise_error(**_kwargs: Any) -> None:
+        raise ClientError({"Error": {"Code": code}}, "head_object")
+
+    return raise_error
+
+
+def _raise_timeout(**_kwargs: Any) -> None:
+    raise ConnectTimeoutError(endpoint_url="http://minio:9000")
