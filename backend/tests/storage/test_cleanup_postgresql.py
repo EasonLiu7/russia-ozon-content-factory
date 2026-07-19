@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Event
-from time import sleep
 from uuid import UUID, uuid4
 
 import pytest
@@ -26,7 +25,7 @@ from app.modules.storage.cleanup import (
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.service import UploadBatchService
-from app.modules.storage.types import ObjectStorage
+from app.modules.storage.types import ObjectStorage, PresignedUpload, StoredObjectMetadata
 
 _TEST_DATABASE_NAME = re.compile(r"(?:^|[_-])(?:test|verify)(?:$|[_-])", re.IGNORECASE)
 
@@ -43,6 +42,34 @@ class PostgreSQLStorage:
 
     def delete_unconfirmed(self, *, object_key: str) -> None:
         self.deleted.append(object_key)
+
+
+class BlockingLifecycleStorage(PostgreSQLStorage):
+    def __init__(self, *, operation: str) -> None:
+        super().__init__()
+        self.operation = operation
+        self.lifecycle_in_storage = Event()
+        self.release_lifecycle = Event()
+
+    def create_presigned_put(self, **_kwargs: object) -> PresignedUpload:
+        assert self.operation == "refresh"
+        self.lifecycle_in_storage.set()
+        assert self.release_lifecycle.wait(timeout=10)
+        return PresignedUpload(
+            url="https://storage.example.test/upload",
+            required_headers={},
+            expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        )
+
+    def head(self, **_kwargs: object) -> StoredObjectMetadata:
+        assert self.operation == "confirm"
+        self.lifecycle_in_storage.set()
+        assert self.release_lifecycle.wait(timeout=10)
+        return StoredObjectMetadata(
+            byte_size=1,
+            content_type="image/jpeg",
+            checksum_sha256_base64="YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
+        )
 
 
 class BlockingClaimService(UploadCleanupService):
@@ -136,19 +163,10 @@ def test_postgresql_cleanup_and_lifecycle_share_batch_then_item_lock_order(
     account_id = _account(factory)
     batch_id = uuid4()
     _seed(factory, account_id, now=now, batch_id=batch_id, client_id="one")
-    storage = PostgreSQLStorage()
-    claim_locked = Event()
-    release_claim = Event()
-    cleanup = BlockingClaimService(
-        session_factory=factory,
-        storage=storage,
-        claim_locked=claim_locked,
-        release_claim=release_claim,
-    )
+    storage = BlockingLifecycleStorage(operation=operation)
+    cleanup = UploadCleanupService(session_factory=factory, storage=storage)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        cleanup_future = executor.submit(cleanup.run_once, now=now, batch_size=1)
-        assert claim_locked.wait(timeout=10)
         lifecycle_future = executor.submit(
             _run_lifecycle,
             postgresql_engine,
@@ -157,24 +175,28 @@ def test_postgresql_cleanup_and_lifecycle_share_batch_then_item_lock_order(
             account_id,
             batch_id,
         )
+        assert storage.lifecycle_in_storage.wait(timeout=10)
+        cleanup_future = executor.submit(cleanup.run_once, now=now, batch_size=1)
         try:
-            sleep(0.1)
+            cleanup_result = cleanup_future.result(timeout=2)
+            assert cleanup_result.selected == 0
+            assert storage.deleted == []
             assert not lifecycle_future.done()
         finally:
-            release_claim.set()
-        cleanup_result = cleanup_future.result(timeout=10)
+            storage.release_lifecycle.set()
         lifecycle_status = lifecycle_future.result(timeout=10)
 
-    assert cleanup_result.cleaned == 1
-    assert lifecycle_status in {
-        UploadItemStatus.CLEANUP_PENDING,
-        UploadItemStatus.CLEANED,
-    }
+    expected_status = (
+        UploadItemStatus.CONFIRMED
+        if operation == "confirm"
+        else UploadItemStatus.PENDING
+    )
+    assert lifecycle_status is expected_status
     with factory() as session:
         item = session.scalar(
             select(UploadItem).where(UploadItem.batch_id == batch_id)
         )
-        assert item is not None and item.status is UploadItemStatus.CLEANED
+        assert item is not None and item.status is expected_status
 
 
 def test_postgresql_stale_claim_recovery_and_token_fencing(

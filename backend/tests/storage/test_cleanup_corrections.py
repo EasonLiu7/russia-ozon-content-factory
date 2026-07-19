@@ -5,14 +5,13 @@ from threading import active_count
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
-from app.modules.audit.service import AuditEventDraft, AuditService
 from app.modules.storage.cleanup import CLEANUP_CLAIM_LEASE_SECONDS, UploadCleanupService
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
 from app.modules.storage.repository import UploadBatchRepository
@@ -36,17 +35,6 @@ class FailingStorage(RecordingStorage):
     def delete_unconfirmed(self, *, object_key: str) -> None:
         self.deleted.append(object_key)
         raise RuntimeError("synthetic storage timeout")
-
-
-class FailFirstCleanAudit(AuditService):
-    def __init__(self) -> None:
-        self.failed = False
-
-    def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
-        if draft.action == "storage.upload_item.cleaned" and not self.failed:
-            self.failed = True
-            raise RuntimeError("synthetic secret commit failure https://internal")
-        return super().append(session, draft)
 
 
 def test_stale_lease_is_reclaimed_and_old_token_cannot_write_result() -> None:
@@ -196,19 +184,32 @@ def test_repeated_storage_timeouts_do_not_accumulate_cleanup_threads() -> None:
         assert item.cleanup_claim_token is None
 
 
-def test_first_result_transaction_failure_does_not_block_next_exact_key() -> None:
+def test_first_result_commit_failure_does_not_block_next_exact_key() -> None:
     factory, account_id = _database()
     now = datetime(2026, 7, 20, 12, tzinfo=UTC)
     first_id = _seed(factory, account_id, now=now, batch_id=uuid4())
     second_id = _seed(factory, account_id, now=now, batch_id=uuid4())
     storage = RecordingStorage()
 
-    result = UploadCleanupService(
-        session_factory=factory,
-        storage=storage,
-        audit_service=FailFirstCleanAudit(),
-    ).run_once(now=now, batch_size=2)
+    commit_count = 0
 
+    def fail_first_result_commit(_connection: object) -> None:
+        nonlocal commit_count
+        commit_count += 1
+        if commit_count == 2:
+            raise RuntimeError("synthetic secret commit failure https://internal")
+
+    engine = factory.kw["bind"]
+    event.listen(engine, "commit", fail_first_result_commit)
+    try:
+        result = UploadCleanupService(
+            session_factory=factory,
+            storage=storage,
+        ).run_once(now=now, batch_size=2)
+    finally:
+        event.remove(engine, "commit", fail_first_result_commit)
+
+    assert commit_count == 3
     assert len(storage.deleted) == 2
     assert len(set(storage.deleted)) == 2
     assert result.cleaned == 1
