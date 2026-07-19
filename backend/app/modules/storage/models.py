@@ -125,9 +125,20 @@ class UploadItem(Base):
         ),
         CheckConstraint("cleanup_attempts >= 0", name="ck_upload_items_cleanup_attempts"),
         CheckConstraint(
+            "(cleanup_claimed_at IS NULL AND cleanup_claim_token IS NULL) OR "
+            "(cleanup_claimed_at IS NOT NULL AND cleanup_claim_token IS NOT NULL)",
+            name="ck_upload_items_cleanup_claim_pair",
+        ),
+        CheckConstraint(
             "length(original_filename) BETWEEN 1 AND 255", name="ck_upload_items_original_filename"
         ),
         Index("ix_upload_items_batch_status", "batch_id", "status"),
+        Index(
+            "ix_upload_items_cleanup_claim",
+            "status",
+            "cleanup_claimed_at",
+            "cleanup_attempts",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -152,6 +163,10 @@ class UploadItem(Base):
     cleanup_attempts: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
     )
+    cleanup_claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cleanup_claim_token: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

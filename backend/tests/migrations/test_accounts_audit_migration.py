@@ -25,7 +25,7 @@ def test_current_migration_revision_is_registered() -> None:
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_current_head() == "0002_upload_batches_items"
+    assert script.get_current_head() == "0003_upload_cleanup_claim_lease"
 
 
 def test_role_enum_persists_lowercase_business_values() -> None:

@@ -62,6 +62,7 @@ def test_upload_item_metadata_encodes_required_uniqueness_checks_and_restrict_fo
         "ck_upload_items_sha256_hex",
         "ck_upload_items_status",
         "ck_upload_items_cleanup_attempts",
+        "ck_upload_items_cleanup_claim_pair",
     } <= _constraint_names(table)
     assert UploadItemStatus.CLEANUP_PENDING.value in str(table.constraints)
     foreign_key = next(iter(table.c.batch_id.foreign_keys))
@@ -91,6 +92,12 @@ def test_orm_columns_keep_database_defaults_aligned_with_the_migration() -> None
     assert UploadBatch.__table__.c.status.type.length == 18
     assert cleanup_attempts.server_default is not None
     assert cleanup_attempts.server_default.arg.text == "0"
+    assert UploadItem.__table__.c.cleanup_claimed_at.nullable
+    assert UploadItem.__table__.c.cleanup_claim_token.nullable
+    assert UploadItem.__table__.c.cleanup_claim_token.type.as_uuid
+    assert ("status", "cleanup_claimed_at", "cleanup_attempts") in {
+        tuple(index.columns.keys()) for index in UploadItem.__table__.indexes
+    }
 
 
 def test_upload_batch_repository_uses_selectinload_and_locks_requested_batch() -> None:
@@ -108,25 +115,6 @@ def test_upload_batch_repository_uses_selectinload_and_locks_requested_batch() -
     assert statement is not None
     assert "FOR UPDATE" in _postgresql_sql(statement)
     assert len(statement._with_options) == 1
-
-
-def test_upload_batch_repository_returns_only_expired_unconfirmed_items_for_cleanup() -> None:
-    repository_class = _repository_class()
-    now = datetime.now(timezone.utc)
-    expected_item = UploadItem(object_key="object/pending")
-    session = _RecordingSession(scalars_result=[expected_item])
-
-    items = repository_class(session).expired_items_for_cleanup(now=now, limit=10)
-
-    assert list(items) == [expected_item]
-    statement = session.scalars_statement
-    assert statement is not None
-    sql = _postgresql_sql(statement)
-    assert "FOR UPDATE SKIP LOCKED" in sql
-    assert "cleanup_after" in sql
-    assert "confirmed" in sql
-    assert "cleanup_pending" in sql
-    assert "cleaned" in sql
 
 
 def test_pending_bytes_counts_all_unconfirmed_statuses_for_only_the_requested_account() -> None:
@@ -256,8 +244,9 @@ class _RecordingSession:
 def _upload_batch(
     *, account_id: object, status: UploadBatchStatus, total_byte_size: int, cleanup_after: datetime
 ) -> UploadBatch:
-    return UploadBatch(
-        id=uuid4(),
+    batch_id = uuid4()
+    batch = UploadBatch(
+        id=batch_id,
         snapshot_id=uuid4(),
         account_id=account_id,
         source_platform="1688",
@@ -269,3 +258,22 @@ def _upload_batch(
         total_byte_size=total_byte_size,
         cleanup_after=cleanup_after,
     )
+    item_status = (
+        UploadItemStatus.CONFIRMED
+        if status is UploadBatchStatus.CONFIRMED
+        else UploadItemStatus.PENDING
+    )
+    batch.items = [
+        UploadItem(
+            id=uuid4(),
+            client_id="one",
+            object_key=f"original/1688/123456/{batch_id}/{'a' * 64}.jpg",
+            original_filename="image.jpg",
+            content_type="image/jpeg",
+            byte_size=total_byte_size,
+            sha256_hex="a" * 64,
+            checksum_sha256_base64="YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
+            status=item_status,
+        )
+    ]
+    return batch

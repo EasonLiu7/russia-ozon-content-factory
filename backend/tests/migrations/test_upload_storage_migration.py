@@ -15,7 +15,7 @@ EXPECTED_TABLES = {"upload_batches", "upload_items"}
 def test_upload_storage_migration_revision_is_registered() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0002_upload_batches_items"
+    assert script.get_current_head() == "0003_upload_cleanup_claim_lease"
 
 
 def test_upload_storage_migration_creates_constraints_and_indexes(
@@ -54,6 +54,7 @@ def test_upload_storage_migration_creates_constraints_and_indexes(
         "ck_upload_items_sha256_hex",
         "ck_upload_items_status",
         "ck_upload_items_cleanup_attempts",
+        "ck_upload_items_cleanup_claim_pair",
     } <= item_checks
     batch_foreign_key = next(iter(inspector.get_foreign_keys("upload_batches")))
     item_foreign_key = next(iter(inspector.get_foreign_keys("upload_items")))
@@ -71,6 +72,11 @@ def test_upload_storage_migration_creates_constraints_and_indexes(
     item_columns = {item["name"]: item for item in inspector.get_columns("upload_items")}
     assert batch_columns["status"]["type"].length == 18
     assert item_columns["cleanup_attempts"]["default"] == "0"
+    assert item_columns["cleanup_claimed_at"]["nullable"]
+    assert item_columns["cleanup_claim_token"]["nullable"]
+    assert ("status", "cleanup_claimed_at", "cleanup_attempts") in {
+        tuple(item["column_names"]) for item in inspector.get_indexes("upload_items")
+    }
 
 
 def test_upload_storage_migration_enforces_uniqueness_and_boundary_checks(
@@ -175,6 +181,22 @@ def test_upload_storage_migration_enforces_uniqueness_and_boundary_checks(
         _insert_item(migrated_connection, batch_id=batch_id, client_id="seven", cleanup_attempts=-1)
     migrated_connection.rollback()
     with pytest.raises(DBAPIError):
+        _insert_item(
+            migrated_connection,
+            batch_id=batch_id,
+            client_id="claim-time-only",
+            cleanup_claimed_at=datetime.now(timezone.utc),
+        )
+    migrated_connection.rollback()
+    with pytest.raises(DBAPIError):
+        _insert_item(
+            migrated_connection,
+            batch_id=batch_id,
+            client_id="claim-token-only",
+            cleanup_claim_token=uuid4(),
+        )
+    migrated_connection.rollback()
+    with pytest.raises(DBAPIError):
         _insert_item(migrated_connection, batch_id=batch_id, client_id="eight", original_filename="")
     migrated_connection.rollback()
 
@@ -275,14 +297,18 @@ def _insert_item(
     status: str = "pending",
     cleanup_attempts: int = 0,
     original_filename: str = "image.jpg",
+    cleanup_claimed_at: datetime | None = None,
+    cleanup_claim_token: UUID | None = None,
 ) -> None:
     connection.execute(
         text(
             """INSERT INTO upload_items
             (id, batch_id, client_id, object_key, original_filename, content_type,
-             byte_size, sha256_hex, checksum_sha256_base64, status, cleanup_attempts)
+             byte_size, sha256_hex, checksum_sha256_base64, status, cleanup_attempts,
+             cleanup_claimed_at, cleanup_claim_token)
             VALUES (:id, :batch_id, :client_id, :object_key, :original_filename, :content_type,
-                    :byte_size, :sha256_hex, :checksum_sha256_base64, :status, :cleanup_attempts)"""
+                    :byte_size, :sha256_hex, :checksum_sha256_base64, :status, :cleanup_attempts,
+                    :cleanup_claimed_at, :cleanup_claim_token)"""
         ),
         {
             "id": uuid4(),
@@ -296,5 +322,7 @@ def _insert_item(
             "checksum_sha256_base64": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
             "status": status,
             "cleanup_attempts": cleanup_attempts,
+            "cleanup_claimed_at": cleanup_claimed_at,
+            "cleanup_claim_token": cleanup_claim_token,
         },
     )

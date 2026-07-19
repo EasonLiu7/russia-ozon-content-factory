@@ -386,7 +386,7 @@ def test_account_lock_is_acquired_before_pending_quota_is_read(
     quota_index = next(
         index
         for index, statement in enumerate(statements)
-        if "sum(upload_batches.total_byte_size)" in statement
+        if "sum(upload_items.byte_size)" in statement
     )
     assert account_lock_index < quota_index
 
@@ -638,36 +638,42 @@ def test_account_quota_counts_only_requested_accounts_unconfirmed_bytes(
         )
         for index in range(5)
     ]
+    confirmed_batch = UploadBatch(
+        id=uuid4(),
+        snapshot_id=uuid4(),
+        account_id=account.id,
+        source_platform="1688",
+        supplier_product_id="1",
+        idempotency_key="confirmed-existing",
+        request_digest="a" * 64,
+        status=UploadBatchStatus.CONFIRMED,
+        item_count=1,
+        total_byte_size=MAX_BATCH_BYTES,
+        cleanup_after=now + timedelta(days=7),
+        confirmed_at=now,
+    )
+    other_batch = UploadBatch(
+        id=uuid4(),
+        snapshot_id=uuid4(),
+        account_id=other_account.id,
+        source_platform="1688",
+        supplier_product_id="1",
+        idempotency_key="other-existing",
+        request_digest="b" * 64,
+        status=UploadBatchStatus.OPEN,
+        item_count=1,
+        total_byte_size=MAX_BATCH_BYTES,
+        cleanup_after=now + timedelta(days=7),
+    )
+    for batch in pending_batches:
+        _attach_quota_items(batch, status=UploadItemStatus.PENDING)
+    _attach_quota_items(confirmed_batch, status=UploadItemStatus.CONFIRMED)
+    _attach_quota_items(other_batch, status=UploadItemStatus.PENDING)
     db_session.add_all(
         [
             *pending_batches,
-            UploadBatch(
-                id=uuid4(),
-                snapshot_id=uuid4(),
-                account_id=account.id,
-                source_platform="1688",
-                supplier_product_id="1",
-                idempotency_key="confirmed-existing",
-                request_digest="a" * 64,
-                status=UploadBatchStatus.CONFIRMED,
-                item_count=1,
-                total_byte_size=MAX_BATCH_BYTES,
-                cleanup_after=now + timedelta(days=7),
-                confirmed_at=now,
-            ),
-            UploadBatch(
-                id=uuid4(),
-                snapshot_id=uuid4(),
-                account_id=other_account.id,
-                source_platform="1688",
-                supplier_product_id="1",
-                idempotency_key="other-existing",
-                request_digest="b" * 64,
-                status=UploadBatchStatus.OPEN,
-                item_count=1,
-                total_byte_size=MAX_BATCH_BYTES,
-                cleanup_after=now + timedelta(days=7),
-            ),
+            confirmed_batch,
+            other_batch,
         ]
     )
     db_session.commit()
@@ -696,6 +702,33 @@ def test_account_quota_counts_only_requested_accounts_unconfirmed_bytes(
 
     assert raised.value.code == "UPLOAD_PENDING_QUOTA_EXCEEDED"
     assert len(storage.calls) == 1
+
+
+def _attach_quota_items(batch: UploadBatch, *, status: UploadItemStatus) -> None:
+    remaining = batch.total_byte_size
+    items: list[UploadItem] = []
+    while remaining:
+        item_index = len(items)
+        byte_size = min(remaining, MAX_FILE_BYTES)
+        digest = f"{batch.id.int + item_index:064x}"[-64:]
+        items.append(
+            UploadItem(
+                id=uuid4(),
+                client_id=f"quota-{item_index}",
+                object_key=f"original/1688/1/{batch.snapshot_id}/{digest}.jpg",
+                original_filename="image.jpg",
+                content_type="image/jpeg",
+                byte_size=byte_size,
+                sha256_hex=digest,
+                checksum_sha256_base64=(
+                    "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+                ),
+                status=status,
+            )
+        )
+        remaining -= byte_size
+    batch.item_count = len(items)
+    batch.items = items
 
 
 def test_presign_failure_rolls_back_the_entire_caller_transaction(

@@ -27,6 +27,7 @@ from app.modules.storage.models import (
     UploadBatch,
     UploadBatchStatus,
     UploadItem,
+    UploadItemStatus,
 )
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.schemas import CreateUploadBatchRequest, UploadItemDeclaration
@@ -564,21 +565,45 @@ def _seed_pending_bytes(
 ) -> None:
     with Session(engine) as session, session.begin():
         for index in range(batch_count):
-            session.add(
-                UploadBatch(
-                    id=uuid4(),
-                    snapshot_id=uuid4(),
-                    account_id=account_id,
-                    source_platform="1688",
-                    supplier_product_id="1",
-                    idempotency_key=f"seed-{index}-{uuid4()}",
-                    request_digest=f"{index + 1:064x}",
-                    status=UploadBatchStatus.OPEN,
-                    item_count=1,
-                    total_byte_size=bytes_per_batch,
-                    cleanup_after=datetime.now(UTC) + timedelta(days=7),
-                )
+            batch_id = uuid4()
+            remaining = bytes_per_batch
+            item_sizes: list[int] = []
+            while remaining:
+                item_size = min(remaining, MAX_FILE_BYTES)
+                item_sizes.append(item_size)
+                remaining -= item_size
+            batch = UploadBatch(
+                id=batch_id,
+                snapshot_id=uuid4(),
+                account_id=account_id,
+                source_platform="1688",
+                supplier_product_id="1",
+                idempotency_key=f"seed-{index}-{uuid4()}",
+                request_digest=f"{index + 1:064x}",
+                status=UploadBatchStatus.OPEN,
+                item_count=len(item_sizes),
+                total_byte_size=bytes_per_batch,
+                cleanup_after=datetime.now(UTC) + timedelta(days=7),
             )
+            session.add(batch)
+            for item_index, item_size in enumerate(item_sizes):
+                digest = f"{index * 1000 + item_index + 1:064x}"
+                session.add(
+                    UploadItem(
+                        id=uuid4(),
+                        batch_id=batch_id,
+                        client_id=f"seed-{item_index}",
+                        object_key=f"original/1688/1/{batch.snapshot_id}/{digest}.jpg",
+                        original_filename="image.jpg",
+                        content_type="image/jpeg",
+                        byte_size=item_size,
+                        sha256_hex=digest,
+                        checksum_sha256_base64=(
+                            "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+                        ),
+                        status=UploadItemStatus.PENDING,
+                    )
+                )
 
 
 def _maximum_batch_request(supplier_product_id: str) -> CreateUploadBatchRequest:

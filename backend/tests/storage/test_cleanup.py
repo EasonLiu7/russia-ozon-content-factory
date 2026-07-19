@@ -139,7 +139,8 @@ def test_one_storage_failure_does_not_block_other_items_and_leaves_retryable_mar
         session_factory=factory, storage=storage, sleeper=lambda _seconds: None
     ).run_once(batch_size=2)
 
-    assert storage.deleted == [failed.object_key, failed.object_key, failed.object_key, succeeded.object_key]
+    assert storage.deleted.count(failed.object_key) == 3
+    assert storage.deleted.count(succeeded.object_key) == 1
     assert result.cleaned == 1
     assert result.failed == 1
     assert _item_state(factory, failed.id) == (

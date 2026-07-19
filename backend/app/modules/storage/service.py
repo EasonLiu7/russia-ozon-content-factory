@@ -50,12 +50,13 @@ ALLOWED_ITEM_TRANSITIONS = {
     UploadItemStatus.UPLOADED: {
         UploadItemStatus.CONFIRMED,
         UploadItemStatus.FAILED_INTEGRITY,
+        UploadItemStatus.CLEANUP_PENDING,
     },
     UploadItemStatus.EXPIRED: {
         UploadItemStatus.PENDING,
         UploadItemStatus.CLEANUP_PENDING,
     },
-    UploadItemStatus.FAILED_INTEGRITY: set(),
+    UploadItemStatus.FAILED_INTEGRITY: {UploadItemStatus.CLEANUP_PENDING},
     UploadItemStatus.CLEANUP_PENDING: {UploadItemStatus.CLEANED},
     UploadItemStatus.CONFIRMED: set(),
     UploadItemStatus.CLEANED: set(),
@@ -129,6 +130,26 @@ class UploadLifecycleUnavailable(RuntimeError):
     def __init__(self) -> None:
         super().__init__("upload lifecycle is temporarily unavailable")
         self.code = "STORAGE_TEMPORARILY_UNAVAILABLE"
+
+
+def transition_item_status(item: UploadItem, target: UploadItemStatus) -> bool:
+    previous = item.status
+    if previous is target:
+        return False
+    if target not in ALLOWED_ITEM_TRANSITIONS[previous]:
+        raise UploadInvalidState()
+    item.status = target
+    return True
+
+
+def transition_batch_status(batch: UploadBatch, target: UploadBatchStatus) -> bool:
+    previous = batch.status
+    if previous is target:
+        return False
+    if target not in _ALLOWED_BATCH_TRANSITIONS[previous]:
+        raise UploadInvalidState()
+    batch.status = target
+    return True
 
 
 def canonical_request_digest(request: CreateUploadBatchRequest) -> str:
@@ -586,12 +607,9 @@ class UploadBatchService:
         confirmed_at: datetime | None | object = _UNCHANGED,
     ) -> bool:
         previous = item.status
-        if previous is target:
-            return False
-        if target not in ALLOWED_ITEM_TRANSITIONS[previous]:
-            raise UploadInvalidState()
         before = self._item_audit_state(item)
-        item.status = target
+        if not transition_item_status(item, target):
+            return False
         if failure_code is not _UNCHANGED:
             item.failure_code = cast(str | None, failure_code)
         if confirmed_at is not _UNCHANGED:
@@ -690,12 +708,9 @@ class UploadBatchService:
         request_id: str,
     ) -> bool:
         previous = batch.status
-        if previous is target:
-            return False
-        if target not in _ALLOWED_BATCH_TRANSITIONS[previous]:
-            raise UploadInvalidState()
         before = self._batch_audit_state(batch)
-        batch.status = target
+        if not transition_batch_status(batch, target):
+            return False
         if target is UploadBatchStatus.CONFIRMED:
             batch.confirmed_at = datetime.now(UTC)
         after = self._batch_audit_state(batch)

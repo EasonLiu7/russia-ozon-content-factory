@@ -777,12 +777,13 @@ def test_item_transition_table_has_exact_approved_terminal_boundaries() -> None:
         UploadItemStatus.UPLOADED: {
             UploadItemStatus.CONFIRMED,
             UploadItemStatus.FAILED_INTEGRITY,
+            UploadItemStatus.CLEANUP_PENDING,
         },
         UploadItemStatus.EXPIRED: {
             UploadItemStatus.PENDING,
             UploadItemStatus.CLEANUP_PENDING,
         },
-        UploadItemStatus.FAILED_INTEGRITY: set(),
+        UploadItemStatus.FAILED_INTEGRITY: {UploadItemStatus.CLEANUP_PENDING},
         UploadItemStatus.CLEANUP_PENDING: {UploadItemStatus.CLEANED},
         UploadItemStatus.CONFIRMED: set(),
         UploadItemStatus.CLEANED: set(),

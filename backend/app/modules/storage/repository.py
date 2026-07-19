@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
+from app.modules.storage.models import UploadBatch, UploadItem, UploadItemStatus
 
 
 class UploadBatchRepository:
@@ -40,30 +38,14 @@ class UploadBatchRepository:
         return self._session.execute(statement).scalar_one_or_none()
 
     def pending_bytes_for_account(self, *, account_id: UUID) -> int:
-        statement = select(func.coalesce(func.sum(UploadBatch.total_byte_size), 0)).where(
-            UploadBatch.account_id == account_id,
-            UploadBatch.status != UploadBatchStatus.CONFIRMED,
-        )
-        return int(self._session.scalar(statement) or 0)
-
-    def expired_items_for_cleanup(self, *, now: datetime, limit: int) -> Sequence[UploadItem]:
-        if limit <= 0:
-            return ()
         statement = (
-            select(UploadItem)
+            select(func.coalesce(func.sum(UploadItem.byte_size), 0))
             .join(UploadItem.batch)
             .where(
-                UploadBatch.cleanup_after <= now,
+                UploadBatch.account_id == account_id,
                 UploadItem.status.not_in(
-                    (
-                        UploadItemStatus.CONFIRMED,
-                        UploadItemStatus.CLEANUP_PENDING,
-                        UploadItemStatus.CLEANED,
-                    )
+                    (UploadItemStatus.CONFIRMED, UploadItemStatus.CLEANED)
                 ),
             )
-            .order_by(UploadBatch.cleanup_after, UploadItem.created_at, UploadItem.id)
-            .limit(limit)
-            .with_for_update(skip_locked=True)
         )
-        return self._session.scalars(statement).all()
+        return int(self._session.scalar(statement) or 0)
