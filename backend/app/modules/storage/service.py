@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -63,14 +64,11 @@ ALLOWED_ITEM_TRANSITIONS = {
 _ALLOWED_BATCH_TRANSITIONS = {
     UploadBatchStatus.OPEN: {
         UploadBatchStatus.PARTIALLY_UPLOADED,
-        UploadBatchStatus.READY_TO_CONFIRM,
-        UploadBatchStatus.CONFIRMED,
         UploadBatchStatus.BLOCKED,
         UploadBatchStatus.EXPIRED,
     },
     UploadBatchStatus.PARTIALLY_UPLOADED: {
         UploadBatchStatus.READY_TO_CONFIRM,
-        UploadBatchStatus.CONFIRMED,
         UploadBatchStatus.BLOCKED,
         UploadBatchStatus.EXPIRED,
     },
@@ -79,14 +77,22 @@ _ALLOWED_BATCH_TRANSITIONS = {
         UploadBatchStatus.BLOCKED,
         UploadBatchStatus.EXPIRED,
     },
-    UploadBatchStatus.EXPIRED: {
-        UploadBatchStatus.OPEN,
-        UploadBatchStatus.PARTIALLY_UPLOADED,
-        UploadBatchStatus.BLOCKED,
-    },
+    UploadBatchStatus.EXPIRED: {UploadBatchStatus.OPEN},
     UploadBatchStatus.CONFIRMED: set(),
     UploadBatchStatus.BLOCKED: set(),
 }
+
+_NEXT_BATCH_PROGRESS_STATUS = {
+    UploadBatchStatus.OPEN: UploadBatchStatus.PARTIALLY_UPLOADED,
+    UploadBatchStatus.PARTIALLY_UPLOADED: UploadBatchStatus.READY_TO_CONFIRM,
+    UploadBatchStatus.READY_TO_CONFIRM: UploadBatchStatus.CONFIRMED,
+}
+_TERMINAL_BATCH_STATUSES = {
+    UploadBatchStatus.CONFIRMED,
+    UploadBatchStatus.BLOCKED,
+    UploadBatchStatus.EXPIRED,
+}
+_UNCHANGED = object()
 
 
 class IdempotencyKeyReused(RuntimeError):
@@ -291,6 +297,7 @@ class UploadBatchService:
             for_update=True,
         )
         responses: list[UploadItemPresignResponse] = []
+        refreshed_expired_item = False
         for item in self._selected_items(batch, client_ids):
             if item.status not in {UploadItemStatus.PENDING, UploadItemStatus.EXPIRED}:
                 responses.append(self._without_upload(item))
@@ -310,8 +317,15 @@ class UploadBatchService:
                     account_id=account_id,
                     request_id=request_id,
                 )
+                refreshed_expired_item = True
             responses.append(self._presigned_response(item, presigned))
 
+        if refreshed_expired_item:
+            self._recover_expired_batch_after_refresh(
+                batch=batch,
+                account_id=account_id,
+                request_id=request_id,
+            )
         self._session.flush()
         return self._batch_response(batch, responses)
 
@@ -362,13 +376,13 @@ class UploadBatchService:
                 )
 
             if not self._metadata_matches(item, metadata):
-                item.failure_code = "UPLOAD_OBJECT_CONFLICT"
                 self._transition_item(
                     batch=batch,
                     item=item,
                     target=UploadItemStatus.FAILED_INTEGRITY,
                     account_id=account_id,
                     request_id=request_id,
+                    failure_code="UPLOAD_OBJECT_CONFLICT",
                 )
                 self._derive_and_transition_batch(
                     batch=batch,
@@ -379,14 +393,14 @@ class UploadBatchService:
                 continue
 
             confirmed_at = datetime.now(UTC)
-            item.failure_code = None
-            item.confirmed_at = confirmed_at
             self._transition_item(
                 batch=batch,
                 item=item,
                 target=UploadItemStatus.CONFIRMED,
                 account_id=account_id,
                 request_id=request_id,
+                failure_code=None,
+                confirmed_at=confirmed_at,
             )
             self._derive_and_transition_batch(
                 batch=batch,
@@ -553,7 +567,7 @@ class UploadBatchService:
     def _metadata_matches(item: UploadItem, metadata: StoredObjectMetadata) -> bool:
         return (
             item.byte_size == metadata.byte_size
-            and hmac.compare_digest(item.content_type, metadata.content_type)
+            and item.content_type == metadata.content_type
             and hmac.compare_digest(
                 item.checksum_sha256_base64,
                 metadata.checksum_sha256_base64,
@@ -568,6 +582,8 @@ class UploadBatchService:
         target: UploadItemStatus,
         account_id: UUID,
         request_id: str,
+        failure_code: str | None | object = _UNCHANGED,
+        confirmed_at: datetime | None | object = _UNCHANGED,
     ) -> bool:
         previous = item.status
         if previous is target:
@@ -576,6 +592,10 @@ class UploadBatchService:
             raise UploadInvalidState()
         before = self._item_audit_state(item)
         item.status = target
+        if failure_code is not _UNCHANGED:
+            item.failure_code = cast(str | None, failure_code)
+        if confirmed_at is not _UNCHANGED:
+            item.confirmed_at = cast(datetime | None, confirmed_at)
         after = self._item_audit_state(item)
         self._audit.append(
             self._session,
@@ -592,6 +612,8 @@ class UploadBatchService:
                     "from_status": previous.value,
                     "to_status": target.value,
                     "failure_code": item.failure_code,
+                    "before": before,
+                    "after": after,
                 },
             ),
         )
@@ -605,6 +627,68 @@ class UploadBatchService:
         request_id: str,
     ) -> bool:
         target = self._derived_batch_status(batch)
+        if batch.status is target:
+            return False
+        if batch.status in _TERMINAL_BATCH_STATUSES:
+            return False
+        if target in {UploadBatchStatus.BLOCKED, UploadBatchStatus.EXPIRED}:
+            return self._transition_batch_once(
+                batch=batch,
+                target=target,
+                account_id=account_id,
+                request_id=request_id,
+            )
+
+        changed = False
+        while batch.status is not target:
+            try:
+                next_status = _NEXT_BATCH_PROGRESS_STATUS[batch.status]
+            except KeyError as error:
+                raise UploadInvalidState() from error
+            changed = (
+                self._transition_batch_once(
+                    batch=batch,
+                    target=next_status,
+                    account_id=account_id,
+                    request_id=request_id,
+                )
+                or changed
+            )
+        return changed
+
+    def _recover_expired_batch_after_refresh(
+        self,
+        *,
+        batch: UploadBatch,
+        account_id: UUID,
+        request_id: str,
+    ) -> bool:
+        if batch.status is not UploadBatchStatus.EXPIRED:
+            return False
+        statuses = {item.status for item in batch.items}
+        if UploadItemStatus.FAILED_INTEGRITY in statuses or statuses.intersection(
+            {
+                UploadItemStatus.EXPIRED,
+                UploadItemStatus.CLEANUP_PENDING,
+                UploadItemStatus.CLEANED,
+            }
+        ):
+            return False
+        return self._transition_batch_once(
+            batch=batch,
+            target=UploadBatchStatus.OPEN,
+            account_id=account_id,
+            request_id=request_id,
+        )
+
+    def _transition_batch_once(
+        self,
+        *,
+        batch: UploadBatch,
+        target: UploadBatchStatus,
+        account_id: UUID,
+        request_id: str,
+    ) -> bool:
         previous = batch.status
         if previous is target:
             return False
@@ -640,14 +724,18 @@ class UploadBatchService:
             return UploadBatchStatus.BLOCKED
         if statuses == {UploadItemStatus.CONFIRMED}:
             return UploadBatchStatus.CONFIRMED
+        if statuses.intersection(
+            {
+                UploadItemStatus.EXPIRED,
+                UploadItemStatus.CLEANUP_PENDING,
+                UploadItemStatus.CLEANED,
+            }
+        ):
+            return UploadBatchStatus.EXPIRED
         if statuses <= {UploadItemStatus.UPLOADED, UploadItemStatus.CONFIRMED}:
             return UploadBatchStatus.READY_TO_CONFIRM
         if statuses.intersection({UploadItemStatus.UPLOADED, UploadItemStatus.CONFIRMED}):
             return UploadBatchStatus.PARTIALLY_UPLOADED
-        if UploadItemStatus.EXPIRED in statuses or statuses.intersection(
-            {UploadItemStatus.CLEANUP_PENDING, UploadItemStatus.CLEANED}
-        ):
-            return UploadBatchStatus.EXPIRED
         return UploadBatchStatus.OPEN
 
     @staticmethod

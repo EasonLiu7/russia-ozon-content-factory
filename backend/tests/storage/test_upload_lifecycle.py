@@ -24,7 +24,7 @@ from app.core.config import Settings
 from app.core.database import Base, create_engine_from_settings
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
-from app.modules.audit.service import AuditService
+from app.modules.audit.service import AuditService, canonical_digest
 from app.modules.storage.models import (
     UploadBatch,
     UploadBatchStatus,
@@ -80,6 +80,35 @@ class LifecycleStorage:
 
     def delete_unconfirmed(self, *, object_key: str) -> None:
         raise NotImplementedError(object_key)
+
+
+class FailingRefreshStorage(LifecycleStorage):
+    def __init__(self, *, fail_on_attempt: int) -> None:
+        super().__init__()
+        self._attempts = 0
+        self._fail_on_attempt = fail_on_attempt
+
+    def create_presigned_put(
+        self,
+        *,
+        object_key: str,
+        content_type: str,
+        byte_size: int,
+        checksum_sha256_base64: str,
+        expires_seconds: int,
+        if_none_match: str,
+    ) -> PresignedUpload:
+        self._attempts += 1
+        if self._attempts == self._fail_on_attempt:
+            raise StorageUnavailable("synthetic refresh signing failure")
+        return super().create_presigned_put(
+            object_key=object_key,
+            content_type=content_type,
+            byte_size=byte_size,
+            checksum_sha256_base64=checksum_sha256_base64,
+            expires_seconds=expires_seconds,
+            if_none_match=if_none_match,
+        )
 
 
 @pytest.fixture()
@@ -170,6 +199,19 @@ def _valid_metadata(item: UploadItem) -> StoredObjectMetadata:
     )
 
 
+def _audit_state(
+    *,
+    status: UploadItemStatus,
+    failure_code: str | None,
+    confirmed: bool,
+) -> dict[str, object]:
+    return {
+        "status": status.value,
+        "failure_code": failure_code,
+        "confirmed": confirmed,
+    }
+
+
 def test_action_requests_only_accept_unique_client_ids() -> None:
     assert storage_schemas.RefreshUploadBatchRequest(client_ids=["one"]).client_ids == ["one"]
     assert storage_schemas.ConfirmUploadBatchRequest(client_ids=["one", "two"]).client_ids == [
@@ -256,6 +298,7 @@ def test_refresh_only_signs_pending_or_expired_items_and_keeps_terminal_status(
         item_statuses=[
             UploadItemStatus.PENDING,
             UploadItemStatus.EXPIRED,
+            UploadItemStatus.EXPIRED,
             UploadItemStatus.CONFIRMED,
         ],
         batch_status=UploadBatchStatus.EXPIRED,
@@ -267,7 +310,7 @@ def test_refresh_only_signs_pending_or_expired_items_and_keeps_terminal_status(
         response = service.refresh(
             account_id=owner.id,
             batch_id=batch.id,
-            client_ids=["item-1", "item-2", "item-3"],
+            client_ids=["item-1", "item-2", "item-4"],
             request_id="request-refresh",
         )
 
@@ -276,9 +319,17 @@ def test_refresh_only_signs_pending_or_expired_items_and_keeps_terminal_status(
     assert by_client_id["item-1"].upload_url is not None
     assert by_client_id["item-2"].upload_url is not None
     assert by_client_id["item-2"].status is UploadItemStatus.PENDING
-    assert by_client_id["item-3"].status is UploadItemStatus.CONFIRMED
-    assert by_client_id["item-3"].upload_url is None
-    assert response.status is UploadBatchStatus.PARTIALLY_UPLOADED
+    assert by_client_id["item-4"].status is UploadItemStatus.CONFIRMED
+    assert by_client_id["item-4"].upload_url is None
+    untouched = db_session.scalar(
+        select(UploadItem).where(
+            UploadItem.batch_id == batch.id,
+            UploadItem.client_id == "item-3",
+        )
+    )
+    assert untouched is not None
+    assert untouched.status is UploadItemStatus.EXPIRED
+    assert response.status is UploadBatchStatus.EXPIRED
 
     events = db_session.scalars(select(AuditEvent).order_by(AuditEvent.created_at)).all()
     assert {
@@ -286,8 +337,161 @@ def test_refresh_only_signs_pending_or_expired_items_and_keeps_terminal_status(
         for event in events
     } == {
         (UploadItemStatus.EXPIRED.value, UploadItemStatus.PENDING.value),
-        (UploadBatchStatus.EXPIRED.value, UploadBatchStatus.PARTIALLY_UPLOADED.value),
     }
+
+
+def test_refreshing_all_expired_items_recovers_batch_to_open(
+    db_session: Session,
+) -> None:
+    owner = _account(db_session, "refresh-all-expired")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=[UploadItemStatus.EXPIRED, UploadItemStatus.EXPIRED],
+        batch_status=UploadBatchStatus.EXPIRED,
+    )
+
+    with db_session.begin():
+        response = _service(db_session, LifecycleStorage()).refresh(
+            account_id=owner.id,
+            batch_id=batch.id,
+            client_ids=["item-1", "item-2"],
+            request_id="request-refresh-all-expired",
+        )
+
+    assert response.status is UploadBatchStatus.OPEN
+    assert {item.status for item in response.items} == {UploadItemStatus.PENDING}
+    batch_events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_type == "upload_batch")
+    ).all()
+    assert {
+        (event.context["from_status"], event.context["to_status"])
+        for event in batch_events
+    } == {(UploadBatchStatus.EXPIRED.value, UploadBatchStatus.OPEN.value)}
+
+
+def test_refresh_recovery_then_confirm_walks_the_strict_progress_path(
+    db_session: Session,
+) -> None:
+    owner = _account(db_session, "refresh-confirm-path")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=[UploadItemStatus.EXPIRED],
+        batch_status=UploadBatchStatus.EXPIRED,
+    )
+    item = batch.items[0]
+    storage = LifecycleStorage()
+    db_session.rollback()
+
+    with db_session.begin():
+        refreshed = _service(db_session, storage).refresh(
+            account_id=owner.id,
+            batch_id=batch.id,
+            client_ids=[item.client_id],
+            request_id="request-refresh-before-confirm",
+        )
+    assert refreshed.status is UploadBatchStatus.OPEN
+
+    storage.metadata[item.object_key] = _valid_metadata(item)
+    with db_session.begin():
+        confirmed = _service(db_session, storage).confirm(
+            account_id=owner.id,
+            batch_id=batch.id,
+            client_ids=[item.client_id],
+            request_id="request-confirm-after-refresh",
+        )
+
+    assert confirmed.status is UploadBatchStatus.CONFIRMED
+    batch_events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_type == "upload_batch")
+    ).all()
+    assert {
+        (event.context["from_status"], event.context["to_status"])
+        for event in batch_events
+    } == {
+        (UploadBatchStatus.EXPIRED.value, UploadBatchStatus.OPEN.value),
+        (UploadBatchStatus.OPEN.value, UploadBatchStatus.PARTIALLY_UPLOADED.value),
+        (
+            UploadBatchStatus.PARTIALLY_UPLOADED.value,
+            UploadBatchStatus.READY_TO_CONFIRM.value,
+        ),
+        (UploadBatchStatus.READY_TO_CONFIRM.value, UploadBatchStatus.CONFIRMED.value),
+    }
+
+
+def test_refresh_signing_failure_rolls_back_without_recovering_batch(
+    db_session: Session,
+) -> None:
+    owner = _account(db_session, "refresh-rollback")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=[UploadItemStatus.EXPIRED, UploadItemStatus.EXPIRED],
+        batch_status=UploadBatchStatus.EXPIRED,
+    )
+    service = _service(db_session, FailingRefreshStorage(fail_on_attempt=2))
+
+    with pytest.raises(StorageUnavailable, match="signing failure"):
+        with db_session.begin():
+            service.refresh(
+                account_id=owner.id,
+                batch_id=batch.id,
+                client_ids=["item-1", "item-2"],
+                request_id="request-refresh-rollback",
+            )
+
+    db_session.expire_all()
+    persisted_batch = db_session.get(UploadBatch, batch.id)
+    assert persisted_batch is not None
+    assert persisted_batch.status is UploadBatchStatus.EXPIRED
+    assert {item.status for item in persisted_batch.items} == {UploadItemStatus.EXPIRED}
+    assert db_session.scalar(select(AuditEvent)) is None
+
+
+def test_refresh_never_recovers_blocked_batch(db_session: Session) -> None:
+    owner = _account(db_session, "refresh-blocked")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=[UploadItemStatus.FAILED_INTEGRITY, UploadItemStatus.EXPIRED],
+        batch_status=UploadBatchStatus.BLOCKED,
+    )
+
+    with db_session.begin():
+        response = _service(db_session, LifecycleStorage()).refresh(
+            account_id=owner.id,
+            batch_id=batch.id,
+            client_ids=["item-2"],
+            request_id="request-refresh-blocked",
+        )
+
+    assert response.status is UploadBatchStatus.BLOCKED
+    batch_events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_type == "upload_batch")
+    ).all()
+    assert batch_events == []
+
+
+@pytest.mark.parametrize(
+    "item_statuses",
+    [
+        [UploadItemStatus.CONFIRMED, UploadItemStatus.EXPIRED],
+        [UploadItemStatus.UPLOADED, UploadItemStatus.EXPIRED],
+    ],
+)
+def test_batch_derivation_prioritizes_expired_over_upload_progress(
+    db_session: Session,
+    item_statuses: list[UploadItemStatus],
+) -> None:
+    owner = _account(db_session, "expired-priority")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=item_statuses,
+    )
+
+    assert UploadBatchService._derived_batch_status(batch) is UploadBatchStatus.EXPIRED
 
 
 def test_confirm_heads_each_selected_item_and_derives_monotonic_batch_progress(
@@ -344,11 +548,73 @@ def test_confirm_heads_each_selected_item_and_derives_monotonic_batch_progress(
     }
 
 
+def test_single_item_confirm_walks_every_approved_batch_edge(
+    db_session: Session,
+) -> None:
+    owner = _account(db_session, "single-item-path")
+    batch = _seed_batch(
+        db_session,
+        account_id=owner.id,
+        item_statuses=[UploadItemStatus.PENDING],
+    )
+    item = batch.items[0]
+    storage = LifecycleStorage()
+    storage.metadata[item.object_key] = _valid_metadata(item)
+    db_session.rollback()
+
+    with db_session.begin():
+        response = _service(db_session, storage).confirm(
+            account_id=owner.id,
+            batch_id=batch.id,
+            client_ids=[item.client_id],
+            request_id="request-single-item-path",
+        )
+
+    assert response.status is UploadBatchStatus.CONFIRMED
+    batch_events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.entity_type == "upload_batch")
+    ).all()
+    assert {
+        (event.context["from_status"], event.context["to_status"])
+        for event in batch_events
+    } == {
+        (UploadBatchStatus.OPEN.value, UploadBatchStatus.PARTIALLY_UPLOADED.value),
+        (
+            UploadBatchStatus.PARTIALLY_UPLOADED.value,
+            UploadBatchStatus.READY_TO_CONFIRM.value,
+        ),
+        (UploadBatchStatus.READY_TO_CONFIRM.value, UploadBatchStatus.CONFIRMED.value),
+    }
+
+    confirmed_event = next(
+        event
+        for event in db_session.scalars(
+            select(AuditEvent).where(AuditEvent.entity_type == "upload_item")
+        ).all()
+        if event.context["to_status"] == UploadItemStatus.CONFIRMED.value
+    )
+    before = _audit_state(
+        status=UploadItemStatus.UPLOADED,
+        failure_code=None,
+        confirmed=False,
+    )
+    after = _audit_state(
+        status=UploadItemStatus.CONFIRMED,
+        failure_code=None,
+        confirmed=True,
+    )
+    assert confirmed_event.before_digest == canonical_digest(before)
+    assert confirmed_event.after_digest == canonical_digest(after)
+    assert confirmed_event.context["before"] == before
+    assert confirmed_event.context["after"] == after
+
+
 @pytest.mark.parametrize(
     ("metadata_override", "expected_field"),
     [
         ({"byte_size": 11}, "byte_size"),
         ({"content_type": "image/png"}, "content_type"),
+        ({"content_type": "image/图片"}, "content_type-nonascii"),
         ({"checksum_sha256_base64": "wrong-checksum"}, "checksum_sha256_base64"),
     ],
 )
@@ -388,6 +654,28 @@ def test_confirm_mismatch_is_terminal_failed_integrity_and_object_conflict(
     assert response.items[0].failure_code == "UPLOAD_OBJECT_CONFLICT"
     assert item.status is UploadItemStatus.FAILED_INTEGRITY
     assert item.confirmed_at is None
+
+    failed_event = next(
+        event
+        for event in db_session.scalars(
+            select(AuditEvent).where(AuditEvent.entity_type == "upload_item")
+        ).all()
+        if event.context["to_status"] == UploadItemStatus.FAILED_INTEGRITY.value
+    )
+    before = _audit_state(
+        status=UploadItemStatus.UPLOADED,
+        failure_code=None,
+        confirmed=False,
+    )
+    after = _audit_state(
+        status=UploadItemStatus.FAILED_INTEGRITY,
+        failure_code="UPLOAD_OBJECT_CONFLICT",
+        confirmed=False,
+    )
+    assert failed_event.before_digest == canonical_digest(before)
+    assert failed_event.after_digest == canonical_digest(after)
+    assert failed_event.context["before"] == before
+    assert failed_event.context["after"] == after
 
     audit_count = db_session.scalar(select(func.count()).select_from(AuditEvent))
     db_session.rollback()
@@ -498,6 +786,29 @@ def test_item_transition_table_has_exact_approved_terminal_boundaries() -> None:
         UploadItemStatus.CLEANUP_PENDING: {UploadItemStatus.CLEANED},
         UploadItemStatus.CONFIRMED: set(),
         UploadItemStatus.CLEANED: set(),
+    }
+
+
+def test_batch_transition_table_matches_the_approved_graph() -> None:
+    assert storage_service._ALLOWED_BATCH_TRANSITIONS == {
+        UploadBatchStatus.OPEN: {
+            UploadBatchStatus.PARTIALLY_UPLOADED,
+            UploadBatchStatus.BLOCKED,
+            UploadBatchStatus.EXPIRED,
+        },
+        UploadBatchStatus.PARTIALLY_UPLOADED: {
+            UploadBatchStatus.READY_TO_CONFIRM,
+            UploadBatchStatus.BLOCKED,
+            UploadBatchStatus.EXPIRED,
+        },
+        UploadBatchStatus.READY_TO_CONFIRM: {
+            UploadBatchStatus.CONFIRMED,
+            UploadBatchStatus.BLOCKED,
+            UploadBatchStatus.EXPIRED,
+        },
+        UploadBatchStatus.CONFIRMED: set(),
+        UploadBatchStatus.BLOCKED: set(),
+        UploadBatchStatus.EXPIRED: {UploadBatchStatus.OPEN},
     }
 
 
@@ -686,13 +997,17 @@ def test_postgresql_concurrent_confirm_uses_one_head_and_one_audit_sequence(
             .order_by(AuditEvent.created_at)
         ).all()
     assert storage.head_calls == [item.object_key]
-    assert len(events) == 4
+    assert len(events) == 5
     assert {
         (event.context["from_status"], event.context["to_status"])
         for event in events
     } == {
         (UploadItemStatus.PENDING.value, UploadItemStatus.UPLOADED.value),
-        (UploadBatchStatus.OPEN.value, UploadBatchStatus.READY_TO_CONFIRM.value),
+        (UploadBatchStatus.OPEN.value, UploadBatchStatus.PARTIALLY_UPLOADED.value),
+        (
+            UploadBatchStatus.PARTIALLY_UPLOADED.value,
+            UploadBatchStatus.READY_TO_CONFIRM.value,
+        ),
         (UploadItemStatus.UPLOADED.value, UploadItemStatus.CONFIRMED.value),
         (UploadBatchStatus.READY_TO_CONFIRM.value, UploadBatchStatus.CONFIRMED.value),
     }
