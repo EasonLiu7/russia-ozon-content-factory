@@ -919,8 +919,8 @@ class CatalogCorrectionService:
                 active_status_corrections = self._active_status_corrections(
                     all_status_corrections, product_corrections
                 )
-                _, target_applied_version = (
-                    self._status_correction_evidence(superseded)
+                chain_owner_version = self._latest_status_chain_applied_row_version(
+                    product_corrections, status_sku.id
                 )
                 status_before = self._sku_state_audit_descriptor(status_sku)
                 restored_status = self._effective_status_after_revoke(
@@ -931,7 +931,7 @@ class CatalogCorrectionService:
                 if (
                     active_status_corrections
                     and active_status_corrections[-1].id == superseded.id
-                    and status_sku.row_version == target_applied_version
+                    and status_sku.row_version == chain_owner_version
                     and restored_status is not status_sku.lifecycle_status
                 ):
                     status_sku = repository.update_sku_lifecycle(
@@ -942,6 +942,10 @@ class CatalogCorrectionService:
                         new_status=restored_status,
                         last_seen_snapshot_id=status_sku.last_seen_snapshot_id,
                     )
+                    stored_payload = {
+                        "previous_status": status_before["status"],
+                        "applied_row_version": status_sku.row_version,
+                    }
                 status_after = self._sku_state_audit_descriptor(status_sku)
             correction_id = uuid4()
             view = CorrectionView(
@@ -1301,6 +1305,43 @@ class CatalogCorrectionService:
             return SkuLifecycleStatus(status), applied_row_version
         except ValueError:
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID) from None
+
+    @classmethod
+    def _latest_status_chain_applied_row_version(
+        cls,
+        corrections: Sequence[CatalogCorrection],
+        sku_id: UUID,
+    ) -> int:
+        status_correction_ids = {
+            correction.id
+            for correction in corrections
+            if (
+                correction.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE
+                and correction.sku_id == sku_id
+            )
+        }
+        latest_version: int | None = None
+        for correction in corrections:
+            is_status_change = correction.id in status_correction_ids
+            is_status_revoke = (
+                correction.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+                and correction.supersedes_id in status_correction_ids
+            )
+            if not (is_status_change or is_status_revoke):
+                continue
+            applied_row_version = correction.payload_json.get("applied_row_version")
+            if applied_row_version is None and is_status_revoke:
+                continue
+            if (
+                not isinstance(applied_row_version, int)
+                or isinstance(applied_row_version, bool)
+                or applied_row_version < 1
+            ):
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+            latest_version = applied_row_version
+        if latest_version is None:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        return latest_version
 
     @classmethod
     def _effective_status_after_revoke(

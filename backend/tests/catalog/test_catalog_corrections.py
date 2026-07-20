@@ -709,6 +709,51 @@ def test_revoking_non_latest_status_change_does_not_bump_sku_version(
         assert sku.row_version == 3
 
 
+def test_chained_tail_revokes_preserve_status_chain_version_ownership(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    service = _service(factory)
+    first = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-chain-first",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"}, expected_row_version=1,
+        ),
+    )
+    second = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-chain-second",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "MISSING_LATEST"}, expected_row_version=2,
+        ),
+    )
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-status-chain-second",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=second.id, reason="撤销链尾第二项",
+        ),
+    )
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-status-chain-first",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=first.id, reason="撤销链尾第一项",
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert sku.row_version == 5
+
+
 def test_revoke_does_not_overwrite_later_automatic_lifecycle_update(
     correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
 ) -> None:
