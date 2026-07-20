@@ -59,14 +59,40 @@ function ConvertTo-RelativePath {
     return $pathFull.Replace('\', '/')
 }
 
+function Resolve-ProjectFilePath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Root,
+        [Parameter(Mandatory = $true)][string]$DeclaredPath
+    )
+
+    try {
+        $trimCharacters = [char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+        $rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd($trimCharacters)
+        $candidate = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($rootFull, $DeclaredPath))
+        $rootPrefix = $rootFull + [System.IO.Path]::DirectorySeparatorChar
+        if (-not $candidate.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $null
+        }
+        return $candidate
+    }
+    catch {
+        return $null
+    }
+}
+
 function Test-UtcTimestamp {
     param([object]$Value)
 
-    if ($Value -isnot [string] -or $Value -notmatch 'Z$') {
+    if ($Value -isnot [string] -or $Value -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?Z$') {
         return $null
     }
     try {
-        return [DateTimeOffset]::Parse($Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)
+        $parsed = [DateTime]::MinValue
+        $formats = [string[]]@("yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF")
+        if (-not [DateTime]::TryParseExact($Value.Substring(0, $Value.Length - 1), $formats, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+            return $null
+        }
+        return [DateTimeOffset]::new([DateTime]::SpecifyKind($parsed, [DateTimeKind]::Utc))
     }
     catch {
         return $null
@@ -193,6 +219,9 @@ function Test-TaskRegistry {
     if ($stageId -notmatch '^P\d+-S\d{2}$' -or $mainTaskId -notmatch '^(P\d+-S\d{2})-T\d{2}$') {
         Add-GovernanceError 'TASK-ID-001' $registryRelativePath 'task-registry' '使用 P<阶段>-S<两位>-T<两位> 的任务编号。'
     }
+    elseif ($mainTaskId.Substring(0, $mainTaskId.LastIndexOf('-T')) -ne $stageId) {
+        Add-GovernanceError 'TASK-ID-003' $registryRelativePath $mainTaskId '使 current_main_task_id 与 current_stage_id 属于同一阶段。'
+    }
 
     $seenIds = @{}
     foreach ($task in $tasks) {
@@ -220,6 +249,10 @@ function Test-TaskRegistry {
             Add-GovernanceError 'TASK-STATE-004' $registryRelativePath $taskId '将 status_updated_at 设置为 ISO 8601 UTC 时间。'
         }
         Test-StatusHistory -Task $task -RegistryRelativePath $registryRelativePath
+    }
+
+    if (@($tasks | Where-Object { [string](Get-PropertyValue $_ 'id') -eq $mainTaskId }).Count -eq 0) {
+        Add-GovernanceError 'TASK-ID-003' $registryRelativePath $mainTaskId '使 current_main_task_id 指向登记表中的实际主任务。'
     }
 
     return $registry
@@ -268,14 +301,18 @@ function Test-StatusProjection {
                 Add-GovernanceError 'TASK-CLOSE-001' 'Codex必读/task-registry.yaml' $taskId "在登记表中声明 $field。"
                 continue
             }
-            $absolutePath = Join-Path $Root $declaredPath
+            $absolutePath = Resolve-ProjectFilePath -Root $Root -DeclaredPath $declaredPath
+            if ($null -eq $absolutePath) {
+                Add-GovernanceError 'TASK-CLOSE-001' 'Codex必读/task-registry.yaml' $taskId '将计划或验收路径限制在 ProjectRoot 内，且不得使用 .. 逃逸。'
+                continue
+            }
             if (-not (Test-Path -LiteralPath $absolutePath -PathType Leaf)) {
                 Add-GovernanceError 'TASK-CLOSE-001' (ConvertTo-RelativePath $Root $absolutePath) $taskId '创建登记表声明的计划或验收文件。'
                 continue
             }
             if ($field -eq 'plan_path') {
                 $planMatter = Get-FrontMatter $absolutePath
-                if ($planMatter.Count -gt 0 -and ($planMatter['stage_id'] -ne [string](Get-PropertyValue $task 'parent_id') -or $planMatter['main_task_id'] -ne $taskId -or $planMatter['status'] -ne [string](Get-PropertyValue $task 'status') -or $planMatter['status_updated_at'] -ne [string](Get-PropertyValue $task 'status_updated_at'))) {
+                if (-not $planMatter.ContainsKey('stage_id') -or -not $planMatter.ContainsKey('main_task_id') -or -not $planMatter.ContainsKey('status') -or -not $planMatter.ContainsKey('status_updated_at') -or $planMatter['stage_id'] -ne [string](Get-PropertyValue $task 'parent_id') -or $planMatter['main_task_id'] -ne $taskId -or $planMatter['status'] -ne [string](Get-PropertyValue $task 'status') -or $planMatter['status_updated_at'] -ne [string](Get-PropertyValue $task 'status_updated_at')) {
                     Add-GovernanceError 'TASK-STATE-002' (ConvertTo-RelativePath $Root $absolutePath) $taskId '使独立计划 frontmatter 与任务登记表一致。'
                 }
             }
