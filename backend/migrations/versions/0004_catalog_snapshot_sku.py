@@ -512,6 +512,21 @@ def upgrade() -> None:
         DECLARE
             parent_status text;
         BEGIN
+            IF TG_OP = 'UPDATE' THEN
+                SELECT status
+                  INTO parent_status
+                  FROM capture_snapshots
+                 WHERE id = NEW.snapshot_id;
+
+                IF NEW.snapshot_id IS DISTINCT FROM OLD.snapshot_id
+                   OR NOT FOUND
+                   OR parent_status IS DISTINCT FROM 'DRAFT'
+                THEN
+                    RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
+                END IF;
+                RETURN NEW;
+            END IF;
+
             SELECT status
               INTO parent_status
               FROM capture_snapshots
@@ -521,10 +536,7 @@ def upgrade() -> None:
                 RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
             END IF;
 
-            IF TG_OP = 'DELETE' THEN
-                RETURN OLD;
-            END IF;
-            RETURN NEW;
+            RETURN OLD;
         END;
         $$
         """

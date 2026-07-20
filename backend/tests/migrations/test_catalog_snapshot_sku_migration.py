@@ -65,6 +65,8 @@ def test_catalog_offline_ddl_contains_immutable_guards_and_reverse_ordered_drops
         assert f"CREATE TRIGGER {trigger_name}" in ddl
     assert "CATALOG_SNAPSHOT_IMMUTABLE" in ddl
     assert "CATALOG_CORRECTION_APPEND_ONLY" in ddl
+    assert "NEW.snapshot_id IS DISTINCT FROM OLD.snapshot_id" in ddl
+    assert "WHERE id = NEW.snapshot_id" in ddl
 
     output = StringIO()
     config = Config("alembic.ini", output_buffer=output)
@@ -476,6 +478,41 @@ def test_draft_snapshot_children_allow_update_and_delete(
     ) == 0
 
 
+@pytest.mark.parametrize(
+    ("table_name", "id_column", "graph_key"),
+    [
+        ("assets", "id", "asset_id"),
+        ("snapshot_skus", "id", "snapshot_sku_id"),
+        ("snapshot_sku_assets", "asset_id", "asset_id"),
+    ],
+)
+def test_draft_child_cannot_move_to_confirmed_snapshot(
+    migrated_connection: Connection,
+    table_name: str,
+    id_column: str,
+    graph_key: str,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    confirmed_snapshot_id = _insert_additional_snapshot(migrated_connection, graph)
+    _confirm_snapshot(migrated_connection, confirmed_snapshot_id)
+    migrated_connection.commit()
+
+    with pytest.raises(DBAPIError) as exc_info:
+        migrated_connection.execute(
+            text(
+                f"UPDATE {table_name} SET snapshot_id = :new_snapshot_id "
+                f"WHERE {id_column} = :id"
+            ),
+            {"new_snapshot_id": confirmed_snapshot_id, "id": graph[graph_key]},
+        )
+    assert "CATALOG_SNAPSHOT_IMMUTABLE" in str(exc_info.value)
+    migrated_connection.rollback()
+    assert migrated_connection.scalar(
+        text(f"SELECT snapshot_id FROM {table_name} WHERE {id_column} = :id"),
+        {"id": graph[graph_key]},
+    ) == graph["snapshot_id"]
+
+
 def test_catalog_corrections_are_append_only(
     migrated_connection: Connection,
 ) -> None:
@@ -660,6 +697,50 @@ def _insert_correction(
         },
     )
     return correction_id
+
+
+def _insert_additional_snapshot(
+    connection: Connection,
+    graph: dict[str, UUID],
+) -> UUID:
+    snapshot_id = uuid4()
+    batch_id = uuid4()
+    now = datetime.now(timezone.utc)
+    connection.execute(
+        text(
+            """INSERT INTO upload_batches
+            (id, snapshot_id, account_id, source_platform, supplier_product_id,
+             idempotency_key, request_digest, status, item_count, total_byte_size,
+             cleanup_after)
+            VALUES (:id, :snapshot_id, :account_id, '1688', '123456', :key,
+                    :digest, 'confirmed', 1, 1, :cleanup_after)"""
+        ),
+        {
+            "id": batch_id,
+            "snapshot_id": snapshot_id,
+            "account_id": graph["account_id"],
+            "key": str(batch_id),
+            "digest": "8" * 64,
+            "cleanup_after": now.replace(year=now.year + 1),
+        },
+    )
+    connection.execute(
+        text(
+            """INSERT INTO capture_snapshots
+            (id, account_id, source_product_id, schema_version, semantic_digest,
+             manifest_json, status, first_captured_at)
+            VALUES (:id, :account_id, :source_product_id, '1.1', :digest,
+                    CAST('{}' AS JSONB), 'DRAFT', :captured_at)"""
+        ),
+        {
+            "id": snapshot_id,
+            "account_id": graph["account_id"],
+            "source_product_id": graph["source_product_id"],
+            "digest": "9" * 64,
+            "captured_at": now,
+        },
+    )
+    return snapshot_id
 
 
 def _insert_account(connection: Connection) -> UUID:
