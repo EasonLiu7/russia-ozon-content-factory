@@ -22,6 +22,7 @@ from app.modules.catalog.models import (
     Sku,
     SourceProduct,
 )
+from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
     BeginCapture,
     CatalogServiceError,
@@ -233,6 +234,43 @@ def test_same_semantics_reuses_confirmed_snapshot_but_preserves_new_attempt_batc
         assert attempt is not None and attempt.upload_batch_id == second_batch.id
         assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 1
         assert session.scalar(select(func.count()).select_from(Sku)) == 1
+
+
+def test_persist_reads_source_without_serializing_the_whole_product(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id, object_suffix="source-read-lock")
+    service = CatalogSnapshotService(factory)
+    attempt_id = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+    original = CatalogRepository.source_product_by_id
+    lock_requests: list[bool] = []
+
+    def observed_source_read(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        for_update: bool = False,
+    ) -> SourceProduct | None:
+        lock_requests.append(for_update)
+        return original(
+            repository,
+            account_id=account_id,
+            source_product_id=source_product_id,
+            for_update=for_update,
+        )
+
+    monkeypatch.setattr(CatalogRepository, "source_product_by_id", observed_source_read)
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=attempt_id, manifest=manifest
+    )
+
+    assert lock_requests == [False]
 
 
 def test_snapshot_failure_keeps_pending_attempt_and_can_finish_failed_without_leaking_input(

@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.accounts.models import Account
 from app.modules.catalog.canonicalization import canonicalize_manifest
+from app.modules.catalog import service as catalog_service_module
 from app.modules.catalog.models import Asset, CaptureAttempt, CaptureSnapshot, SnapshotSku, Sku
+from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
     BeginCapture,
     CatalogServiceError,
@@ -163,6 +165,7 @@ def test_concurrent_begin_creates_one_source_product(
 
 def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
     postgresql_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     factory = postgresql_factory
     account_id = _account(factory)
@@ -173,10 +176,40 @@ def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
         service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
         for batch in batches
     ]
-    barrier = Barrier(2)
+    first_read_barrier = Barrier(2)
+    original_snapshot_read = CatalogRepository.snapshot_by_semantic_digest
+    original_constraint_name = catalog_service_module._constraint_name
+    handled_constraints: list[str] = []
+
+    def synchronized_snapshot_read(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        semantic_digest: str,
+    ) -> CaptureSnapshot | None:
+        result = original_snapshot_read(
+            repository,
+            account_id=account_id,
+            source_product_id=source_product_id,
+            semantic_digest=semantic_digest,
+        )
+        if result is None:
+            first_read_barrier.wait(timeout=5)
+        return result
+
+    def observed_constraint_name(error: object) -> str | None:
+        name = original_constraint_name(error)  # type: ignore[arg-type]
+        if name is not None:
+            handled_constraints.append(name)
+        return name
+
+    monkeypatch.setattr(
+        CatalogRepository, "snapshot_by_semantic_digest", synchronized_snapshot_read
+    )
+    monkeypatch.setattr(catalog_service_module, "_constraint_name", observed_constraint_name)
 
     def persist(attempt_id: UUID) -> SnapshotResult:
-        barrier.wait()
         return CatalogSnapshotService(factory).persist_or_reuse_snapshot(
             account_id=account_id, attempt_id=attempt_id, manifest=manifest
         )
@@ -188,6 +221,7 @@ def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
         ]
     assert len({result.snapshot_id for result in results}) == 1
     assert sorted(result.reused for result in results) == [False, True]
+    assert "uq_capture_snapshots_source_digest" in handled_constraints
     for attempt_id, result in zip(attempts, results, strict=True):
         service.finish_attempt(
             account_id=account_id, attempt_id=attempt_id,
@@ -202,6 +236,7 @@ def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
 
 def test_concurrent_different_snapshots_reuse_one_supplier_sku(
     postgresql_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     factory = postgresql_factory
     account_id = _account(factory)
@@ -212,10 +247,40 @@ def test_concurrent_different_snapshots_reuse_one_supplier_sku(
         service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
         for manifest, batch in zip(manifests, batches, strict=True)
     ]
-    barrier = Barrier(2)
+    first_read_barrier = Barrier(2)
+    original_sku_read = CatalogRepository.sku_by_supplier_id
+    original_constraint_name = catalog_service_module._constraint_name
+    handled_constraints: list[str] = []
+
+    def synchronized_sku_read(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        supplier_sku_id: str,
+        for_update: bool = False,
+    ) -> Sku | None:
+        result = original_sku_read(
+            repository,
+            account_id=account_id,
+            source_product_id=source_product_id,
+            supplier_sku_id=supplier_sku_id,
+            for_update=for_update,
+        )
+        if result is None:
+            first_read_barrier.wait(timeout=5)
+        return result
+
+    def observed_constraint_name(error: object) -> str | None:
+        name = original_constraint_name(error)  # type: ignore[arg-type]
+        if name is not None:
+            handled_constraints.append(name)
+        return name
+
+    monkeypatch.setattr(CatalogRepository, "sku_by_supplier_id", synchronized_sku_read)
+    monkeypatch.setattr(catalog_service_module, "_constraint_name", observed_constraint_name)
 
     def persist(index: int) -> SnapshotResult:
-        barrier.wait()
         return CatalogSnapshotService(factory).persist_or_reuse_snapshot(
             account_id=account_id, attempt_id=attempts[index], manifest=manifests[index]
         )
@@ -225,6 +290,7 @@ def test_concurrent_different_snapshots_reuse_one_supplier_sku(
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 2
         assert session.scalar(select(func.count()).select_from(Sku)) == 1
+    assert "ux_skus_account_source_supplier" in handled_constraints
 
 
 def test_postgresql_mid_graph_failure_rolls_back_all_new_children(

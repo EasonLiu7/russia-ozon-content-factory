@@ -159,7 +159,6 @@ class CatalogSnapshotService:
             source = repository.source_product_by_id(
                 account_id=account_id,
                 source_product_id=attempt.source_product_id,
-                for_update=True,
             )
             if source is None:
                 raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
