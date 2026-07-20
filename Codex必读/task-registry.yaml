@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 1,
+  "revision": 2,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T04",
+  "current_main_task_id": "P0-S01-T05",
   "main_tasks": [
     {
       "id": "P0-S01-T02",
@@ -43,15 +43,16 @@
       "parent_id": "P0-S01",
       "plan_path": "docs/superpowers/plans/2026-07-19-P0-S01-T04-不可变对象存储与预签名上传实施计划.md",
       "acceptance_path": "docs/acceptance/P0-S01-T04-不可变对象存储验收记录.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-19T18:20:50Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-20T08:09:21Z",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-18T22:55:22Z", "evidence": "git:b4e7179b10d48a7cb5e712be9ffa1d64e5c35785" },
         { "from": "草拟中", "to": "待批准", "at": "2026-07-18T23:04:20Z", "evidence": "git:2bd2b5ab3cbd0017fcfdd705b4eeb92f6c2b492e" },
         { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T23:24:41Z", "evidence": "git:c10be11d4ad17458e54efb014de5a787fd594e78" },
         { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T23:32:55Z", "evidence": "git:3919652b4cdcbc3f18cb88f1b841f2b0745c6de5" },
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-19T17:52:55Z", "evidence": "git:26539f3024b88f40fe0d2da6be276cac0211ff4b" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-19T18:20:50Z", "evidence": "git:08a505d5a4527755254c11273614e411dfc3c7eb" }
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-19T18:20:50Z", "evidence": "git:08a505d5a4527755254c11273614e411dfc3c7eb" },
+        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-20T08:09:21Z", "evidence": "user:验收通过 P0-S01-T04，同意进入 P0-S01-T05 设计" }
       ]
     },
     {
