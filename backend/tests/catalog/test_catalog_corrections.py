@@ -21,6 +21,7 @@ from app.modules.catalog.models import (
     SkuIdentityCandidate,
     SourceProduct,
 )
+from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
     AppendCorrection,
     CatalogCorrectionService,
@@ -174,12 +175,14 @@ def _command(
     payload: dict[str, object] | None = None,
     reason: str = "人工确认适用",
     supersedes_id: UUID | None = None,
+    expected_row_version: int | None = None,
 ) -> AppendCorrection:
     return AppendCorrection(
         source_product_id=ids["product"], snapshot_id=ids["snapshot"],
         decision_type=decision, sku_id=sku_id, asset_id=asset_id,
         related_sku_id=related_sku_id, payload=payload or {}, reason=reason,
         supersedes_id=supersedes_id,
+        expected_row_version=expected_row_version,
     )
 
 
@@ -530,6 +533,253 @@ def test_sqlite_assigns_transaction_local_event_order_and_database_created_at(
     assert first.created_at.year != 2001
 
 
+def test_status_change_with_matching_version_updates_sku_once_and_preserves_snapshot(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        sku.last_seen_snapshot_id = ids["snapshot"]
+
+    _service(factory).append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-cas",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_STATUS_CHANGE,
+            sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"},
+            expected_row_version=1,
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.REVIEW_REQUIRED
+        assert sku.row_version == 2
+        assert sku.last_seen_snapshot_id == ids["snapshot"]
+        correction = session.scalar(
+            select(CatalogCorrection).where(
+                CatalogCorrection.request_id == "request-status-cas"
+            )
+        )
+        assert correction is not None
+        assert correction.payload_json == {
+            "status": "REVIEW_REQUIRED",
+            "previous_status": "ACTIVE",
+            "applied_row_version": 2,
+        }
+
+
+def test_status_change_with_stale_version_rolls_back_everything(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+
+    with pytest.raises(CatalogServiceError) as raised:
+        _service(factory).append(
+            account_id=ids["account"], actor_account_id=ids["account"],
+            request_id="request-status-stale",
+            command=_command(
+                ids,
+                CorrectionDecisionType.SKU_STATUS_CHANGE,
+                sku_id=ids["sku"],
+                payload={"status": "REVIEW_REQUIRED"},
+                expected_row_version=0,
+            ),
+        )
+
+    assert raised.value.code is CatalogErrorCode.VERSION_CONFLICT
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert sku.row_version == 1
+        assert session.scalar(select(func.count()).select_from(CatalogCorrection)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditEvent)) == 0
+
+
+def test_revoking_latest_status_change_restores_effective_state_once(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        sku.last_seen_snapshot_id = ids["snapshot"]
+    service = _service(factory)
+    decision = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-latest",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_STATUS_CHANGE,
+            sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"},
+            expected_row_version=1,
+        ),
+    )
+
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-latest-status",
+        command=_command(
+            ids,
+            CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=decision.id,
+            reason="撤销状态决定",
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert sku.row_version == 3
+        assert sku.last_seen_snapshot_id == ids["snapshot"]
+
+
+def test_status_change_rolls_back_cas_when_audit_append_fails(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    class FailingAuditService(AuditService):
+        def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+            raise RuntimeError("audit unavailable")
+
+    factory, ids = correction_database
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        CatalogCorrectionService(factory, audit_service=FailingAuditService()).append(
+            account_id=ids["account"], actor_account_id=ids["account"],
+            request_id="request-status-audit-failure",
+            command=_command(
+                ids,
+                CorrectionDecisionType.SKU_STATUS_CHANGE,
+                sku_id=ids["sku"],
+                payload={"status": "REVIEW_REQUIRED"},
+                expected_row_version=1,
+            ),
+        )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert sku.row_version == 1
+        assert session.scalar(select(func.count()).select_from(CatalogCorrection)) == 1
+        assert session.scalar(select(func.count()).select_from(AuditEvent)) == 0
+
+
+def test_revoking_non_latest_status_change_does_not_bump_sku_version(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    service = _service(factory)
+    first = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-first",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"}, expected_row_version=1,
+        ),
+    )
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-second",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "MISSING_LATEST"}, expected_row_version=2,
+        ),
+    )
+
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-non-latest-status",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=first.id, reason="撤销较早状态决定",
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.MISSING_LATEST
+        assert sku.row_version == 3
+
+
+def test_revoke_does_not_overwrite_later_automatic_lifecycle_update(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    service = _service(factory)
+    decision = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-before-automatic-update",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"}, expected_row_version=1,
+        ),
+    )
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        CatalogRepository(session).update_sku_lifecycle(
+            account_id=ids["account"], source_product_id=ids["product"],
+            sku_id=ids["sku"], expected_row_version=sku.row_version,
+            new_status=SkuLifecycleStatus.MISSING_LATEST,
+            last_seen_snapshot_id=sku.last_seen_snapshot_id,
+        )
+
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-after-automatic-update",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=decision.id, reason="撤销过期状态决定",
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.MISSING_LATEST
+        assert sku.row_version == 3
+
+
+@pytest.mark.parametrize(
+    "command_builder",
+    [
+        lambda ids: _command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "ACTIVE"}, expected_row_version=None,
+        ),
+        lambda ids: _command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "ACTIVE"}, expected_row_version=-1,
+        ),
+        lambda ids: _command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "ACTIVE"}, expected_row_version=True,
+        ),
+        lambda ids: _command(ids, asset_id=ids["asset"], expected_row_version=1),
+    ],
+)
+def test_expected_row_version_contract_is_strict(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+    command_builder: object,
+) -> None:
+    factory, ids = correction_database
+    with pytest.raises(CatalogServiceError) as raised:
+        _service(factory).append(
+            account_id=ids["account"], actor_account_id=ids["account"],
+            request_id="request-invalid-row-version",
+            command=command_builder(ids),  # type: ignore[operator]
+        )
+    assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -606,6 +856,7 @@ def test_existing_cross_product_or_snapshot_target_is_scope_mismatch(
         command = _command(
             ids, CorrectionDecisionType.SKU_STATUS_CHANGE,
             sku_id=ids["other_sku"], payload={"status": "ACTIVE"},
+            expected_row_version=1,
         )
     elif target == "related":
         command = _command(

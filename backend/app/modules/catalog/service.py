@@ -92,6 +92,7 @@ class AppendCorrection:
     payload: Mapping[str, object]
     reason: str
     supersedes_id: UUID | None
+    expected_row_version: int | None = None
 
 
 class CatalogServiceError(RuntimeError):
@@ -709,6 +710,7 @@ class CatalogCorrectionService:
             raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
         payload = dict(command.payload)
         self._validate_contract(command, payload, request_id)
+        stored_payload = payload
         now = self._clock()
         if now.tzinfo is None:
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
@@ -787,6 +789,8 @@ class CatalogCorrectionService:
             )
             mapping_before: dict[str, object] | None = None
             mapping_after: dict[str, object] | None = None
+            status_before: dict[str, object] | None = None
+            status_after: dict[str, object] | None = None
             if command.decision_type in {
                 CorrectionDecisionType.SKU_MAPPING_CONFIRM,
                 CorrectionDecisionType.SKU_MAPPING_REJECT,
@@ -879,6 +883,66 @@ class CatalogCorrectionService:
                     ],
                     status=CandidateStatus.PENDING,
                 )
+            elif command.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE:
+                assert sku is not None and command.expected_row_version is not None
+                status_before = self._sku_state_audit_descriptor(sku)
+                sku = repository.update_sku_lifecycle(
+                    account_id=account_id,
+                    source_product_id=command.source_product_id,
+                    sku_id=sku.id,
+                    expected_row_version=command.expected_row_version,
+                    new_status=SkuLifecycleStatus(str(payload["status"])),
+                    last_seen_snapshot_id=sku.last_seen_snapshot_id,
+                )
+                stored_payload = {
+                    "status": payload["status"],
+                    "previous_status": status_before["status"],
+                    "applied_row_version": sku.row_version,
+                }
+                status_after = self._sku_state_audit_descriptor(sku)
+            elif (
+                command.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+                and superseded is not None
+                and superseded.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE
+            ):
+                assert superseded.sku_id is not None
+                status_sku = self._scoped_sku(
+                    repository, account_id, command, superseded.sku_id
+                )
+                assert status_sku is not None
+                product_corrections = repository.corrections_for_product(
+                    account_id=account_id, source_product_id=command.source_product_id
+                )
+                all_status_corrections = self._status_corrections_for_sku(
+                    product_corrections, status_sku.id
+                )
+                active_status_corrections = self._active_status_corrections(
+                    all_status_corrections, product_corrections
+                )
+                _, target_applied_version = (
+                    self._status_correction_evidence(superseded)
+                )
+                status_before = self._sku_state_audit_descriptor(status_sku)
+                restored_status = self._effective_status_after_revoke(
+                    all_status_corrections=all_status_corrections,
+                    active_status_corrections=active_status_corrections,
+                    target_id=superseded.id,
+                )
+                if (
+                    active_status_corrections
+                    and active_status_corrections[-1].id == superseded.id
+                    and status_sku.row_version == target_applied_version
+                    and restored_status is not status_sku.lifecycle_status
+                ):
+                    status_sku = repository.update_sku_lifecycle(
+                        account_id=account_id,
+                        source_product_id=command.source_product_id,
+                        sku_id=status_sku.id,
+                        expected_row_version=status_sku.row_version,
+                        new_status=restored_status,
+                        last_seen_snapshot_id=status_sku.last_seen_snapshot_id,
+                    )
+                status_after = self._sku_state_audit_descriptor(status_sku)
             correction_id = uuid4()
             view = CorrectionView(
                 id=correction_id,
@@ -889,12 +953,12 @@ class CatalogCorrectionService:
                 sku_id=sku.id if sku is not None else None,
                 asset_id=asset.id if asset is not None else None,
                 related_sku_id=related_sku.id if related_sku is not None else None,
-                payload=payload,
+                payload=stored_payload,
                 supersedes_id=superseded.id if superseded is not None else None,
                 event_order=event_order,
                 created_at=None,
             )
-            before_state = mapping_before or self._projection(
+            before_state = mapping_before or status_before or self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -907,7 +971,7 @@ class CatalogCorrectionService:
                 *existing,
                 view,
             ]
-            after_state = mapping_after or self._projection(
+            after_state = mapping_after or status_after or self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -925,7 +989,7 @@ class CatalogCorrectionService:
                 sku_id=view.sku_id,
                 asset_id=view.asset_id,
                 related_sku_id=view.related_sku_id,
-                payload_json=payload,
+                payload_json=stored_payload,
                 reason=command.reason,
                 supersedes_id=view.supersedes_id,
                 actor_account_id=actor_account_id,
@@ -996,6 +1060,14 @@ class CatalogCorrectionService:
                 item.value for item in SkuLifecycleStatus
             }:
                 raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+            if (
+                not isinstance(command.expected_row_version, int)
+                or isinstance(command.expected_row_version, bool)
+                or command.expected_row_version < 0
+            ):
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        elif command.expected_row_version is not None:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
         CatalogCorrectionService._validate_target(command)
 
     @staticmethod
@@ -1168,6 +1240,93 @@ class CatalogCorrectionService:
                 else None
             ),
         }
+
+    @staticmethod
+    def _sku_state_audit_descriptor(sku: Sku) -> dict[str, object]:
+        return {
+            "version": 1,
+            "kind": "sku_lifecycle_state",
+            "sku": {
+                "id": str(sku.id),
+                "supplier_sku_id": sku.supplier_sku_id,
+                "identity_kind": sku.identity_kind.value,
+                "identity_value": sku.identity_value,
+            },
+            "status": sku.lifecycle_status.value,
+            "row_version": sku.row_version,
+        }
+
+    @staticmethod
+    def _status_corrections_for_sku(
+        corrections: Sequence[CatalogCorrection], sku_id: UUID
+    ) -> list[CatalogCorrection]:
+        return [
+            correction
+            for correction in corrections
+            if (
+                correction.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE
+                and correction.sku_id == sku_id
+            )
+        ]
+
+    @staticmethod
+    def _active_status_corrections(
+        status_corrections: Sequence[CatalogCorrection],
+        corrections: Sequence[CatalogCorrection],
+    ) -> list[CatalogCorrection]:
+        revoked_ids = {
+            correction.supersedes_id
+            for correction in corrections
+            if correction.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+        }
+        return [
+            correction for correction in status_corrections if correction.id not in revoked_ids
+        ]
+
+    @staticmethod
+    def _status_correction_evidence(
+        correction: CatalogCorrection,
+    ) -> tuple[SkuLifecycleStatus, int]:
+        payload = correction.payload_json
+        status = payload.get("previous_status")
+        applied_row_version = payload.get("applied_row_version")
+        if (
+            not isinstance(status, str)
+            or not isinstance(applied_row_version, int)
+            or isinstance(applied_row_version, bool)
+            or applied_row_version < 1
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        try:
+            return SkuLifecycleStatus(status), applied_row_version
+        except ValueError:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID) from None
+
+    @classmethod
+    def _effective_status_after_revoke(
+        cls,
+        *,
+        all_status_corrections: Sequence[CatalogCorrection],
+        active_status_corrections: Sequence[CatalogCorrection],
+        target_id: UUID,
+    ) -> SkuLifecycleStatus:
+        if not all_status_corrections:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        baseline_status, _ = cls._status_correction_evidence(all_status_corrections[0])
+        remaining = [
+            correction
+            for correction in active_status_corrections
+            if correction.id != target_id
+        ]
+        if not remaining:
+            return baseline_status
+        payload_status = remaining[-1].payload_json.get("status")
+        if not isinstance(payload_status, str):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        try:
+            return SkuLifecycleStatus(payload_status)
+        except ValueError:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID) from None
 
     @staticmethod
     def _projection(
