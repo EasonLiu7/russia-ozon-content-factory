@@ -62,6 +62,12 @@ def test_catalog_models_define_the_nine_approved_tables_and_scope_columns() -> N
     assert {"account_id", "snapshot_id"} <= set(models.SnapshotSkuAsset.__table__.c.keys())
 
 
+def test_snapshot_sku_preserves_a_legitimately_missing_supplier_name() -> None:
+    models = _models()
+
+    assert models.SnapshotSku.__table__.c.supplier_sku_name_zh.nullable
+
+
 def test_catalog_enum_columns_reuse_the_wp01_business_values() -> None:
     models = _models()
     expectations = {

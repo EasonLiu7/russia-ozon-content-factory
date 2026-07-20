@@ -364,7 +364,7 @@ class SnapshotSku(Base):
     snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     sku_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     supplier_sku_id_observed: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    supplier_sku_name_zh: Mapped[str] = mapped_column(String(1000), nullable=False)
+    supplier_sku_name_zh: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     attributes_json: Mapped[list[dict[str, object]]] = mapped_column(
         _JSON_DOCUMENT, nullable=False
     )

@@ -242,7 +242,7 @@ def upgrade() -> None:
         sa.Column("snapshot_id", sa.Uuid(), nullable=False),
         sa.Column("sku_id", sa.Uuid(), nullable=False),
         sa.Column("supplier_sku_id_observed", sa.String(length=200), nullable=True),
-        sa.Column("supplier_sku_name_zh", sa.String(length=1000), nullable=False),
+        sa.Column("supplier_sku_name_zh", sa.String(length=1000), nullable=True),
         sa.Column("attributes_json", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("attributes_digest", sa.String(length=64), nullable=False),
         sa.Column("price_cny", sa.Numeric(18, 2), nullable=True),

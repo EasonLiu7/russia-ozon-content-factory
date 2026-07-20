@@ -112,6 +112,10 @@ def test_catalog_migration_creates_nine_tables_jsonb_constraints_and_indexes(
         "fk_snapshot_sku_assets_account_snapshot_snapshot_sku",
         "fk_snapshot_sku_assets_account_snapshot_asset",
     } <= {item["name"] for item in inspector.get_foreign_keys("snapshot_sku_assets")}
+    snapshot_sku_columns = {
+        column["name"]: column for column in inspector.get_columns("snapshot_skus")
+    }
+    assert snapshot_sku_columns["supplier_sku_name_zh"]["nullable"] is True
     correction_columns = {
         column["name"]: column for column in inspector.get_columns("catalog_corrections")
     }
