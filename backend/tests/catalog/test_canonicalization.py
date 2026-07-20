@@ -105,6 +105,21 @@ def test_canonicalize_source_url_requires_safe_absolute_https_and_removes_runtim
     ) == "https://example.com/path/to/image.jpg"
 
 
+def test_canonicalize_source_url_accepts_pchar_and_canonicalizes_unicode_path() -> None:
+    assert canonicalize_source_url(
+        "https://example.com/a-._~!$&'()*+,;=:@/目录/Cafe\u0301%2fname.jpg?bad=%GG ^#drop"
+    ) == (
+        "https://example.com/a-._~!$&'()*+,;=:@/"
+        "%E7%9B%AE%E5%BD%95/Caf%C3%A9%2Fname.jpg"
+    )
+
+
+def test_canonicalize_source_url_ignores_rejected_characters_in_removed_runtime_parts() -> None:
+    assert canonicalize_source_url(
+        "https://example.com/image.jpg?bad=%GG ^\\\x1f#also-bad-%"
+    ) == "https://example.com/image.jpg"
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -114,6 +129,10 @@ def test_canonicalize_source_url_requires_safe_absolute_https_and_removes_runtim
         "https://not a valid host/image.jpg",
         "https://example.com/%",
         "https://example.com/%GG",
+        "https://example.com/image^name.jpg",
+        "https://example.com/image\\name.jpg",
+        "https://example.com/image name.jpg",
+        "https://example.com/image\x1fname.jpg",
         "https://example^.com/image.jpg",
         "https://[2001:db8::1/image.jpg",
         "https://example.com:99999/image.jpg",

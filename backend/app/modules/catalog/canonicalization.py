@@ -8,7 +8,7 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Literal
-from urllib.parse import SplitResult, urlsplit, urlunsplit
+from urllib.parse import SplitResult, quote, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -26,6 +26,11 @@ _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 _FILENAME_PATTERN = re.compile(r"^[^/\\]+$")
 _HOST_LABEL_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _INVALID_PERCENT_ESCAPE_PATTERN = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_PERCENT_ESCAPE_PATTERN = re.compile(r"%([0-9A-Fa-f]{2})")
+_PATH_ASCII_CHARACTERS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$&'()*+,;=:@/"
+)
+_PATH_QUOTE_SAFE = "/-._~!$&'()*+,;=:@%"
 _MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _ASSET_KINDS = {
     "product_image",
@@ -247,13 +252,28 @@ def _digest(value: object) -> str:
     return hashlib.sha256(_encoded(value)).hexdigest()
 
 
+def _canonicalize_url_path(value: str) -> str:
+    if _INVALID_PERCENT_ESCAPE_PATTERN.search(value):
+        raise ValueError
+    for character in _PERCENT_ESCAPE_PATTERN.sub("", value):
+        if ord(character) < 128:
+            if character not in _PATH_ASCII_CHARACTERS:
+                raise ValueError
+        elif character.isspace() or unicodedata.category(character).startswith("C"):
+            raise ValueError
+    normalized = unicodedata.normalize("NFC", value)
+    encoded = quote(normalized, safe=_PATH_QUOTE_SAFE)
+    return _PERCENT_ESCAPE_PATTERN.sub(lambda match: match.group(0).upper(), encoded)
+
+
 def canonicalize_source_url(value: str) -> str:
     try:
-        if (
-            not isinstance(value, str)
-            or not value
-            or any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in value)
-            or _INVALID_PERCENT_ESCAPE_PATTERN.search(value)
+        if not isinstance(value, str) or not value:
+            raise ValueError
+        structural_value = value.split("#", 1)[0].split("?", 1)[0]
+        if any(
+            character.isspace() or unicodedata.category(character).startswith("C")
+            for character in structural_value
         ):
             raise ValueError
         parsed = urlsplit(value)
@@ -273,7 +293,8 @@ def canonicalize_source_url(value: str) -> str:
             ):
                 raise ValueError
         netloc = canonical_hostname if port is None else f"{canonical_hostname}:{port}"
-        canonical = SplitResult("https", netloc, parsed.path or "/", "", "")
+        path = _canonicalize_url_path(parsed.path or "/")
+        canonical = SplitResult("https", netloc, path, "", "")
         return urlunsplit(canonical)
     except (TypeError, UnicodeError, ValueError) as error:
         raise CatalogManifestError() from error
