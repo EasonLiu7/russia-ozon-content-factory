@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
-from app.modules.audit.service import AuditService
+from app.modules.audit.service import AuditEventDraft, AuditService
 from app.modules.catalog.models import (
     Asset,
     CaptureSnapshot,
@@ -18,6 +18,7 @@ from app.modules.catalog.models import (
     SnapshotSku,
     SnapshotSkuAsset,
     Sku,
+    SkuIdentityCandidate,
     SourceProduct,
 )
 from app.modules.catalog.service import (
@@ -27,6 +28,7 @@ from app.modules.catalog.service import (
 )
 from app.modules.catalog.types import (
     AssetKind,
+    CandidateStatus,
     CatalogErrorCode,
     CorrectionDecisionType,
     MappingSource,
@@ -189,6 +191,48 @@ def _service(factory: sessionmaker[Session]) -> CatalogCorrectionService:
     )
 
 
+def _add_pending_identity_candidate(
+    factory: sessionmaker[Session],
+    ids: dict[str, UUID],
+    *,
+    candidate_sku_id: UUID | None = None,
+    existing_sku_id: UUID | None = None,
+) -> UUID:
+    candidate = SkuIdentityCandidate(
+        id=uuid4(),
+        account_id=ids["account"],
+        source_product_id=ids["product"],
+        snapshot_id=ids["snapshot"],
+        candidate_sku_id=candidate_sku_id or ids["sku"],
+        existing_sku_id=existing_sku_id or ids["related"],
+        reason="需要人工确认",
+        confidence=1,
+        evidence_json={},
+        status=CandidateStatus.PENDING,
+    )
+    with factory.begin() as session:
+        session.add(candidate)
+    return candidate.id
+
+
+def _add_sku(factory: sessionmaker[Session], ids: dict[str, UUID]) -> UUID:
+    sku_id = uuid4()
+    with factory.begin() as session:
+        session.add(
+            Sku(
+                id=sku_id,
+                account_id=ids["account"],
+                source_product_id=ids["product"],
+                supplier_sku_id=str(sku_id),
+                identity_kind=SkuIdentityKind.SUPPLIER_ID,
+                identity_value=str(sku_id),
+                identity_needs_review=False,
+                lifecycle_status=SkuLifecycleStatus.ACTIVE,
+            )
+        )
+    return sku_id
+
+
 def test_append_adds_correction_and_redacted_audit_without_mutating_source_facts(
     correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
 ) -> None:
@@ -249,6 +293,218 @@ def test_append_return_value_remains_readable_with_default_expire_on_commit(
 
     assert correction.account_id == ids["account"]
     assert correction.decision_type is CorrectionDecisionType.ASSET_INCLUDE
+
+
+def test_mapping_confirm_decides_the_exact_pending_directed_candidate(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    candidate_id = _add_pending_identity_candidate(factory, ids)
+
+    _service(factory).append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-confirm-candidate",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            sku_id=ids["sku"],
+            related_sku_id=ids["related"],
+        ),
+    )
+
+    with factory() as session:
+        candidate = session.get(SkuIdentityCandidate, candidate_id)
+        assert candidate is not None
+        assert candidate.status is CandidateStatus.CONFIRMED_SAME
+        assert candidate.decided_by_account_id == ids["account"]
+        assert candidate.decided_at == datetime(2026, 7, 20, 1, tzinfo=UTC).replace(tzinfo=None)
+
+
+def test_mapping_reject_marks_the_exact_pending_candidate_different(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    candidate_id = _add_pending_identity_candidate(factory, ids)
+
+    _service(factory).append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-reject-candidate",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_MAPPING_REJECT,
+            sku_id=ids["sku"],
+            related_sku_id=ids["related"],
+        ),
+    )
+
+    with factory() as session:
+        candidate = session.get(SkuIdentityCandidate, candidate_id)
+        assert candidate is not None
+        assert candidate.status is CandidateStatus.CONFIRMED_DIFFERENT
+
+
+def test_mapping_confirm_blocks_second_outgoing_edge_and_cycle(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    third_sku_id = _add_sku(factory, ids)
+    _add_pending_identity_candidate(factory, ids)
+    _add_pending_identity_candidate(
+        factory, ids, candidate_sku_id=ids["sku"], existing_sku_id=third_sku_id
+    )
+    _add_pending_identity_candidate(
+        factory, ids, candidate_sku_id=ids["related"], existing_sku_id=ids["sku"]
+    )
+    service = _service(factory)
+    service.append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-first-edge",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            sku_id=ids["sku"],
+            related_sku_id=ids["related"],
+        ),
+    )
+
+    for request_id, sku_id, related_sku_id in (
+        ("request-second-outgoing", ids["sku"], third_sku_id),
+        ("request-cycle", ids["related"], ids["sku"]),
+    ):
+        with pytest.raises(CatalogServiceError) as raised:
+            service.append(
+                account_id=ids["account"],
+                actor_account_id=ids["account"],
+                request_id=request_id,
+                command=_command(
+                    ids,
+                    CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+                    sku_id=sku_id,
+                    related_sku_id=related_sku_id,
+                ),
+            )
+        assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
+
+
+def test_revoking_mapping_confirm_restores_its_candidate_to_pending(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    candidate_id = _add_pending_identity_candidate(factory, ids)
+    service = _service(factory)
+    confirmation = service.append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-confirm-for-revoke",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            sku_id=ids["sku"],
+            related_sku_id=ids["related"],
+        ),
+    )
+
+    service.append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-revoke-confirm",
+        command=_command(
+            ids,
+            CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=confirmation.id,
+            reason="撤销映射确认",
+        ),
+    )
+
+    with factory() as session:
+        candidate = session.get(SkuIdentityCandidate, candidate_id)
+        assert candidate is not None
+        assert candidate.status is CandidateStatus.PENDING
+        assert candidate.decided_by_account_id is None
+        assert candidate.decided_at is None
+
+
+def test_mapping_audit_uses_the_bounded_candidate_edge_descriptor(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    class CapturingAuditService(AuditService):
+        before: object | None = None
+        after: object | None = None
+
+        def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+            self.before = draft.before
+            self.after = draft.after
+            return super().append(session, draft)
+
+    factory, ids = correction_database
+    _add_pending_identity_candidate(factory, ids)
+    audit = CapturingAuditService()
+    CatalogCorrectionService(
+        factory, audit_service=audit, clock=lambda: datetime(2026, 7, 20, 1, tzinfo=UTC)
+    ).append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-mapping-audit",
+        command=_command(
+            ids,
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            sku_id=ids["sku"],
+            related_sku_id=ids["related"],
+        ),
+    )
+
+    expected_pair = {
+        "candidate_sku_id": str(ids["sku"]),
+        "existing_sku_id": str(ids["related"]),
+    }
+    assert audit.before == {
+        "version": 1,
+        "kind": "sku_mapping_candidate",
+        "candidate": {**expected_pair, "status": CandidateStatus.PENDING.value},
+        "effective_edge": None,
+    }
+    assert audit.after == {
+        "version": 1,
+        "kind": "sku_mapping_candidate",
+        "candidate": {**expected_pair, "status": CandidateStatus.CONFIRMED_SAME.value},
+        "effective_edge": expected_pair,
+    }
+
+
+def test_mapping_candidate_update_rolls_back_when_audit_append_fails(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    class FailingAuditService(AuditService):
+        def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+            raise RuntimeError("audit unavailable")
+
+    factory, ids = correction_database
+    candidate_id = _add_pending_identity_candidate(factory, ids)
+
+    with pytest.raises(RuntimeError, match="audit unavailable"):
+        CatalogCorrectionService(factory, audit_service=FailingAuditService()).append(
+            account_id=ids["account"],
+            actor_account_id=ids["account"],
+            request_id="request-rollback-mapping",
+            command=_command(
+                ids,
+                CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+                sku_id=ids["sku"],
+                related_sku_id=ids["related"],
+            ),
+        )
+
+    with factory() as session:
+        candidate = session.get(SkuIdentityCandidate, candidate_id)
+        assert candidate is not None and candidate.status is CandidateStatus.PENDING
+        assert session.scalar(
+            select(func.count()).select_from(CatalogCorrection).where(
+                CatalogCorrection.source_product_id == ids["product"]
+            )
+        ) == 0
 
 
 def test_sqlite_assigns_transaction_local_event_order_and_database_created_at(

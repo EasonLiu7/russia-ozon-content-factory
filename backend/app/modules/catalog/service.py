@@ -785,6 +785,100 @@ class CatalogCorrectionService:
                 command=command,
                 new_event_order=event_order,
             )
+            mapping_before: dict[str, object] | None = None
+            mapping_after: dict[str, object] | None = None
+            if command.decision_type in {
+                CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+                CorrectionDecisionType.SKU_MAPPING_REJECT,
+            }:
+                assert command.sku_id is not None and command.related_sku_id is not None
+                candidate = repository.identity_candidate_for_snapshot_pair(
+                    account_id=account_id,
+                    source_product_id=command.source_product_id,
+                    snapshot_id=command.snapshot_id,
+                    candidate_sku_id=command.sku_id,
+                    existing_sku_id=command.related_sku_id,
+                    for_update=True,
+                )
+                if candidate is None:
+                    raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+                product_corrections = repository.corrections_for_product(
+                    account_id=account_id, source_product_id=command.source_product_id
+                )
+                active_edges = self._active_mapping_edges(product_corrections)
+                mapping_before = self._mapping_audit_descriptor(candidate, active_edges)
+                target_status = (
+                    CandidateStatus.CONFIRMED_SAME
+                    if command.decision_type is CorrectionDecisionType.SKU_MAPPING_CONFIRM
+                    else CandidateStatus.CONFIRMED_DIFFERENT
+                )
+                if command.decision_type is CorrectionDecisionType.SKU_MAPPING_CONFIRM:
+                    self._validate_mapping_edge(
+                        candidate_sku_id=candidate.candidate_sku_id,
+                        existing_sku_id=candidate.existing_sku_id,
+                        active_edges=active_edges,
+                    )
+                repository.update_identity_candidate_decision(
+                    candidate_id=candidate.id,
+                    expected_status=CandidateStatus.PENDING,
+                    new_status=target_status,
+                    decided_by_account_id=actor_account_id,
+                    decided_at=now,
+                )
+                after_edges = [*active_edges]
+                if target_status is CandidateStatus.CONFIRMED_SAME:
+                    after_edges.append(
+                        (candidate.candidate_sku_id, candidate.existing_sku_id)
+                    )
+                mapping_after = self._mapping_audit_descriptor(
+                    candidate, after_edges, status=target_status
+                )
+            elif (
+                command.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+                and superseded is not None
+                and superseded.decision_type
+                in {
+                    CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+                    CorrectionDecisionType.SKU_MAPPING_REJECT,
+                }
+            ):
+                assert superseded.sku_id is not None and superseded.related_sku_id is not None
+                candidate = repository.identity_candidate_for_snapshot_pair(
+                    account_id=account_id,
+                    source_product_id=superseded.source_product_id,
+                    snapshot_id=superseded.snapshot_id,
+                    candidate_sku_id=superseded.sku_id,
+                    existing_sku_id=superseded.related_sku_id,
+                    for_update=True,
+                )
+                if candidate is None:
+                    raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+                product_corrections = repository.corrections_for_product(
+                    account_id=account_id, source_product_id=command.source_product_id
+                )
+                active_edges = self._active_mapping_edges(product_corrections)
+                mapping_before = self._mapping_audit_descriptor(candidate, active_edges)
+                expected_status = (
+                    CandidateStatus.CONFIRMED_SAME
+                    if superseded.decision_type is CorrectionDecisionType.SKU_MAPPING_CONFIRM
+                    else CandidateStatus.CONFIRMED_DIFFERENT
+                )
+                repository.update_identity_candidate_decision(
+                    candidate_id=candidate.id,
+                    expected_status=expected_status,
+                    new_status=CandidateStatus.PENDING,
+                    decided_by_account_id=None,
+                    decided_at=None,
+                )
+                mapping_after = self._mapping_audit_descriptor(
+                    candidate,
+                    [
+                        edge
+                        for edge in active_edges
+                        if edge != (candidate.candidate_sku_id, candidate.existing_sku_id)
+                    ],
+                    status=CandidateStatus.PENDING,
+                )
             correction_id = uuid4()
             view = CorrectionView(
                 id=correction_id,
@@ -800,7 +894,7 @@ class CatalogCorrectionService:
                 event_order=event_order,
                 created_at=None,
             )
-            before_state = self._projection(
+            before_state = mapping_before or self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -813,7 +907,7 @@ class CatalogCorrectionService:
                 *existing,
                 view,
             ]
-            after_state = self._projection(
+            after_state = mapping_after or self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -1003,6 +1097,77 @@ class CatalogCorrectionService:
         ) is not None:
             raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
         return target
+
+    @staticmethod
+    def _active_mapping_edges(
+        corrections: Sequence[CatalogCorrection],
+    ) -> list[tuple[UUID, UUID]]:
+        revoked_ids = {
+            correction.supersedes_id
+            for correction in corrections
+            if correction.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+        }
+        return [
+            (correction.sku_id, correction.related_sku_id)
+            for correction in corrections
+            if (
+                correction.decision_type is CorrectionDecisionType.SKU_MAPPING_CONFIRM
+                and correction.id not in revoked_ids
+                and correction.sku_id is not None
+                and correction.related_sku_id is not None
+            )
+        ]
+
+    @staticmethod
+    def _validate_mapping_edge(
+        *,
+        candidate_sku_id: UUID,
+        existing_sku_id: UUID,
+        active_edges: Sequence[tuple[UUID, UUID]],
+    ) -> None:
+        if candidate_sku_id == existing_sku_id or any(
+            source == candidate_sku_id for source, _ in active_edges
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        reachable = {existing_sku_id}
+        while True:
+            expanded = reachable | {
+                destination
+                for source, destination in active_edges
+                if source in reachable
+            }
+            if candidate_sku_id in expanded:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+            if expanded == reachable:
+                return
+            reachable = expanded
+
+    @staticmethod
+    def _mapping_audit_descriptor(
+        candidate: SkuIdentityCandidate,
+        active_edges: Sequence[tuple[UUID, UUID]],
+        *,
+        status: CandidateStatus | None = None,
+    ) -> dict[str, object]:
+        candidate_status = status or candidate.status
+        edge = (candidate.candidate_sku_id, candidate.existing_sku_id)
+        return {
+            "version": 1,
+            "kind": "sku_mapping_candidate",
+            "candidate": {
+                "candidate_sku_id": str(candidate.candidate_sku_id),
+                "existing_sku_id": str(candidate.existing_sku_id),
+                "status": candidate_status.value,
+            },
+            "effective_edge": (
+                {
+                    "candidate_sku_id": str(candidate.candidate_sku_id),
+                    "existing_sku_id": str(candidate.existing_sku_id),
+                }
+                if edge in active_edges
+                else None
+            ),
+        }
 
     @staticmethod
     def _projection(

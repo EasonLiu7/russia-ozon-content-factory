@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from datetime import datetime
+
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,7 @@ from app.modules.catalog.models import (
     SourceProduct,
 )
 from app.modules.catalog.types import (
+    CandidateStatus,
     CatalogErrorCode,
     CorrectionDecisionType,
     SkuIdentityKind,
@@ -241,16 +244,45 @@ class CatalogRepository:
         snapshot_id: UUID,
         candidate_sku_id: UUID,
         existing_sku_id: UUID,
+        for_update: bool = False,
     ) -> SkuIdentityCandidate | None:
-        return self._session.scalar(
-            select(SkuIdentityCandidate).where(
-                SkuIdentityCandidate.account_id == account_id,
-                SkuIdentityCandidate.source_product_id == source_product_id,
-                SkuIdentityCandidate.snapshot_id == snapshot_id,
-                SkuIdentityCandidate.candidate_sku_id == candidate_sku_id,
-                SkuIdentityCandidate.existing_sku_id == existing_sku_id,
-            )
+        statement = select(SkuIdentityCandidate).where(
+            SkuIdentityCandidate.account_id == account_id,
+            SkuIdentityCandidate.source_product_id == source_product_id,
+            SkuIdentityCandidate.snapshot_id == snapshot_id,
+            SkuIdentityCandidate.candidate_sku_id == candidate_sku_id,
+            SkuIdentityCandidate.existing_sku_id == existing_sku_id,
         )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
+    def update_identity_candidate_decision(
+        self,
+        *,
+        candidate_id: UUID,
+        expected_status: CandidateStatus,
+        new_status: CandidateStatus,
+        decided_by_account_id: UUID | None,
+        decided_at: datetime | None,
+    ) -> None:
+        result = self._session.execute(
+            update(SkuIdentityCandidate)
+            .where(
+                SkuIdentityCandidate.id == candidate_id,
+                SkuIdentityCandidate.status == expected_status,
+            )
+            .values(
+                status=new_status,
+                decided_by_account_id=decided_by_account_id,
+                decided_at=decided_at,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            from app.modules.catalog.service import CatalogServiceError
+
+            raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
 
     def snapshot_by_id(
         self,
@@ -332,6 +364,20 @@ class CatalogRepository:
                     CatalogCorrection.account_id == account_id,
                     CatalogCorrection.source_product_id == source_product_id,
                     CatalogCorrection.snapshot_id == snapshot_id,
+                )
+                .order_by(CatalogCorrection.event_order)
+            ).all()
+        )
+
+    def corrections_for_product(
+        self, *, account_id: UUID, source_product_id: UUID
+    ) -> list[CatalogCorrection]:
+        return list(
+            self._session.scalars(
+                select(CatalogCorrection)
+                .where(
+                    CatalogCorrection.account_id == account_id,
+                    CatalogCorrection.source_product_id == source_product_id,
                 )
                 .order_by(CatalogCorrection.event_order)
             ).all()
