@@ -571,3 +571,53 @@ def test_postgresql_cross_account_unconfirmed_and_draft_conflicts_are_rejected(
             account_id=owner_id, attempt_id=attempt_id, manifest=manifest
         )
     assert raised.value.code is CatalogErrorCode.SEMANTIC_DIGEST_CONFLICT
+
+
+@pytest.mark.parametrize("mismatch", ["batch_has_extra", "manifest_has_extra"])
+def test_postgresql_rejects_missing_or_extra_manifest_asset(
+    postgresql_factory: sessionmaker[Session], mismatch: str
+) -> None:
+    factory = postgresql_factory
+    account_id = _account(factory)
+    manifest = _manifest()
+    batch = _batch(factory, account_id, manifest)
+
+    if mismatch == "batch_has_extra":
+        with factory.begin() as session:
+            stored_batch = session.get(UploadBatch, batch.id)
+            assert stored_batch is not None
+            stored_batch.item_count = 2
+            stored_batch.total_byte_size = 2
+            session.add(
+                UploadItem(
+                    id=uuid4(), batch_id=batch.id, client_id="image-extra",
+                    object_key=f"object/{uuid4()}", original_filename="extra.jpg",
+                    content_type="image/jpeg", byte_size=1, sha256_hex="e" * 64,
+                    checksum_sha256_base64="x" * 44,
+                    status=UploadItemStatus.CONFIRMED,
+                    confirmed_at=datetime.now(UTC),
+                )
+            )
+    else:
+        assets = manifest["assets"]
+        assert isinstance(assets, list)
+        assets.append(
+            {
+                "client_id": "image-extra", "kind": "product_image",
+                "filename": "extra.jpg", "sha256": "e" * 64,
+                "content_type": "image/jpeg", "byte_size": 1,
+            }
+        )
+
+    service = CatalogSnapshotService(factory)
+    attempt_id = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+    with pytest.raises(CatalogServiceError) as raised:
+        service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=attempt_id, manifest=manifest
+        )
+
+    assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 0
