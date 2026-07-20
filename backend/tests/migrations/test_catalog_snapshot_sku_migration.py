@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from decimal import Decimal
+from io import StringIO
 from uuid import UUID, uuid4
 
 import pytest
@@ -23,6 +24,20 @@ CATALOG_TABLES = {
     "catalog_corrections",
 }
 
+CATALOG_TRIGGER_FUNCTIONS = {
+    "catalog_guard_snapshot_mutation",
+    "catalog_guard_snapshot_child_mutation",
+    "catalog_guard_correction_append_only",
+}
+
+CATALOG_TRIGGERS = {
+    "trg_capture_snapshots_immutable",
+    "trg_assets_snapshot_immutable",
+    "trg_snapshot_skus_snapshot_immutable",
+    "trg_snapshot_sku_assets_snapshot_immutable",
+    "trg_catalog_corrections_append_only",
+}
+
 
 def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
     return {tuple(item["column_names"]) for item in items}  # type: ignore[arg-type]
@@ -35,6 +50,30 @@ def test_catalog_migration_is_the_registered_head() -> None:
     revision = script.get_revision("0004_catalog_snapshot_sku")
     assert revision is not None
     assert revision.down_revision == "0003_upload_cleanup_claim_lease"
+
+
+def test_catalog_offline_ddl_contains_immutable_guards_and_reverse_ordered_drops() -> None:
+    output = StringIO()
+    config = Config("alembic.ini", output_buffer=output)
+
+    command.upgrade(config, "head", sql=True)
+
+    ddl = output.getvalue()
+    for function_name in CATALOG_TRIGGER_FUNCTIONS:
+        assert f"CREATE FUNCTION {function_name}()" in ddl
+    for trigger_name in CATALOG_TRIGGERS:
+        assert f"CREATE TRIGGER {trigger_name}" in ddl
+    assert "CATALOG_SNAPSHOT_IMMUTABLE" in ddl
+    assert "CATALOG_CORRECTION_APPEND_ONLY" in ddl
+
+    output = StringIO()
+    config = Config("alembic.ini", output_buffer=output)
+    command.downgrade(config, "head:base", sql=True)
+    ddl = output.getvalue()
+    trigger_drop = ddl.index("DROP TRIGGER trg_capture_snapshots_immutable")
+    function_drop = ddl.index("DROP FUNCTION catalog_guard_snapshot_mutation()")
+    table_drop = ddl.index("DROP TABLE capture_snapshots")
+    assert trigger_drop < function_drop < table_drop
 
 
 def test_catalog_migration_creates_nine_tables_jsonb_constraints_and_indexes(
@@ -255,6 +294,261 @@ def test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values(
     migrated_connection.rollback()
 
 
+def test_catalog_snapshot_allows_only_draft_to_confirmed_transition(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    migrated_connection.commit()
+
+    migrated_connection.execute(
+        text(
+            """UPDATE capture_snapshots
+            SET status = 'CONFIRMED', confirmed_at = CURRENT_TIMESTAMP
+            WHERE id = :snapshot_id"""
+        ),
+        {"snapshot_id": graph["snapshot_id"]},
+    )
+    migrated_connection.commit()
+
+    row = migrated_connection.execute(
+        text("SELECT status, confirmed_at FROM capture_snapshots WHERE id = :snapshot_id"),
+        {"snapshot_id": graph["snapshot_id"]},
+    ).one()
+    assert row.status == "CONFIRMED"
+    assert row.confirmed_at is not None
+
+
+def test_catalog_snapshot_rejects_draft_field_update(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    migrated_connection.commit()
+
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        "UPDATE capture_snapshots SET semantic_digest = :value WHERE id = :id",
+        {"id": graph["snapshot_id"], "value": "e" * 64},
+        "capture_snapshots",
+        graph["snapshot_id"],
+        "CATALOG_SNAPSHOT_IMMUTABLE",
+    )
+    assert migrated_connection.scalar(
+        text("SELECT semantic_digest FROM capture_snapshots WHERE id = :id"),
+        {"id": graph["snapshot_id"]},
+    ) == "b" * 64
+
+
+@pytest.mark.parametrize(
+    ("assignment", "params"),
+    [
+        ("semantic_digest = :value", {"value": "e" * 64}),
+        ("manifest_json = CAST(:value AS JSONB)", {"value": '{"changed": true}'}),
+        ("status = 'DRAFT'", {}),
+        ("confirmed_at = confirmed_at + INTERVAL '1 second'", {}),
+    ],
+)
+def test_catalog_snapshot_rejects_confirmed_updates(
+    migrated_connection: Connection,
+    assignment: str,
+    params: dict[str, object],
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    _confirm_snapshot(migrated_connection, graph["snapshot_id"])
+    migrated_connection.commit()
+
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        f"UPDATE capture_snapshots SET {assignment} WHERE id = :id",
+        {"id": graph["snapshot_id"]} | params,
+        "capture_snapshots",
+        graph["snapshot_id"],
+        "CATALOG_SNAPSHOT_IMMUTABLE",
+    )
+    assert migrated_connection.scalar(
+        text("SELECT status FROM capture_snapshots WHERE id = :id"),
+        {"id": graph["snapshot_id"]},
+    ) == "CONFIRMED"
+
+
+def test_catalog_snapshot_rejects_confirmed_delete(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    _confirm_snapshot(migrated_connection, graph["snapshot_id"])
+    migrated_connection.commit()
+
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        "DELETE FROM capture_snapshots WHERE id = :id",
+        {"id": graph["snapshot_id"]},
+        "capture_snapshots",
+        graph["snapshot_id"],
+        "CATALOG_SNAPSHOT_IMMUTABLE",
+    )
+
+
+@pytest.mark.parametrize(
+    ("table_name", "id_column", "graph_key", "assignment"),
+    [
+        ("assets", "id", "asset_id", "object_key = 'object/changed'"),
+        ("snapshot_skus", "id", "snapshot_sku_id", "supplier_sku_name_zh = '蓝色'"),
+        (
+            "snapshot_sku_assets",
+            "asset_id",
+            "asset_id",
+            "confidence = 0.5000",
+        ),
+    ],
+)
+def test_confirmed_snapshot_children_reject_update_and_delete(
+    migrated_connection: Connection,
+    table_name: str,
+    id_column: str,
+    graph_key: str,
+    assignment: str,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    _confirm_snapshot(migrated_connection, graph["snapshot_id"])
+    migrated_connection.commit()
+    row_id = graph[graph_key]
+
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        f"UPDATE {table_name} SET {assignment} WHERE {id_column} = :id",
+        {"id": row_id},
+        table_name,
+        row_id,
+        "CATALOG_SNAPSHOT_IMMUTABLE",
+        id_column=id_column,
+    )
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        f"DELETE FROM {table_name} WHERE {id_column} = :id",
+        {"id": row_id},
+        table_name,
+        row_id,
+        "CATALOG_SNAPSHOT_IMMUTABLE",
+        id_column=id_column,
+    )
+
+
+@pytest.mark.parametrize(
+    ("table_name", "id_column", "graph_key", "assignment"),
+    [
+        ("assets", "id", "asset_id", "object_key = 'object/changed'"),
+        ("snapshot_skus", "id", "snapshot_sku_id", "supplier_sku_name_zh = '蓝色'"),
+        (
+            "snapshot_sku_assets",
+            "asset_id",
+            "asset_id",
+            "confidence = 0.5000",
+        ),
+    ],
+)
+def test_draft_snapshot_children_allow_update_and_delete(
+    migrated_connection: Connection,
+    table_name: str,
+    id_column: str,
+    graph_key: str,
+    assignment: str,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    migrated_connection.execute(
+        text(f"UPDATE {table_name} SET {assignment} WHERE {id_column} = :id"),
+        {"id": graph[graph_key]},
+    )
+    migrated_connection.commit()
+
+    if table_name != "snapshot_sku_assets":
+        migrated_connection.execute(
+            text("DELETE FROM snapshot_sku_assets WHERE asset_id = :asset_id"),
+            {"asset_id": graph["asset_id"]},
+        )
+    migrated_connection.execute(
+        text(f"DELETE FROM {table_name} WHERE {id_column} = :id"),
+        {"id": graph[graph_key]},
+    )
+    migrated_connection.commit()
+
+    assert migrated_connection.scalar(
+        text(f"SELECT count(*) FROM {table_name} WHERE {id_column} = :id"),
+        {"id": graph[graph_key]},
+    ) == 0
+
+
+def test_catalog_corrections_are_append_only(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    correction_id = _insert_correction(migrated_connection, graph, "request-one")
+    migrated_connection.commit()
+
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        "UPDATE catalog_corrections SET reason = 'changed' WHERE id = :id",
+        {"id": correction_id},
+        "catalog_corrections",
+        correction_id,
+        "CATALOG_CORRECTION_APPEND_ONLY",
+    )
+    _assert_guard_rejects_and_row_survives(
+        migrated_connection,
+        "DELETE FROM catalog_corrections WHERE id = :id",
+        {"id": correction_id},
+        "catalog_corrections",
+        correction_id,
+        "CATALOG_CORRECTION_APPEND_ONLY",
+    )
+
+    second_id = _insert_correction(migrated_connection, graph, "request-two")
+    migrated_connection.commit()
+    assert migrated_connection.scalar(
+        text("SELECT count(*) FROM catalog_corrections WHERE id IN (:first, :second)"),
+        {"first": correction_id, "second": second_id},
+    ) == 2
+
+
+def test_capture_attempts_completion_update_is_not_guarded(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    attempt_id = uuid4()
+    migrated_connection.execute(
+        text(
+            """INSERT INTO capture_attempts
+            (id, account_id, source_product_id, captured_at, collector_version,
+             submitted_manifest_digest, outcome)
+            VALUES (:id, :account_id, :source_product_id, CURRENT_TIMESTAMP,
+                    'collector-1', :digest, 'PENDING')"""
+        ),
+        {
+            "id": attempt_id,
+            "account_id": graph["account_id"],
+            "source_product_id": graph["source_product_id"],
+            "digest": "f" * 64,
+        },
+    )
+    migrated_connection.execute(
+        text(
+            """UPDATE capture_attempts
+            SET outcome = 'FAILED', failure_code = 'TEST_FAILURE',
+                completed_at = CURRENT_TIMESTAMP
+            WHERE id = :id"""
+        ),
+        {"id": attempt_id},
+    )
+    migrated_connection.commit()
+
+    assert migrated_connection.scalar(
+        text("SELECT outcome FROM capture_attempts WHERE id = :id"), {"id": attempt_id}
+    ) == "FAILED"
+
+
+def test_catalog_trigger_objects_exist(migrated_connection: Connection) -> None:
+    assert CATALOG_TRIGGER_FUNCTIONS <= _catalog_trigger_functions(migrated_connection)
+    assert CATALOG_TRIGGERS <= _catalog_triggers(migrated_connection)
+
+
 def test_catalog_migration_round_trips_base_head_base_head(
     alembic_config: Config, database_url: str
 ) -> None:
@@ -264,15 +558,108 @@ def test_catalog_migration_round_trips_base_head_base_head(
         command.upgrade(alembic_config, "head")
         with engine.connect() as connection:
             assert CATALOG_TABLES <= set(inspect(connection).get_table_names())
+            assert CATALOG_TRIGGER_FUNCTIONS <= _catalog_trigger_functions(connection)
+            assert CATALOG_TRIGGERS <= _catalog_triggers(connection)
         command.downgrade(alembic_config, "base")
         with engine.connect() as connection:
             assert CATALOG_TABLES.isdisjoint(inspect(connection).get_table_names())
+            assert CATALOG_TRIGGER_FUNCTIONS.isdisjoint(_catalog_trigger_functions(connection))
+            assert CATALOG_TRIGGERS.isdisjoint(_catalog_triggers(connection))
         command.upgrade(alembic_config, "head")
         with engine.connect() as connection:
             assert CATALOG_TABLES <= set(inspect(connection).get_table_names())
+            assert CATALOG_TRIGGER_FUNCTIONS <= _catalog_trigger_functions(connection)
+            assert CATALOG_TRIGGERS <= _catalog_triggers(connection)
     finally:
         engine.dispose()
         command.downgrade(alembic_config, "base")
+
+
+def _catalog_trigger_functions(connection: Connection) -> set[str]:
+    return set(
+        connection.scalars(
+            text(
+                """SELECT proname
+                FROM pg_proc
+                WHERE proname = ANY(:names)"""
+            ),
+            {"names": list(CATALOG_TRIGGER_FUNCTIONS)},
+        )
+    )
+
+
+def _catalog_triggers(connection: Connection) -> set[str]:
+    return set(
+        connection.scalars(
+            text(
+                """SELECT tgname
+                FROM pg_trigger
+                WHERE NOT tgisinternal AND tgname = ANY(:names)"""
+            ),
+            {"names": list(CATALOG_TRIGGERS)},
+        )
+    )
+
+
+def _confirm_snapshot(connection: Connection, snapshot_id: UUID) -> None:
+    connection.execute(
+        text(
+            """UPDATE capture_snapshots
+            SET status = 'CONFIRMED', confirmed_at = CURRENT_TIMESTAMP
+            WHERE id = :snapshot_id"""
+        ),
+        {"snapshot_id": snapshot_id},
+    )
+
+
+def _assert_guard_rejects_and_row_survives(
+    connection: Connection,
+    statement: str,
+    params: dict[str, object],
+    table_name: str,
+    row_id: UUID,
+    error_code: str,
+    *,
+    id_column: str = "id",
+) -> None:
+    with pytest.raises(DBAPIError) as exc_info:
+        connection.execute(text(statement), params)
+    assert error_code in str(exc_info.value)
+    connection.rollback()
+    assert connection.scalar(
+        text(f"SELECT count(*) FROM {table_name} WHERE {id_column} = :id"),
+        {"id": row_id},
+    ) == 1
+
+
+def _insert_correction(
+    connection: Connection,
+    graph: dict[str, UUID],
+    request_id: str,
+) -> UUID:
+    correction_id = uuid4()
+    connection.execute(
+        text(
+            """INSERT INTO catalog_corrections
+            (id, account_id, source_product_id, snapshot_id, decision_type,
+             sku_id, payload_json, reason, actor_account_id, request_id,
+             before_digest, after_digest)
+            VALUES (:id, :account_id, :source_product_id, :snapshot_id,
+                    'SKU_STATUS_CHANGE', :sku_id, CAST('{}' AS JSONB), 'status review',
+                    :account_id, :request_id, :before, :after)"""
+        ),
+        {
+            "id": correction_id,
+            "account_id": graph["account_id"],
+            "source_product_id": graph["source_product_id"],
+            "snapshot_id": graph["snapshot_id"],
+            "sku_id": graph["sku_id"],
+            "request_id": request_id,
+            "before": "1" * 64,
+            "after": "2" * 64,
+        },
+    )
+    return correction_id
 
 
 def _insert_account(connection: Connection) -> UUID:
@@ -448,4 +835,5 @@ def _insert_minimal_graph(connection: Connection) -> dict[str, UUID]:
         "snapshot_id": snapshot_id,
         "asset_id": asset_id,
         "sku_id": sku_id,
+        "snapshot_sku_id": snapshot_sku_id,
     }

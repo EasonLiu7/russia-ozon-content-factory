@@ -469,8 +469,118 @@ def upgrade() -> None:
         ["snapshot_id", "created_at"], unique=False,
     )
 
+    op.execute(
+        """
+        CREATE FUNCTION catalog_guard_snapshot_mutation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            IF TG_OP = 'UPDATE' THEN
+                IF OLD.status = 'DRAFT'
+                   AND NEW.status = 'CONFIRMED'
+                   AND OLD.confirmed_at IS NULL
+                   AND NEW.confirmed_at IS NOT NULL
+                   AND NEW.id IS NOT DISTINCT FROM OLD.id
+                   AND NEW.account_id IS NOT DISTINCT FROM OLD.account_id
+                   AND NEW.source_product_id IS NOT DISTINCT FROM OLD.source_product_id
+                   AND NEW.schema_version IS NOT DISTINCT FROM OLD.schema_version
+                   AND NEW.semantic_digest IS NOT DISTINCT FROM OLD.semantic_digest
+                   AND NEW.manifest_json IS NOT DISTINCT FROM OLD.manifest_json
+                   AND NEW.first_captured_at IS NOT DISTINCT FROM OLD.first_captured_at
+                   AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at
+                THEN
+                    RETURN NEW;
+                END IF;
+                RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
+            END IF;
+
+            IF OLD.status = 'DRAFT' THEN
+                RETURN OLD;
+            END IF;
+            RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
+        END;
+        $$
+        """
+    )
+    op.execute(
+        """
+        CREATE FUNCTION catalog_guard_snapshot_child_mutation()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+            parent_status text;
+        BEGIN
+            SELECT status
+              INTO parent_status
+              FROM capture_snapshots
+             WHERE id = OLD.snapshot_id;
+
+            IF NOT FOUND OR parent_status IS DISTINCT FROM 'DRAFT' THEN
+                RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
+            END IF;
+
+            IF TG_OP = 'DELETE' THEN
+                RETURN OLD;
+            END IF;
+            RETURN NEW;
+        END;
+        $$
+        """
+    )
+    op.execute(
+        """
+        CREATE FUNCTION catalog_guard_correction_append_only()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+            RAISE EXCEPTION USING MESSAGE = 'CATALOG_CORRECTION_APPEND_ONLY';
+        END;
+        $$
+        """
+    )
+    op.execute(
+        """CREATE TRIGGER trg_capture_snapshots_immutable
+        BEFORE UPDATE OR DELETE ON capture_snapshots
+        FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_mutation()"""
+    )
+    op.execute(
+        """CREATE TRIGGER trg_assets_snapshot_immutable
+        BEFORE UPDATE OR DELETE ON assets
+        FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
+    )
+    op.execute(
+        """CREATE TRIGGER trg_snapshot_skus_snapshot_immutable
+        BEFORE UPDATE OR DELETE ON snapshot_skus
+        FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
+    )
+    op.execute(
+        """CREATE TRIGGER trg_snapshot_sku_assets_snapshot_immutable
+        BEFORE UPDATE OR DELETE ON snapshot_sku_assets
+        FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
+    )
+    op.execute(
+        """CREATE TRIGGER trg_catalog_corrections_append_only
+        BEFORE UPDATE OR DELETE ON catalog_corrections
+        FOR EACH ROW EXECUTE FUNCTION catalog_guard_correction_append_only()"""
+    )
+
 
 def downgrade() -> None:
+    op.execute(
+        "DROP TRIGGER trg_catalog_corrections_append_only ON catalog_corrections"
+    )
+    op.execute(
+        "DROP TRIGGER trg_snapshot_sku_assets_snapshot_immutable ON snapshot_sku_assets"
+    )
+    op.execute("DROP TRIGGER trg_snapshot_skus_snapshot_immutable ON snapshot_skus")
+    op.execute("DROP TRIGGER trg_assets_snapshot_immutable ON assets")
+    op.execute("DROP TRIGGER trg_capture_snapshots_immutable ON capture_snapshots")
+    op.execute("DROP FUNCTION catalog_guard_correction_append_only()")
+    op.execute("DROP FUNCTION catalog_guard_snapshot_child_mutation()")
+    op.execute("DROP FUNCTION catalog_guard_snapshot_mutation()")
     op.drop_table("catalog_corrections")
     op.drop_table("sku_identity_candidates")
     op.drop_table("snapshot_sku_assets")
