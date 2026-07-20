@@ -1,20 +1,20 @@
 ---
 stage: P0-S01
 task: P0-S01-T05
-version: 1.1
+version: 1.2
 risk: L3
-status: 已实施待验证
-date: 2026-07-20
-commit_range: 410f1a3..7632bbf
+status: 已验收
+date: 2026-07-21
+commit_range: 410f1a3..abad90d
 ---
 
 # P0-S01-T05 商品快照 SKU 数据模型验证记录
 
 ## 验证结论
 
-商品清单规范化、稳定商品与 SKU 身份、不可变采集快照、素材映射、真实身份候选决定、生命周期 CAS 与有效撤销、数据库事件总序和有界素材审计摘要已完成本地实现与回归。SQLite 领域测试、离线 PostgreSQL DDL、Ruff、mypy、治理门禁及独立整包复审通过；真实 PostgreSQL 条件测试因本机没有 Docker且未设置专用测试库变量而跳过，因此当前状态只能是“已实施待验证”，不能表述为 PostgreSQL 已通过或“已验证待验收”。
+商品清单规范化、稳定商品与 SKU 身份、不可变采集快照、素材映射、真实身份候选决定、生命周期 CAS 与有效撤销、数据库事件总序和有界素材审计摘要已完成实现与验证。SQLite 领域测试、离线 PostgreSQL DDL、Ruff、mypy、治理门禁、独立整包复审和 PostgreSQL 16.9 隔离测试均通过。
 
-纠正修正包 `c226b9f..7632bbf` 已经逐包审查并完成独立整包复审，最终 Critical/Important 为 0。任务登记表同步推进到“已实施待验证”，不进入 T06。
+首次云端验证发现 `0005_catalog_correction_event_order` 长 35，超过 Alembic 默认版本列 `VARCHAR(32)`。用户批准修正后，`abad90d` 将尚未成功部署的修订标识改为 29 字符的 `0005_catalog_correction_order`，并增加全迁移链长度回归门禁。修正后云端 PostgreSQL 16.9 专项 `54 passed`；任务按连续状态边进入“已验收”，不进入 T06。
 
 ## 范围与非范围
 
@@ -24,7 +24,7 @@ commit_range: 410f1a3..7632bbf
 
 ## 提交范围
 
-提交范围使用 `410f1a3..7632bbf`，包含实施计划提交之后、从下一提交 `52a4fbd` 开始直至纠正修正包最终提交的全部 T05 实施与验证提交；这样不会因 Git 双点范围排除起点提交。
+提交范围使用 `410f1a3..abad90d`，包含实施计划提交之后、从下一提交 `52a4fbd` 开始直至 Alembic 修订标识修正提交的全部 T05 实施与验证代码；这样不会因 Git 双点范围排除起点提交。
 
 - `52a4fbd` 启动 T05 实施。
 - `457b73e`、`c5186ba`、`c90cd3f` 完成并加固清单规范化与语义摘要。
@@ -37,6 +37,7 @@ commit_range: 410f1a3..7632bbf
 - `5c3cc33` 落实真实映射候选决定、图环门禁和映射撤销。
 - `21b95c8`、`7bca296`、`7632bbf` 完成状态 CAS、有效撤销、连续撤销链所有权和自动更新后的基线分段。
 - `0debb54` 将素材纠正审计改为有界描述符与流式摘要，并覆盖 101/10,000 对。
+- `abad90d` 缩短 `0005` 修订标识至 29 字符，并增加所有 Alembic revision ID 不超过 32 字符的自动门禁。
 
 ## 需求追踪
 
@@ -59,8 +60,8 @@ commit_range: 410f1a3..7632bbf
 | 命令 | 结果 | 退出码 | 计时 |
 |---|---|---:|---:|
 | `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/catalog`（从 `backend` 执行） | `146 passed, 11 skipped in 4.10s` | 0 | 4.10s |
-| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/migrations`（从 `backend` 执行） | `11 passed, 40 skipped in 0.70s` | 0 | 0.70s |
-| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests`（从 `backend` 执行） | `427 passed, 63 skipped in 11.84s` | 0 | 11.84s |
+| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/migrations`（从 `backend` 执行） | `12 passed, 40 skipped` | 0 | — |
+| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q`（从 `backend` 执行） | `428 passed, 63 skipped in 12.45s` | 0 | 12.45s |
 | `backend/.venv/Scripts/python.exe -m ruff check --no-cache backend/app backend/tests` | `All checks passed!` | 0 | — |
 | `backend/.venv/Scripts/python.exe -m mypy --no-incremental backend/app` | `Success: no issues found in 37 source files` | 0 | — |
 | `backend/.venv/Scripts/python.exe -m alembic upgrade head --sql`（从 `backend` 执行） | 生成 `0001` 至 `0005_catalog_correction_order` 的 PostgreSQL 离线 SQL | 0 | — |
@@ -71,44 +72,32 @@ commit_range: 410f1a3..7632bbf
 
 ## 安全与并发矩阵
 
-| 门禁 | 现有或补充测试 | 本地结论 |
+| 门禁 | 现有或补充测试 | 验证结论 |
 |---|---|---|
-| 跨账号、商品、快照的商品、SKU、素材、映射、候选和纠错引用失败 | `test_scope_foreign_keys_are_named_composite_and_restrict_delete`、`test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values`、`test_existing_cross_product_or_snapshot_target_is_scope_mismatch`、`test_postgresql_cross_account_unconfirmed_and_draft_conflicts_are_rejected` | SQLite/元数据通过；真实复合外键待 PG |
-| 未确认批次/项目、元数据不符、缺失或额外素材失败 | `test_unconfirmed_upload_item_is_rejected`、`test_unconfirmed_batch_and_manifest_item_mismatch_are_rejected`、新增 `test_postgresql_rejects_missing_or_extra_manifest_asset` | 前三类本地通过；集合补测待 PG |
-| 已确认快照及子记录不能直接更新/删除，纠错不能更新/删除 | `test_catalog_snapshot_rejects_confirmed_updates`、`test_catalog_snapshot_rejects_confirmed_delete`、`test_confirmed_snapshot_children_reject_update_and_delete`、`test_catalog_corrections_are_append_only` | 触发器用例待 PG；离线 DDL 已确认对象存在 |
-| DRAFT 子记录不能改挂到 CONFIRMED 快照 | `test_draft_child_cannot_move_to_confirmed_snapshot` | 待 PG |
-| 重复商品、语义快照、供应商 SKU、候选在并发下收敛 | `test_concurrent_begin_creates_one_source_product`、`test_concurrent_same_semantics_creates_one_confirmed_snapshot`、`test_concurrent_different_snapshots_reuse_one_supplier_sku`、`test_concurrent_changed_supplier_same_snapshot_creates_one_candidate_pair`；最后一项固定双方首次 digest 查询均为空，并断言同一 confirmed snapshot、一个 created/一个 reused、同向候选 pair 恰好一条 | 待 PG |
-| 相同 `row_version` 只有一个更新成功 | `test_lifecycle_update_is_single_statement_compare_and_swap`、`test_concurrent_lifecycle_compare_and_swap_has_one_winner` | SQL 形状本地通过；竞争待 PG |
-| 重复撤销只有一个成功 | `test_revoke_is_append_only_and_duplicate_or_revoke_of_revoke_is_rejected`、`test_concurrent_duplicate_revoke_has_one_winner` | 顺序路径通过；锁竞争待 PG |
-| 图中途失败无部分快照子记录，attempt 仍可结束为 FAILED | `test_unexpected_child_integrity_failure_rolls_back_new_snapshot_graph`、`test_snapshot_failure_keeps_pending_attempt_and_can_finish_failed_without_leaking_input`、`test_postgresql_mid_graph_failure_rolls_back_all_new_children` | SQLite 通过；PG 事务补证待执行 |
+| 跨账号、商品、快照的商品、SKU、素材、映射、候选和纠错引用失败 | `test_scope_foreign_keys_are_named_composite_and_restrict_delete`、`test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values`、`test_existing_cross_product_or_snapshot_target_is_scope_mismatch`、`test_postgresql_cross_account_unconfirmed_and_draft_conflicts_are_rejected` | 本地与 PostgreSQL 16.9 通过 |
+| 未确认批次/项目、元数据不符、缺失或额外素材失败 | `test_unconfirmed_upload_item_is_rejected`、`test_unconfirmed_batch_and_manifest_item_mismatch_are_rejected`、新增 `test_postgresql_rejects_missing_or_extra_manifest_asset` | 本地与 PostgreSQL 16.9 通过 |
+| 已确认快照及子记录不能直接更新/删除，纠错不能更新/删除 | `test_catalog_snapshot_rejects_confirmed_updates`、`test_catalog_snapshot_rejects_confirmed_delete`、`test_confirmed_snapshot_children_reject_update_and_delete`、`test_catalog_corrections_are_append_only` | PostgreSQL 16.9 触发器通过 |
+| DRAFT 子记录不能改挂到 CONFIRMED 快照 | `test_draft_child_cannot_move_to_confirmed_snapshot` | PostgreSQL 16.9 通过 |
+| 重复商品、语义快照、供应商 SKU、候选在并发下收敛 | `test_concurrent_begin_creates_one_source_product`、`test_concurrent_same_semantics_creates_one_confirmed_snapshot`、`test_concurrent_different_snapshots_reuse_one_supplier_sku`、`test_concurrent_changed_supplier_same_snapshot_creates_one_candidate_pair`；最后一项固定双方首次 digest 查询均为空，并断言同一 confirmed snapshot、一个 created/一个 reused、同向候选 pair 恰好一条 | PostgreSQL 16.9 并发通过 |
+| 相同 `row_version` 只有一个更新成功 | `test_lifecycle_update_is_single_statement_compare_and_swap`、`test_concurrent_lifecycle_compare_and_swap_has_one_winner` | PostgreSQL 16.9 CAS 竞争通过 |
+| 重复撤销只有一个成功 | `test_revoke_is_append_only_and_duplicate_or_revoke_of_revoke_is_rejected`、`test_concurrent_duplicate_revoke_has_one_winner` | PostgreSQL 16.9 锁竞争通过 |
+| 图中途失败无部分快照子记录，attempt 仍可结束为 FAILED | `test_unexpected_child_integrity_failure_rolls_back_new_snapshot_graph`、`test_snapshot_failure_keeps_pending_attempt_and_can_finish_failed_without_leaking_input`、`test_postgresql_mid_graph_failure_rolls_back_all_new_children` | 本地与 PostgreSQL 16.9 事务回滚通过 |
 | T04 已确认对象和记录不修改、不删除 | `test_cleanup_uses_strict_seven_day_boundary_and_excludes_confirmed_and_cleaned`、catalog 服务只读上传仓储路径 | 本地通过；语义重复产生的冗余 confirmed 对象明确保留 |
 
-## PostgreSQL 待验证项
+## PostgreSQL 隔离验证
 
-以下事实尚未在真实 PostgreSQL 上验证：
-
-- `0004` 九张表、复合外键和检查约束的真实安装结果。
-- `base -> head -> base -> head` 迁移往返。
-- PL/pgSQL 快照、子记录和纠错触发器。
-- `0005` sequence/default/RETURNING、全局 `event_order` 唯一约束、非法 legacy 失败关闭和 supersede INSERT trigger。
-- 语义快照、供应商 SKU 和身份候选的并发唯一冲突收敛。
-- `row_version` CAS 的真实并发竞争。
-- 重复撤销的行锁竞争。
-
-允许的隔离补证命令模板如下；占位符不得替换为生产库，也不得在记录中保存真实密码：
-
-```powershell
-cd backend
-$env:MIGRATION_TEST_DATABASE_URL = 'postgresql+psycopg://<测试用户>:<测试密码>@<测试主机>/<名称含test或verify的专用临时库>'
-.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q tests/migrations/test_catalog_snapshot_sku_migration.py tests/catalog/test_snapshot_postgresql.py
-```
+- 环境：云服务器 Docker 临时网络，PostgreSQL `16.9-alpine`；数据库名含独立 `verify` token，实时身份校验为声明的专用测试用户。
+- 暴露边界：PostgreSQL 容器无宿主机端口映射、无持久卷，不连接生产数据库。
+- 安全开关：测试前同时校验 `MIGRATION_TEST_DATABASE_URL`、`MIGRATION_TEST_DATABASE_IDENTITY` 和 `ALLOW_DESTRUCTIVE_POSTGRES_TESTS=1`；实时 `current_database():current_user` 再次匹配后才允许 downgrade。
+- 首次结果：`10 passed, 2 failed, 41 errors`，稳定暴露 35 字符修订标识无法写入 `VARCHAR(32)`；未伪报通过。
+- 修正结果：迁移、上传存储父迁移和 catalog 并发专项共 `54 passed in 15.97s`，无 skip、无失败；覆盖 `base -> head -> base -> head`、九张表、复合约束、sequence/default/RETURNING、PL/pgSQL 门禁、并发收敛、CAS 和重复撤销竞争。
 
 ## 云端与回滚边界
 
-本工作包未执行云端访问、上传、SSH、远程容器、GitHub 写入或真实数据库操作。本机只读探针结果为 `docker=ABSENT`、`MIGRATION_TEST_DATABASE_URL=UNSET`。没有使用非专用数据库，没有放宽测试库名必须包含 `test`/`verify` 的保护，也没有执行生产 downgrade。
+本次仅获批在 `2.25.72.73` 执行隔离数据库验证。上传内容限定为当前后端源码、迁移和测试副本，不含 `.env`、密钥、缓存或真实商品数据；没有 GitHub 写入或生产部署。两轮临时数据库、网络、镜像、云端测试目录及本地压缩包均在核对精确目标后删除且不可恢复。
 
 应用代码可回退到 T05 前提交，但已确认快照、T04 已确认上传记录和原始对象不随应用回退删除；迁移降级只能对经过备份的隔离测试环境执行，生产降级需要另行批准。
 
 ## 已知限制
 
-唯一阻断完整验收的 concern 是缺少真实 PostgreSQL 验证证据。MinIO 条件能力测试也因本机没有固定 Compose 环境而跳过，但本工作包未修改对象存储能力；T04 已确认对象不清理的边界已作为显式风险保留。
+本地全量仍有 63 个条件 skip：62 个 PostgreSQL 条件项不计作本地通过，但 T05 要求的迁移、触发器和并发范围已由上述云端 54 项无跳过结果覆盖；1 个 MinIO 能力项属于已验收 T04 且本任务未修改对象存储能力。T04 已确认对象不清理的边界继续作为显式风险保留。
