@@ -915,20 +915,23 @@ class CatalogCorrectionService:
                 product_corrections = repository.corrections_for_product(
                     account_id=account_id, source_product_id=command.source_product_id
                 )
-                all_status_corrections = self._status_corrections_for_sku(
-                    product_corrections, status_sku.id
+                chain_baseline, chain_status_corrections = (
+                    self._current_status_chain_segment(
+                        product_corrections, status_sku.id
+                    )
                 )
                 active_status_corrections = self._active_status_corrections(
-                    all_status_corrections, product_corrections
+                    chain_status_corrections, product_corrections
                 )
                 chain_owner_version = self._latest_status_chain_applied_row_version(
                     product_corrections, status_sku.id
                 )
                 status_before = self._sku_state_audit_descriptor(status_sku)
                 restored_status = self._effective_status_after_revoke(
-                    all_status_corrections=all_status_corrections,
+                    all_status_corrections=chain_status_corrections,
                     active_status_corrections=active_status_corrections,
                     target_id=superseded.id,
+                    baseline_status=chain_baseline,
                 )
                 if (
                     active_status_corrections
@@ -1373,16 +1376,68 @@ class CatalogCorrectionService:
         return latest_version
 
     @classmethod
+    def _current_status_chain_segment(
+        cls,
+        corrections: Sequence[CatalogCorrection],
+        sku_id: UUID,
+    ) -> tuple[SkuLifecycleStatus, list[CatalogCorrection]]:
+        status_correction_ids = {
+            correction.id
+            for correction in corrections
+            if (
+                correction.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE
+                and correction.sku_id == sku_id
+            )
+        }
+        baseline_status: SkuLifecycleStatus | None = None
+        segment: list[CatalogCorrection] = []
+        last_applied_version: int | None = None
+        for correction in corrections:
+            if correction.id in status_correction_ids:
+                previous_status, applied_version = cls._status_correction_evidence(
+                    correction
+                )
+                if (
+                    last_applied_version is None
+                    or applied_version != last_applied_version + 1
+                ):
+                    baseline_status = previous_status
+                    segment = []
+                segment.append(correction)
+                last_applied_version = applied_version
+                continue
+            if not (
+                correction.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+                and correction.supersedes_id in status_correction_ids
+            ):
+                continue
+            revoke_applied_version = correction.payload_json.get("applied_row_version")
+            if revoke_applied_version is None:
+                continue
+            if (
+                not isinstance(revoke_applied_version, int)
+                or isinstance(revoke_applied_version, bool)
+                or revoke_applied_version < 1
+                or last_applied_version is None
+                or revoke_applied_version != last_applied_version + 1
+            ):
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+            last_applied_version = revoke_applied_version
+        if baseline_status is None or not segment:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        return baseline_status, segment
+
+    @classmethod
     def _effective_status_after_revoke(
         cls,
         *,
         all_status_corrections: Sequence[CatalogCorrection],
         active_status_corrections: Sequence[CatalogCorrection],
         target_id: UUID,
+        baseline_status: SkuLifecycleStatus,
     ) -> SkuLifecycleStatus:
         if not all_status_corrections:
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
-        baseline_status, _ = cls._status_correction_evidence(all_status_corrections[0])
         remaining = [
             correction
             for correction in active_status_corrections

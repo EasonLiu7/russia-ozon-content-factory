@@ -973,6 +973,58 @@ def test_revoke_does_not_overwrite_later_automatic_lifecycle_update(
         assert sku.row_version == 3
 
 
+def test_new_status_chain_after_automatic_update_restores_its_own_baseline(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    service = _service(factory)
+    first = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-before-chain-boundary",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "REVIEW_REQUIRED"}, expected_row_version=1,
+        ),
+    )
+    with factory.begin() as session:
+        CatalogRepository(session).update_sku_lifecycle(
+            account_id=ids["account"], source_product_id=ids["product"],
+            sku_id=ids["sku"], expected_row_version=2,
+            new_status=SkuLifecycleStatus.MISSING_LATEST,
+            last_seen_snapshot_id=ids["snapshot"],
+        )
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-before-chain-boundary",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=first.id, reason="撤销自动更新前的旧状态决定",
+        ),
+    )
+    second = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-status-after-chain-boundary",
+        command=_command(
+            ids, CorrectionDecisionType.SKU_STATUS_CHANGE, sku_id=ids["sku"],
+            payload={"status": "RETIRED_CONFIRMED"}, expected_row_version=3,
+        ),
+    )
+    service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-revoke-after-chain-boundary",
+        command=_command(
+            ids, CorrectionDecisionType.CORRECTION_REVOKE,
+            supersedes_id=second.id, reason="撤销自动更新后的新状态决定",
+        ),
+    )
+
+    with factory.begin() as session:
+        sku = session.get(Sku, ids["sku"])
+        assert sku is not None
+        assert sku.lifecycle_status is SkuLifecycleStatus.MISSING_LATEST
+        assert sku.row_version == 5
+
+
 @pytest.mark.parametrize(
     "command_builder",
     [
