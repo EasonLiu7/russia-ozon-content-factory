@@ -25,6 +25,7 @@ from app.modules.catalog.models import (
     SnapshotSku,
     Sku,
     SkuIdentityCandidate,
+    SourceProduct,
 )
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
@@ -174,9 +175,28 @@ def test_concurrent_begin_creates_one_source_product(
         attempt_ids = [future.result(timeout=20) for future in [executor.submit(begin) for _ in range(2)]]
     assert len(set(attempt_ids)) == 2
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(Sku)) == 0
-        from app.modules.catalog.models import SourceProduct
-        assert session.scalar(select(func.count()).select_from(SourceProduct)) == 1
+        source_product_ids = set(
+            session.scalars(
+                select(CaptureAttempt.source_product_id).where(
+                    CaptureAttempt.id.in_(attempt_ids),
+                    CaptureAttempt.account_id == account_id,
+                )
+            )
+        )
+        assert len(source_product_ids) == 1
+        source_product_id = next(iter(source_product_ids))
+        assert session.scalar(
+            select(func.count()).select_from(Sku).where(
+                Sku.account_id == account_id,
+                Sku.source_product_id == source_product_id,
+            )
+        ) == 0
+        assert session.scalar(
+            select(func.count()).select_from(SourceProduct).where(
+                SourceProduct.account_id == account_id,
+                SourceProduct.id == source_product_id,
+            )
+        ) == 1
 
 
 def test_concurrent_lifecycle_compare_and_swap_has_one_winner(
@@ -278,12 +298,19 @@ def test_concurrent_changed_supplier_id_converges_to_one_stable_sku(
     assert len({result.snapshot_id for result in results}) == 2
     with factory() as session:
         changed = list(
-            session.scalars(select(Sku).where(Sku.supplier_sku_id == "sku-changed"))
+            session.scalars(
+                select(Sku).where(
+                    Sku.account_id == account_id,
+                    Sku.supplier_sku_id == "sku-changed",
+                )
+            )
         )
         assert len(changed) == 1
         candidates = list(
             session.scalars(
                 select(SkuIdentityCandidate).where(
+                    SkuIdentityCandidate.account_id == account_id,
+                    SkuIdentityCandidate.source_product_id == changed[0].source_product_id,
                     SkuIdentityCandidate.candidate_sku_id == changed[0].id
                 )
             )
@@ -307,9 +334,17 @@ def test_concurrent_duplicate_revoke_has_one_winner(
     )
     with factory() as session:
         snapshot_sku = session.scalar(
-            select(SnapshotSku).where(SnapshotSku.snapshot_id == result.snapshot_id)
+            select(SnapshotSku).where(
+                SnapshotSku.account_id == account_id,
+                SnapshotSku.snapshot_id == result.snapshot_id,
+            )
         )
-        asset = session.scalar(select(Asset).where(Asset.snapshot_id == result.snapshot_id))
+        asset = session.scalar(
+            select(Asset).where(
+                Asset.account_id == account_id,
+                Asset.snapshot_id == result.snapshot_id,
+            )
+        )
         assert snapshot_sku is not None and asset is not None
         source_product_id = snapshot_sku.source_product_id
         sku_id = snapshot_sku.sku_id
@@ -379,6 +414,10 @@ def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
         service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
         for batch in batches
     ]
+    with factory() as session:
+        attempt = session.get(CaptureAttempt, attempts[0])
+        assert attempt is not None
+        source_product_id = attempt.source_product_id
     first_read_barrier = Barrier(2)
     original_snapshot_read = CatalogRepository.snapshot_by_semantic_digest
     original_constraint_name = catalog_service_module._constraint_name
@@ -432,9 +471,137 @@ def test_concurrent_same_semantics_creates_one_confirmed_snapshot(
             snapshot_id=result.snapshot_id, failure_code=None,
         )
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 1
-        assert session.scalar(select(func.count()).select_from(Asset)) == 1
-        assert session.scalar(select(func.count()).select_from(SnapshotSku)) == 1
+        snapshot_id = results[0].snapshot_id
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == account_id,
+                CaptureSnapshot.source_product_id == source_product_id,
+            )
+        ) == 1
+        assert session.scalar(
+            select(func.count()).select_from(Asset).where(
+                Asset.account_id == account_id,
+                Asset.snapshot_id == snapshot_id,
+            )
+        ) == 1
+        assert session.scalar(
+            select(func.count()).select_from(SnapshotSku).where(
+                SnapshotSku.account_id == account_id,
+                SnapshotSku.source_product_id == source_product_id,
+                SnapshotSku.snapshot_id == snapshot_id,
+            )
+        ) == 1
+
+
+def test_concurrent_changed_supplier_same_snapshot_creates_one_candidate_pair(
+    postgresql_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory = postgresql_factory
+    account_id = _account(factory)
+    service = CatalogSnapshotService(factory)
+
+    seed_manifest = _manifest(title="seed", sha256="7" * 64)
+    seed_skus = seed_manifest["skus"]
+    assert isinstance(seed_skus, list) and isinstance(seed_skus[0], dict)
+    seed_skus[0]["supplier_sku_id"] = "sku-old"
+    seed_batch = _batch(factory, account_id, seed_manifest)
+    seed_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(seed_manifest, seed_batch.id)
+    )
+    seed_result = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=seed_attempt, manifest=seed_manifest
+    )
+
+    changed_manifest = _manifest(title="changed", sha256="8" * 64)
+    changed_skus = changed_manifest["skus"]
+    assert isinstance(changed_skus, list) and isinstance(changed_skus[0], dict)
+    changed_skus[0]["supplier_sku_id"] = "sku-new"
+    batches = [_batch(factory, account_id, changed_manifest) for _ in range(2)]
+    attempts = [
+        service.begin_attempt(
+            account_id=account_id,
+            command=_command(changed_manifest, batch.id),
+        )
+        for batch in batches
+    ]
+    with factory() as session:
+        seed_snapshot = session.get(CaptureSnapshot, seed_result.snapshot_id)
+        assert seed_snapshot is not None
+        old_sku = session.scalar(
+            select(Sku).where(
+                Sku.account_id == account_id,
+                Sku.source_product_id == seed_snapshot.source_product_id,
+                Sku.supplier_sku_id == "sku-old",
+            )
+        )
+        assert old_sku is not None
+        source_product_id = seed_snapshot.source_product_id
+        old_sku_id = old_sku.id
+
+    first_read_barrier = Barrier(2)
+    original_snapshot_read = CatalogRepository.snapshot_by_semantic_digest
+
+    def synchronized_snapshot_read(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        semantic_digest: str,
+    ) -> CaptureSnapshot | None:
+        result = original_snapshot_read(
+            repository,
+            account_id=account_id,
+            source_product_id=source_product_id,
+            semantic_digest=semantic_digest,
+        )
+        if result is None:
+            first_read_barrier.wait(timeout=5)
+        return result
+
+    monkeypatch.setattr(
+        CatalogRepository, "snapshot_by_semantic_digest", synchronized_snapshot_read
+    )
+
+    def persist(attempt_id: UUID) -> SnapshotResult:
+        return CatalogSnapshotService(factory).persist_or_reuse_snapshot(
+            account_id=account_id,
+            attempt_id=attempt_id,
+            manifest=changed_manifest,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = [
+            future.result(timeout=20)
+            for future in [executor.submit(persist, attempt_id) for attempt_id in attempts]
+        ]
+
+    assert len({result.snapshot_id for result in results}) == 1
+    assert sorted(result.reused for result in results) == [False, True]
+    snapshot_id = results[0].snapshot_id
+    with factory() as session:
+        snapshot = session.get(CaptureSnapshot, snapshot_id)
+        new_sku = session.scalar(
+            select(Sku).where(
+                Sku.account_id == account_id,
+                Sku.source_product_id == source_product_id,
+                Sku.supplier_sku_id == "sku-new",
+            )
+        )
+        assert snapshot is not None and snapshot.status is SnapshotStatus.CONFIRMED
+        assert new_sku is not None
+        candidates = list(
+            session.scalars(
+                select(SkuIdentityCandidate).where(
+                    SkuIdentityCandidate.account_id == account_id,
+                    SkuIdentityCandidate.source_product_id == source_product_id,
+                    SkuIdentityCandidate.snapshot_id == snapshot_id,
+                    SkuIdentityCandidate.candidate_sku_id == new_sku.id,
+                    SkuIdentityCandidate.existing_sku_id == old_sku_id,
+                )
+            )
+        )
+        assert len(candidates) == 1
 
 
 def test_concurrent_different_snapshots_reuse_one_supplier_sku(
@@ -450,6 +617,10 @@ def test_concurrent_different_snapshots_reuse_one_supplier_sku(
         service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
         for manifest, batch in zip(manifests, batches, strict=True)
     ]
+    with factory() as session:
+        attempt = session.get(CaptureAttempt, attempts[0])
+        assert attempt is not None
+        source_product_id = attempt.source_product_id
     first_read_barrier = Barrier(2)
     original_sku_read = CatalogRepository.sku_by_supplier_id
     original_constraint_name = catalog_service_module._constraint_name
@@ -491,8 +662,18 @@ def test_concurrent_different_snapshots_reuse_one_supplier_sku(
     with ThreadPoolExecutor(max_workers=2) as executor:
         [future.result(timeout=20) for future in [executor.submit(persist, index) for index in range(2)]]
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 2
-        assert session.scalar(select(func.count()).select_from(Sku)) == 1
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == account_id,
+                CaptureSnapshot.source_product_id == source_product_id,
+            )
+        ) == 2
+        assert session.scalar(
+            select(func.count()).select_from(Sku).where(
+                Sku.account_id == account_id,
+                Sku.source_product_id == source_product_id,
+            )
+        ) == 1
     assert "ux_skus_account_source_supplier" in handled_constraints
 
 
@@ -519,9 +700,25 @@ def test_postgresql_mid_graph_failure_rolls_back_all_new_children(
     with factory() as session:
         attempt = session.get(CaptureAttempt, attempt_id)
         assert attempt is not None and attempt.outcome is CaptureOutcome.PENDING
-        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 0
-        assert session.scalar(select(func.count()).select_from(Asset)) == 0
-        assert session.scalar(select(func.count()).select_from(SnapshotSku)) == 0
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == account_id,
+                CaptureSnapshot.source_product_id == attempt.source_product_id,
+            )
+        ) == 0
+        assert session.scalar(
+            select(func.count()).select_from(Asset).where(
+                Asset.account_id == account_id,
+                Asset.snapshot_id == batch.snapshot_id,
+            )
+        ) == 0
+        assert session.scalar(
+            select(func.count()).select_from(SnapshotSku).where(
+                SnapshotSku.account_id == account_id,
+                SnapshotSku.source_product_id == attempt.source_product_id,
+                SnapshotSku.snapshot_id == batch.snapshot_id,
+            )
+        ) == 0
 
 
 def test_postgresql_cross_account_unconfirmed_and_draft_conflicts_are_rejected(
@@ -620,4 +817,12 @@ def test_postgresql_rejects_missing_or_extra_manifest_asset(
 
     assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
     with factory() as session:
-        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 0
+        attempt = session.get(CaptureAttempt, attempt_id)
+        assert attempt is not None
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == account_id,
+                CaptureSnapshot.source_product_id == attempt.source_product_id,
+                CaptureSnapshot.id == batch.snapshot_id,
+            )
+        ) == 0
