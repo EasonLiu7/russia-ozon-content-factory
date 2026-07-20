@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：Task 2 可重复工程骨架已完成并通过技术验证，待用户验收
+- 当前门禁：`P0-S01-T04` 已验证待验收；`P0-S01-T05` 未启动
 - 当前分支：`codex/p0-s01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -45,4 +45,4 @@
 1. [x] 创建项目独立 GitHub Private 仓库并验证可见性为 `PRIVATE`。
 2. [x] 把 `Codex必读/06-当前阶段实施真源.md` 状态更新为“已批准实施”。
 
-Task 2 已完成。用户验收后，下一步只执行 Task 3“建立配置、单账号权限与审计基础”，不自动进入存储或业务导入模块。
+`P0-S01-T02` 与 `P0-S01-T03` 已验收；`P0-S01-T04` 已完成验证并等待用户验收。当前只完成治理闭环，不自动进入 `P0-S01-T05` 商品与快照数据模型实施。

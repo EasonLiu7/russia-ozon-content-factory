@@ -53,7 +53,7 @@ try {
     Copy-Item -Recurse -Force (Join-Path $fixturesRoot 'valid-project') $temporaryProject
 
     $dynamicCases = @(
-        @{ Name = 'path-escape'; ExpectedExitCode = 1; ExpectedCode = 'TASK-CLOSE-001'; Mutate = {
+        @{ Name = 'path-escape'; ExpectedExitCode = 1; ExpectedCode = 'TASK-PATH-001'; Mutate = {
             param($root, $encoding)
             $registryPath = Join-Path $root 'Codex必读/task-registry.yaml'
             $text = [System.IO.File]::ReadAllText($registryPath, $encoding).Replace('"plan_path": "docs/superpowers/plans/P0-S01-T04.md"', '"plan_path": "../escaped-plan.md"')
@@ -64,7 +64,7 @@ try {
         @{ Name = 'non-iso-timestamp'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-004'; Mutate = {
             param($root, $encoding)
             $registryPath = Join-Path $root 'Codex必读/task-registry.yaml'
-            $text = [System.IO.File]::ReadAllText($registryPath, $encoding).Replace('2026-07-20T06:00:00Z', '2026-7-20T06:00:00Z')
+            $text = [System.IO.File]::ReadAllText($registryPath, $encoding).Replace('2026-07-20T05:00:00Z', '2026-7-20T05:00:00Z')
             [System.IO.File]::WriteAllText($registryPath, $text, $encoding)
         } },
         @{ Name = 'missing-frontmatter'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-002'; Mutate = {
@@ -110,4 +110,18 @@ finally {
     }
 }
 
-Write-Output '13 governance fixtures passed'
+$installedValidator = 'C:\Users\1\.codex\skills\ai-project-standard\scripts\验证-任务编号与状态.ps1'
+if (-not (Test-Path -LiteralPath $installedValidator -PathType Leaf)) {
+    throw "Installed v1.2 validator is missing: $installedValidator"
+}
+
+$projectValidatorBytes = [System.IO.File]::ReadAllBytes($validator)
+$installedValidatorBytes = [System.IO.File]::ReadAllBytes($installedValidator)
+if ($projectValidatorBytes.Length -ne $installedValidatorBytes.Length -or
+    [Convert]::ToBase64String($projectValidatorBytes) -cne [Convert]::ToBase64String($installedValidatorBytes)) {
+    throw 'Project validator must be byte-identical to the installed v1.2 template validator.'
+}
+
+Invoke-ValidatorCase -Name 'current-project-root' -FixturePath $repositoryRoot -ExpectedExitCode 0 -ExpectedCode $null
+
+Write-Output '13 governance fixtures and current project root passed'
