@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 from app.modules.accounts.models import Account
+from app.modules.catalog import service as catalog_service_module
 from app.modules.catalog.canonicalization import canonicalize_manifest
 from app.modules.catalog.models import (
     Asset,
@@ -238,6 +239,80 @@ def test_same_semantics_reuses_confirmed_snapshot_but_preserves_new_attempt_batc
         assert attempt is not None and attempt.upload_batch_id == second_batch.id
         assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 1
         assert session.scalar(select(func.count()).select_from(Sku)) == 1
+
+
+@pytest.mark.parametrize("invalid_upload", ["unconfirmed", "metadata_mismatch"])
+def test_snapshot_reuse_still_validates_attempt_upload_batch_and_items(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+    invalid_upload: str,
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    service = CatalogSnapshotService(factory)
+    first_batch = _confirmed_batch(factory, account_id, object_suffix="reuse-valid")
+    first_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, first_batch.id)
+    )
+    first = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=first_attempt, manifest=manifest
+    )
+
+    second_batch = _confirmed_batch(factory, account_id, object_suffix="reuse-invalid")
+    second_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, second_batch.id)
+    )
+    with factory.begin() as session:
+        item = session.scalar(
+            select(UploadItem).where(UploadItem.batch_id == second_batch.id)
+        )
+        assert item is not None
+        if invalid_upload == "unconfirmed":
+            item.status = UploadItemStatus.UPLOADED
+        else:
+            item.original_filename = "mismatch.jpg"
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=second_attempt, manifest=manifest
+        )
+
+    assert raised.value.code is (
+        CatalogErrorCode.UPLOAD_NOT_CONFIRMED
+        if invalid_upload == "unconfirmed"
+        else CatalogErrorCode.CONTRACT_INVALID
+    )
+    with factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == account_id,
+                CaptureSnapshot.id == first.snapshot_id,
+            )
+        ) == 1
+
+
+def test_preupload_attempt_without_batch_can_reuse_confirmed_snapshot(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    service = CatalogSnapshotService(factory)
+    batch = _confirmed_batch(factory, account_id, object_suffix="preupload-reuse")
+    first_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+    first = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=first_attempt, manifest=manifest
+    )
+    preupload_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, None)
+    )
+
+    reused = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=preupload_attempt, manifest=manifest
+    )
+
+    assert reused.reused is True
+    assert reused.snapshot_id == first.snapshot_id
 
 
 def test_persist_reads_source_without_serializing_the_whole_product(
@@ -526,6 +601,85 @@ def test_changed_supplier_id_creates_pending_candidate_with_safe_evidence(
         assert old_snapshot_sku is not None and new_snapshot_sku is not None
         assert old_snapshot_sku.sku_id == old_sku.id
         assert new_snapshot_sku.sku_id == new_sku.id
+
+
+def test_supplier_id_identity_constraint_race_reloads_fully_scoped_winner(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    factory, account_id = catalog_database
+    service = CatalogSnapshotService(factory)
+    first_manifest = _manifest(title_zh="first")
+    first_batch = _confirmed_batch(factory, account_id, object_suffix="identity-first")
+    first_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(first_manifest, first_batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=first_attempt, manifest=first_manifest
+    )
+    with factory() as session:
+        existing = session.scalar(
+            select(Sku).where(
+                Sku.account_id == account_id,
+                Sku.supplier_sku_id == "sku-1",
+            )
+        )
+        assert existing is not None
+        source_product_id = existing.source_product_id
+        existing_sku_id = existing.id
+
+    monkeypatch.setattr(CatalogRepository, "skus_for_product", lambda *args, **kwargs: [])
+    original_supplier_read = CatalogRepository.sku_by_supplier_id
+    supplier_reads: list[tuple[UUID, UUID, str]] = []
+
+    def miss_then_reload(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        supplier_sku_id: str,
+        for_update: bool = False,
+    ) -> Sku | None:
+        supplier_reads.append((account_id, source_product_id, supplier_sku_id))
+        if len(supplier_reads) == 1:
+            return None
+        return original_supplier_read(
+            repository,
+            account_id=account_id,
+            source_product_id=source_product_id,
+            supplier_sku_id=supplier_sku_id,
+            for_update=for_update,
+        )
+
+    monkeypatch.setattr(CatalogRepository, "sku_by_supplier_id", miss_then_reload)
+    monkeypatch.setattr(
+        catalog_service_module,
+        "_constraint_name",
+        lambda error: "uq_skus_source_identity",
+    )
+    second_manifest = _manifest(title_zh="second")
+    second_batch = _confirmed_batch(factory, account_id, object_suffix="identity-second")
+    second_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(second_manifest, second_batch.id)
+    )
+
+    result = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=second_attempt, manifest=second_manifest
+    )
+
+    with factory() as session:
+        snapshot_sku = session.scalar(
+            select(SnapshotSku).where(
+                SnapshotSku.account_id == account_id,
+                SnapshotSku.source_product_id == source_product_id,
+                SnapshotSku.snapshot_id == result.snapshot_id,
+            )
+        )
+        assert snapshot_sku is not None and snapshot_sku.sku_id == existing_sku_id
+    assert supplier_reads == [
+        (account_id, source_product_id, "sku-1"),
+        (account_id, source_product_id, "sku-1"),
+    ]
 
 
 def test_retired_supplier_reappearance_uses_temporary_sku_and_keeps_retired_status(

@@ -67,6 +67,10 @@ def test_catalog_offline_ddl_contains_immutable_guards_and_reverse_ordered_drops
     assert "CATALOG_CORRECTION_APPEND_ONLY" in ddl
     assert "NEW.snapshot_id IS DISTINCT FROM OLD.snapshot_id" in ddl
     assert "WHERE id = NEW.snapshot_id" in ddl
+    for table_name in ("assets", "snapshot_skus", "snapshot_sku_assets"):
+        assert (
+            f"BEFORE INSERT OR UPDATE OR DELETE ON {table_name}" in ddl
+        )
 
     output = StringIO()
     config = Config("alembic.ini", output_buffer=output)
@@ -464,6 +468,145 @@ def test_confirmed_snapshot_children_reject_update_and_delete(
         "CATALOG_SNAPSHOT_IMMUTABLE",
         id_column=id_column,
     )
+
+
+@pytest.mark.parametrize("table_name", ["assets", "snapshot_skus", "snapshot_sku_assets"])
+def test_confirmed_snapshot_children_reject_direct_insert(
+    migrated_connection: Connection,
+    table_name: str,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    if table_name == "snapshot_sku_assets":
+        second_sku_id = uuid4()
+        second_snapshot_sku_id = uuid4()
+        migrated_connection.execute(
+            text(
+                """INSERT INTO skus
+                (id, account_id, source_product_id, supplier_sku_id, identity_kind,
+                 identity_value, identity_needs_review, lifecycle_status,
+                 last_seen_snapshot_id, row_version)
+                VALUES (:id, :account_id, :source_product_id, 'sku-insert',
+                        'SUPPLIER_ID', 'sku-insert', false, 'ACTIVE', :snapshot_id, 1)"""
+            ),
+            {
+                "id": second_sku_id,
+                "account_id": graph["account_id"],
+                "source_product_id": graph["source_product_id"],
+                "snapshot_id": graph["snapshot_id"],
+            },
+        )
+        migrated_connection.execute(
+            text(
+                """INSERT INTO snapshot_skus
+                (id, account_id, source_product_id, snapshot_id, sku_id,
+                 supplier_sku_id_observed, attributes_json, attributes_digest)
+                VALUES (:id, :account_id, :source_product_id, :snapshot_id, :sku_id,
+                        'sku-insert', CAST('{}' AS JSONB), :digest)"""
+            ),
+            {
+                "id": second_snapshot_sku_id,
+                "account_id": graph["account_id"],
+                "source_product_id": graph["source_product_id"],
+                "snapshot_id": graph["snapshot_id"],
+                "sku_id": second_sku_id,
+                "digest": "6" * 64,
+            },
+        )
+    _confirm_snapshot(migrated_connection, graph["snapshot_id"])
+    migrated_connection.commit()
+
+    with pytest.raises(DBAPIError) as exc_info:
+        if table_name == "assets":
+            upload_item_id = uuid4()
+            migrated_connection.execute(
+                text(
+                    """INSERT INTO upload_items
+                    (id, batch_id, client_id, object_key, original_filename,
+                     content_type, byte_size, sha256_hex, checksum_sha256_base64,
+                     status, cleanup_attempts)
+                    VALUES (:id, :batch_id, 'insert-asset', 'object/insert-asset',
+                            'insert.jpg', 'image/jpeg', 1, :sha, :checksum,
+                            'confirmed', 0)"""
+                ),
+                {
+                    "id": upload_item_id,
+                    "batch_id": graph["batch_id"],
+                    "sha": "5" * 64,
+                    "checksum": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
+                },
+            )
+            migrated_connection.execute(
+                text(
+                    """INSERT INTO assets
+                    (id, account_id, snapshot_id, upload_item_id, client_id, kind,
+                     object_key, sha256_hex, content_type, byte_size)
+                    VALUES (:id, :account_id, :snapshot_id, :upload_item_id,
+                            'insert-asset', 'product_image', 'object/insert-asset',
+                            :sha, 'image/jpeg', 1)"""
+                ),
+                {
+                    "id": uuid4(),
+                    "account_id": graph["account_id"],
+                    "snapshot_id": graph["snapshot_id"],
+                    "upload_item_id": upload_item_id,
+                    "sha": "5" * 64,
+                },
+            )
+        elif table_name == "snapshot_skus":
+            sku_id = uuid4()
+            migrated_connection.execute(
+                text(
+                    """INSERT INTO skus
+                    (id, account_id, source_product_id, supplier_sku_id,
+                     identity_kind, identity_value, identity_needs_review,
+                     lifecycle_status, last_seen_snapshot_id, row_version)
+                    VALUES (:id, :account_id, :source_product_id, 'sku-direct',
+                            'SUPPLIER_ID', 'sku-direct', false, 'ACTIVE',
+                            :snapshot_id, 1)"""
+                ),
+                {
+                    "id": sku_id,
+                    "account_id": graph["account_id"],
+                    "source_product_id": graph["source_product_id"],
+                    "snapshot_id": graph["snapshot_id"],
+                },
+            )
+            migrated_connection.execute(
+                text(
+                    """INSERT INTO snapshot_skus
+                    (id, account_id, source_product_id, snapshot_id, sku_id,
+                     supplier_sku_id_observed, attributes_json, attributes_digest)
+                    VALUES (:id, :account_id, :source_product_id, :snapshot_id,
+                            :sku_id, 'sku-direct', CAST('{}' AS JSONB), :digest)"""
+                ),
+                {
+                    "id": uuid4(),
+                    "account_id": graph["account_id"],
+                    "source_product_id": graph["source_product_id"],
+                    "snapshot_id": graph["snapshot_id"],
+                    "sku_id": sku_id,
+                    "digest": "4" * 64,
+                },
+            )
+        else:
+            migrated_connection.execute(
+                text(
+                    """INSERT INTO snapshot_sku_assets
+                    (account_id, snapshot_id, snapshot_sku_id, asset_id,
+                     mapping_source, confidence, evidence_json,
+                     is_effective_by_source)
+                    VALUES (:account_id, :snapshot_id, :snapshot_sku_id, :asset_id,
+                            'MANIFEST_EXPLICIT', 1.0000, CAST('{}' AS JSONB), true)"""
+                ),
+                {
+                    "account_id": graph["account_id"],
+                    "snapshot_id": graph["snapshot_id"],
+                    "snapshot_sku_id": second_snapshot_sku_id,
+                    "asset_id": graph["asset_id"],
+                },
+            )
+    assert "CATALOG_SNAPSHOT_IMMUTABLE" in str(exc_info.value)
+    migrated_connection.rollback()
 
 
 @pytest.mark.parametrize(

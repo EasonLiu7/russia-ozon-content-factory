@@ -197,6 +197,23 @@ class CatalogSnapshotService:
                 raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
             self._validate_manifest_scope(source, attempt, canonical.persisted, canonical.semantic_digest)
 
+            confirmed_upload = None
+            asset_specs = None
+            if attempt.upload_batch_id is not None:
+                confirmed_upload = repository.confirmed_upload_items(
+                    account_id=account_id,
+                    upload_batch_id=attempt.upload_batch_id,
+                )
+                if confirmed_upload is None:
+                    raise CatalogServiceError(CatalogErrorCode.UPLOAD_NOT_CONFIRMED)
+                batch, items = confirmed_upload
+                if (
+                    batch.source_platform != source.source_platform
+                    or batch.supplier_product_id != source.supplier_product_id
+                ):
+                    raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+                asset_specs = self._validated_asset_specs(canonical.persisted, items)
+
             existing = repository.snapshot_by_semantic_digest(
                 account_id=account_id,
                 source_product_id=source.id,
@@ -206,22 +223,9 @@ class CatalogSnapshotService:
                 if existing.status is not SnapshotStatus.CONFIRMED:
                     raise CatalogServiceError(CatalogErrorCode.SEMANTIC_DIGEST_CONFLICT)
                 return SnapshotResult(attempt.id, existing.id, True)
-            if attempt.upload_batch_id is None:
-                raise CatalogServiceError(CatalogErrorCode.UPLOAD_NOT_CONFIRMED)
-
-            confirmed_upload = repository.confirmed_upload_items(
-                account_id=account_id,
-                upload_batch_id=attempt.upload_batch_id,
-            )
-            if confirmed_upload is None:
+            if confirmed_upload is None or asset_specs is None:
                 raise CatalogServiceError(CatalogErrorCode.UPLOAD_NOT_CONFIRMED)
             batch, items = confirmed_upload
-            if (
-                batch.source_platform != source.source_platform
-                or batch.supplier_product_id != source.supplier_product_id
-            ):
-                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
-            asset_specs = self._validated_asset_specs(canonical.persisted, items)
 
             try:
                 with session.begin_nested():
@@ -562,7 +566,7 @@ class CatalogSnapshotService:
                 attributes_digest=observed.attributes_digest,
                 for_update=True,
             )
-            expected_constraint = "uq_skus_source_identity"
+            expected_constraints = {"uq_skus_source_identity"}
         else:
             existing = repository.sku_by_supplier_id(
                 account_id=account_id,
@@ -570,7 +574,10 @@ class CatalogSnapshotService:
                 supplier_sku_id=supplier_sku_id,
                 for_update=True,
             )
-            expected_constraint = "ux_skus_account_source_supplier"
+            expected_constraints = {
+                "uq_skus_source_identity",
+                "ux_skus_account_source_supplier",
+            }
         if existing is not None:
             return existing
         lifecycle = (
@@ -590,7 +597,7 @@ class CatalogSnapshotService:
                 session.add(sku)
                 session.flush()
         except IntegrityError as error:
-            if _constraint_name(error) != expected_constraint:
+            if _constraint_name(error) not in expected_constraints:
                 raise
             winner = (
                 repository.sku_by_supplier_id(

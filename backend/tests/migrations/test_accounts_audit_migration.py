@@ -12,9 +12,30 @@ from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import Account, AccountRole, Role
 from app.modules.audit.models import AuditEvent
+from tests.migrations import conftest as migration_conftest
+from tests.postgresql_safety import (
+    PostgreSQLTestTarget,
+    verify_live_postgresql_test_identity,
+)
 
 
 EXPECTED_TABLES = {"accounts", "account_roles", "auth_sessions", "audit_events"}
+
+
+class _IdentityResult:
+    def __init__(self, database_name: str, database_user: str) -> None:
+        self._row = (database_name, database_user)
+
+    def one(self) -> tuple[str, str]:
+        return self._row
+
+
+class _IdentityConnection:
+    def __init__(self, database_name: str, database_user: str) -> None:
+        self._result = _IdentityResult(database_name, database_user)
+
+    def execute(self, statement: object) -> _IdentityResult:
+        return self._result
 
 
 def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
@@ -52,6 +73,10 @@ def test_migration_database_url_uses_dedicated_environment_variable(
         "postgresql+psycopg://user:password@db/ozon_content_factory",
     )
     monkeypatch.setenv("MIGRATION_TEST_DATABASE_URL", dedicated_url)
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_POSTGRES_TESTS", "1")
+    monkeypatch.setenv(
+        "MIGRATION_TEST_DATABASE_IDENTITY", "ozon_task3_verify:user"
+    )
 
     assert request.getfixturevalue("database_url") == dedicated_url
 
@@ -63,8 +88,75 @@ def test_migration_database_url_rejects_production_style_database_name(
     monkeypatch.setenv("DATABASE_URL", unsafe_url)
     monkeypatch.setenv("MIGRATION_TEST_DATABASE_URL", unsafe_url)
 
-    with pytest.raises(ValueError, match="dedicated test database"):
+    with pytest.raises(ValueError, match="standalone test/verify token"):
         request.getfixturevalue("database_url")
+
+
+def test_live_database_identity_must_match_the_explicit_isolation_identity() -> None:
+    target = PostgreSQLTestTarget(
+        url="postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+        database_name="ozon_catalog_verify",
+        database_user="catalog_user",
+        identity="ozon_catalog_verify:catalog_user",
+    )
+
+    with pytest.raises(ValueError, match="live database identity"):
+        verify_live_postgresql_test_identity(
+            _IdentityConnection("ozon_catalog_verify", "shared_user"),  # type: ignore[arg-type]
+            target,
+        )
+
+
+def test_migration_fixture_never_downgrades_after_live_identity_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = PostgreSQLTestTarget(
+        url="postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+        database_name="ozon_catalog_verify",
+        database_user="catalog_user",
+        identity="ozon_catalog_verify:catalog_user",
+    )
+    downgrade_calls: list[str] = []
+
+    class ConnectionContext:
+        def __enter__(self) -> object:
+            return object()
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    class Engine:
+        disposed = False
+
+        def connect(self) -> ConnectionContext:
+            return ConnectionContext()
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    engine = Engine()
+    monkeypatch.setattr(migration_conftest, "create_engine", lambda url: engine)
+    monkeypatch.setattr(
+        migration_conftest,
+        "verify_live_postgresql_test_identity",
+        lambda *args: (_ for _ in ()).throw(ValueError("live identity mismatch")),
+    )
+    monkeypatch.setattr(
+        command,
+        "downgrade",
+        lambda config, revision: downgrade_calls.append(revision),
+    )
+    fixture = migration_conftest.migrated_connection.__wrapped__(
+        Config("alembic.ini"),
+        target.url,
+        target,
+    )
+
+    with pytest.raises(ValueError, match="live identity"):
+        next(fixture)
+
+    assert downgrade_calls == []
+    assert engine.disposed is True
 
 
 def test_migration_creates_auth_and_audit_tables(

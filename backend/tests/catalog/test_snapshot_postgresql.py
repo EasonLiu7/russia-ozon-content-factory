@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
@@ -11,7 +10,6 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, func, select
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.accounts.models import Account
@@ -49,36 +47,142 @@ from app.modules.storage.models import (
     UploadItem,
     UploadItemStatus,
 )
-
-
-_TEST_DATABASE_NAME = re.compile(r"(?:test|verify)", re.IGNORECASE)
+from tests.postgresql_safety import (
+    require_destructive_postgresql_test_target,
+    verify_live_postgresql_test_identity,
+)
 
 
 @pytest.fixture(scope="module")
 def postgresql_factory() -> sessionmaker[Session]:
-    database_url = os.environ.get("MIGRATION_TEST_DATABASE_URL")
-    if database_url is None:
+    if os.environ.get("MIGRATION_TEST_DATABASE_URL") is None:
         pytest.skip("Catalog PostgreSQL tests require MIGRATION_TEST_DATABASE_URL")
-    parsed = make_url(database_url)
-    if (
-        not parsed.drivername.startswith("postgresql")
-        or parsed.database is None
-        or _TEST_DATABASE_NAME.search(parsed.database) is None
-    ):
-        raise ValueError(
-            "MIGRATION_TEST_DATABASE_URL must target a dedicated PostgreSQL test/verify database"
-        )
+    target = require_destructive_postgresql_test_target()
     config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", database_url)
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
-    engine = create_engine(database_url, isolation_level="READ COMMITTED")
-    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    config.set_main_option("sqlalchemy.url", target.url)
+    engine = create_engine(target.url, isolation_level="READ COMMITTED")
+    setup_complete = False
     try:
+        with engine.connect() as connection:
+            verify_live_postgresql_test_identity(connection, target)
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
+        setup_complete = True
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
         yield factory
     finally:
         engine.dispose()
-        command.downgrade(config, "base")
+        if setup_complete:
+            command.downgrade(config, "base")
+
+
+@pytest.mark.parametrize(
+    ("database_url", "allow_destructive", "identity", "message"),
+    [
+        (
+            "postgresql+psycopg://catalog_user:password@db/ozon_contest",
+            "1",
+            "ozon_contest:catalog_user",
+            "test/verify token",
+        ),
+        (
+            "postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+            None,
+            "ozon_catalog_verify:catalog_user",
+            "ALLOW_DESTRUCTIVE_POSTGRES_TESTS",
+        ),
+        (
+            "postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+            "1",
+            None,
+            "MIGRATION_TEST_DATABASE_IDENTITY",
+        ),
+        (
+            "postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+            "1",
+            "other_verify:catalog_user",
+            "database identity",
+        ),
+    ],
+)
+def test_catalog_postgresql_fixture_rejects_unsafe_target_before_downgrade(
+    monkeypatch: pytest.MonkeyPatch,
+    database_url: str,
+    allow_destructive: str | None,
+    identity: str | None,
+    message: str,
+) -> None:
+    monkeypatch.setenv("MIGRATION_TEST_DATABASE_URL", database_url)
+    if allow_destructive is None:
+        monkeypatch.delenv("ALLOW_DESTRUCTIVE_POSTGRES_TESTS", raising=False)
+    else:
+        monkeypatch.setenv("ALLOW_DESTRUCTIVE_POSTGRES_TESTS", allow_destructive)
+    if identity is None:
+        monkeypatch.delenv("MIGRATION_TEST_DATABASE_IDENTITY", raising=False)
+    else:
+        monkeypatch.setenv("MIGRATION_TEST_DATABASE_IDENTITY", identity)
+    downgrade_calls: list[str] = []
+
+    def forbidden_downgrade(config: Config, revision: str) -> None:
+        downgrade_calls.append(revision)
+        raise AssertionError("downgrade ran before every safety check completed")
+
+    monkeypatch.setattr(command, "downgrade", forbidden_downgrade)
+    fixture = postgresql_factory.__wrapped__()
+    with pytest.raises(ValueError, match=message):
+        next(fixture)
+    assert downgrade_calls == []
+
+
+def test_catalog_postgresql_fixture_verifies_live_identity_before_downgrade(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "MIGRATION_TEST_DATABASE_URL",
+        "postgresql+psycopg://catalog_user:password@db/ozon_catalog_verify",
+    )
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_POSTGRES_TESTS", "1")
+    monkeypatch.setenv(
+        "MIGRATION_TEST_DATABASE_IDENTITY", "ozon_catalog_verify:catalog_user"
+    )
+    downgrade_calls: list[str] = []
+
+    class ConnectionContext:
+        def __enter__(self) -> object:
+            return object()
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    class Engine:
+        disposed = False
+
+        def connect(self) -> ConnectionContext:
+            return ConnectionContext()
+
+        def dispose(self) -> None:
+            self.disposed = True
+
+    engine = Engine()
+    monkeypatch.setattr(f"{__name__}.create_engine", lambda *args, **kwargs: engine)
+    monkeypatch.setattr(
+        f"{__name__}.verify_live_postgresql_test_identity",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            ValueError("live database identity mismatch")
+        ),
+    )
+    monkeypatch.setattr(
+        command,
+        "downgrade",
+        lambda config, revision: downgrade_calls.append(revision),
+    )
+
+    fixture = postgresql_factory.__wrapped__()
+    with pytest.raises(ValueError, match="live database identity"):
+        next(fixture)
+
+    assert downgrade_calls == []
+    assert engine.disposed is True
 
 
 def _account(factory: sessionmaker[Session]) -> UUID:
@@ -674,7 +778,11 @@ def test_concurrent_different_snapshots_reuse_one_supplier_sku(
                 Sku.source_product_id == source_product_id,
             )
         ) == 1
-    assert "ux_skus_account_source_supplier" in handled_constraints
+    assert len(handled_constraints) == 1
+    assert handled_constraints[0] in {
+        "uq_skus_source_identity",
+        "ux_skus_account_source_supplier",
+    }
 
 
 def test_postgresql_mid_graph_failure_rolls_back_all_new_children(

@@ -518,6 +518,18 @@ def upgrade() -> None:
         DECLARE
             parent_status text;
         BEGIN
+            IF TG_OP = 'INSERT' THEN
+                SELECT status
+                  INTO parent_status
+                  FROM capture_snapshots
+                 WHERE id = NEW.snapshot_id;
+
+                IF NOT FOUND OR parent_status IS DISTINCT FROM 'DRAFT' THEN
+                    RAISE EXCEPTION USING MESSAGE = 'CATALOG_SNAPSHOT_IMMUTABLE';
+                END IF;
+                RETURN NEW;
+            END IF;
+
             IF TG_OP = 'UPDATE' THEN
                 SELECT status
                   INTO parent_status
@@ -566,17 +578,17 @@ def upgrade() -> None:
     )
     op.execute(
         """CREATE TRIGGER trg_assets_snapshot_immutable
-        BEFORE UPDATE OR DELETE ON assets
+        BEFORE INSERT OR UPDATE OR DELETE ON assets
         FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
     )
     op.execute(
         """CREATE TRIGGER trg_snapshot_skus_snapshot_immutable
-        BEFORE UPDATE OR DELETE ON snapshot_skus
+        BEFORE INSERT OR UPDATE OR DELETE ON snapshot_skus
         FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
     )
     op.execute(
         """CREATE TRIGGER trg_snapshot_sku_assets_snapshot_immutable
-        BEFORE UPDATE OR DELETE ON snapshot_sku_assets
+        BEFORE INSERT OR UPDATE OR DELETE ON snapshot_sku_assets
         FOR EACH ROW EXECUTE FUNCTION catalog_guard_snapshot_child_mutation()"""
     )
     op.execute(
