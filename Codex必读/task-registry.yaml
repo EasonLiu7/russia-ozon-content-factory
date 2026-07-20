@@ -1,9 +1,26 @@
 {
   "schema_version": 1,
-  "revision": 6,
+  "revision": 7,
   "current_stage_id": "P0-S01",
   "current_main_task_id": "P0-S01-T05",
   "main_tasks": [
+    {
+      "id": "P0-S01-T01",
+      "parent_id": "P0-S01",
+      "plan_path": "docs/superpowers/plans/2026-07-18-P0-S01-T01-项目真源与技术选型实施计划.md",
+      "acceptance_path": "docs/acceptance/P0-S01-T01-项目真源与技术选型验收记录.md",
+      "status": "已验收",
+      "status_updated_at": "2026-07-18T08:18:00Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-18T07:31:50Z", "evidence": "git:5bcd24d9e11bfd; overall design and project truth created" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84; P0-S01 stage plan created" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T08:03:00Z", "evidence": "history-reconstruction anchored to git:002908c016b; project initialization baseline" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T08:17:57Z", "evidence": "git:09e09b4a1ed; approved ADR and import contract committed" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-18T08:17:58Z", "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and contract changes complete" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-18T08:17:59Z", "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and schema gates passed" },
+        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-18T08:18:00Z", "evidence": "history-reconstruction: user-approved ADR-0001 and import contract recorded by git:09e09b4a1ed" }
+      ]
+    },
     {
       "id": "P0-S01-T02",
       "parent_id": "P0-S01",

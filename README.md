@@ -7,11 +7,11 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T04` 已验证待验收；`P0-S01-T05` 未启动
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T05` 均已验收；`P0-S01-T06` 待设计确认
 - 当前分支：`codex/p0-s01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库已经具备 FastAPI 健康接口、React 管理端壳、锁定依赖、七服务 Docker Compose 拓扑和 Caddy 同源入口；尚未实现业务模块，不会调用 OpenAI 或写入 Ozon。
+当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、React 管理端壳、锁定依赖、七服务 Docker Compose 拓扑和 Caddy 同源入口。尚未实现 T06 导入任务编排、逐 SKU 制作配置和完整业务页面；不会调用 OpenAI 或写入 Ozon。
 
 ## P0 交付路线
 
@@ -45,4 +45,4 @@
 1. [x] 创建项目独立 GitHub Private 仓库并验证可见性为 `PRIVATE`。
 2. [x] 把 `Codex必读/06-当前阶段实施真源.md` 状态更新为“已批准实施”。
 
-`P0-S01-T02` 与 `P0-S01-T03` 已验收；`P0-S01-T04` 已完成验证并等待用户验收。当前只完成治理闭环，不自动进入 `P0-S01-T05` 商品与快照数据模型实施。
+`P0-S01-T01` 至 `P0-S01-T05` 已全部验收。下一主任务是 `P0-S01-T06` 幂等导入 API 与异步 SKU 拆分；完成设计澄清和书面批准前不进入编码。
