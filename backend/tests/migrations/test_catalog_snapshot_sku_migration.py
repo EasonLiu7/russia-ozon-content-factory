@@ -41,6 +41,8 @@ CATALOG_TRIGGERS = {
     "trg_catalog_corrections_supersede_guard",
 }
 
+ALEMBIC_VERSION_NUM_MAX_LENGTH = 32
+
 
 def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
     return {tuple(item["column_names"]) for item in items}  # type: ignore[arg-type]
@@ -49,10 +51,22 @@ def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
 def test_catalog_migration_is_the_registered_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0005_catalog_correction_event_order"
-    revision = script.get_revision("0005_catalog_correction_event_order")
+    assert script.get_current_head() == "0005_catalog_correction_order"
+    revision = script.get_revision("0005_catalog_correction_order")
     assert revision is not None
     assert revision.down_revision == "0004_catalog_snapshot_sku"
+
+
+def test_alembic_revision_identifiers_fit_version_table() -> None:
+    script = ScriptDirectory.from_config(Config("alembic.ini"))
+
+    oversized = {
+        revision.revision: len(revision.revision)
+        for revision in script.walk_revisions()
+        if len(revision.revision) > ALEMBIC_VERSION_NUM_MAX_LENGTH
+    }
+
+    assert oversized == {}
 
 
 def test_event_order_offline_ddl_fails_closed_and_installs_database_guards() -> None:

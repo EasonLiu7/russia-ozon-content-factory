@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from alembic import op
 
 
-revision: str = "0005_catalog_correction_event_order"
+revision: str = "0005_catalog_correction_order"
 down_revision: str | None = "0004_catalog_snapshot_sku"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

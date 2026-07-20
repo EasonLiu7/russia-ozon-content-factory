@@ -18,7 +18,7 @@ commit_range: 410f1a3..7632bbf
 
 ## 范围与非范围
 
-本次范围包括九张 catalog 表、`0004_catalog_snapshot_sku` 与追加 `0005_catalog_correction_event_order` 迁移、1.1 清单严格校验与语义摘要、快照原子落库与复用、稳定 SKU 身份和候选、候选确认/拒绝及图环门禁、生命周期 CAS/有效撤销、SKU 素材适用性、事件总序和有界追加式纠错，以及对应本地测试和文档。
+本次范围包括九张 catalog 表、`0004_catalog_snapshot_sku` 与追加 `0005_catalog_correction_order` 迁移、1.1 清单严格校验与语义摘要、快照原子落库与复用、稳定 SKU 身份和候选、候选确认/拒绝及图环门禁、生命周期 CAS/有效撤销、SKU 素材适用性、事件总序和有界追加式纠错，以及对应本地测试和文档。
 
 本次不包含导入 API、异步 SKU 拆分、制作配置、前端页面、OpenAI/Ozon 调用、云端部署、SSH、GitHub 操作、生产数据迁移或 T04 已确认对象清理。catalog 只读引用 T04 已确认上传记录和对象 key，不修改或删除上传批次、上传项目及对象存储内容。
 
@@ -63,7 +63,7 @@ commit_range: 410f1a3..7632bbf
 | `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests`（从 `backend` 执行） | `427 passed, 63 skipped in 11.84s` | 0 | 11.84s |
 | `backend/.venv/Scripts/python.exe -m ruff check --no-cache backend/app backend/tests` | `All checks passed!` | 0 | — |
 | `backend/.venv/Scripts/python.exe -m mypy --no-incremental backend/app` | `Success: no issues found in 37 source files` | 0 | — |
-| `backend/.venv/Scripts/python.exe -m alembic upgrade head --sql`（从 `backend` 执行） | 生成 `0001` 至 `0005_catalog_correction_event_order` 的 PostgreSQL 离线 SQL | 0 | — |
+| `backend/.venv/Scripts/python.exe -m alembic upgrade head --sql`（从 `backend` 执行） | 生成 `0001` 至 `0005_catalog_correction_order` 的 PostgreSQL 离线 SQL | 0 | — |
 
 全量测试另以 `-rs` 复核跳过原因。其中 62 项为未配置 `MIGRATION_TEST_DATABASE_URL` 的 PostgreSQL 迁移、sequence/default、触发器、锁和并发测试，1 项为缺少固定 Compose MinIO 测试环境；两类 skip 都不计作集成通过。
 
