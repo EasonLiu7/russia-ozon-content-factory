@@ -2,7 +2,7 @@ from importlib import import_module
 from importlib.util import find_spec
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, FetchedValue, ForeignKeyConstraint, UniqueConstraint
 from sqlalchemy.dialects import postgresql, sqlite
 
 from app.modules.catalog.types import (
@@ -67,6 +67,30 @@ def test_snapshot_sku_preserves_a_legitimately_missing_supplier_name() -> None:
     models = _models()
 
     assert models.SnapshotSku.__table__.c.supplier_sku_name_zh.nullable
+
+
+def test_source_position_is_nullable_reserved_v11_metadata() -> None:
+    models = _models()
+    column = models.SnapshotSku.__table__.c.source_position
+
+    assert column.nullable
+    assert column.comment == (
+        "v1.1 reserved source metadata; not accepted from manifests and not identity/order"
+    )
+
+
+def test_correction_event_order_is_server_fetched_without_cross_dialect_sequence() -> None:
+    models = _models()
+    table = models.CatalogCorrection.__table__
+    column = table.c.event_order
+
+    assert not column.nullable
+    assert isinstance(column.server_default, FetchedValue)
+    assert column.default is None
+    assert {
+        "uq_catalog_corrections_event_order",
+        "uq_catalog_corrections_scope_supersedes",
+    } <= set(_named_constraints(table, UniqueConstraint))
 
 
 def test_catalog_enum_columns_reuse_the_wp01_business_values() -> None:

@@ -55,6 +55,7 @@ def _correction(
     asset_id: UUID | None = None,
     payload: dict[str, object] | None = None,
     supersedes_id: UUID | None = None,
+    event_order: int | None = None,
     created_at: datetime = NOW,
 ) -> CorrectionView:
     return CorrectionView(
@@ -68,6 +69,7 @@ def _correction(
         related_sku_id=None,
         payload=payload or {},
         supersedes_id=supersedes_id,
+        event_order=value if event_order is None else event_order,
         created_at=created_at,
     )
 
@@ -139,7 +141,7 @@ def test_duplicate_pair_and_mapping_source_is_rejected() -> None:
         )
 
 
-def test_pair_manual_decision_beats_snapshot_wide_and_uuid_breaks_time_ties() -> None:
+def test_pair_manual_decision_beats_snapshot_wide_and_uses_event_order() -> None:
     asset = _asset(20)
     assignments = compute_effective_asset_assignments(
         snapshot_skus=[_sku(SKU_1), _sku(SKU_2)],
@@ -158,6 +160,7 @@ def test_pair_manual_decision_beats_snapshot_wide_and_uuid_breaks_time_ties() ->
                 CorrectionDecisionType.ASSET_EXCLUDE,
                 sku_id=SKU_1,
                 asset_id=asset.id,
+                created_at=NOW - timedelta(days=1),
             ),
         ],
     )
@@ -168,6 +171,43 @@ def test_pair_manual_decision_beats_snapshot_wide_and_uuid_breaks_time_ties() ->
     assert assignments[1].effective is True
     assert assignments[1].source is AssetAssignmentSource.MANUAL_INCLUDE
     assert assignments[1].decision_id == UUID(int=1)
+
+
+def test_conflicting_created_at_does_not_change_projection_or_revoke_validity() -> None:
+    asset = _asset(20)
+    include = _correction(
+        101,
+        CorrectionDecisionType.ASSET_INCLUDE,
+        sku_id=SKU_1,
+        asset_id=asset.id,
+        event_order=1,
+        created_at=NOW + timedelta(days=1),
+    )
+    exclude = _correction(
+        102,
+        CorrectionDecisionType.ASSET_EXCLUDE,
+        sku_id=SKU_1,
+        asset_id=asset.id,
+        event_order=2,
+        created_at=NOW - timedelta(days=1),
+    )
+    revoke = _correction(
+        103,
+        CorrectionDecisionType.CORRECTION_REVOKE,
+        supersedes_id=exclude.id,
+        event_order=3,
+        created_at=NOW - timedelta(days=2),
+    )
+
+    assignment = compute_effective_asset_assignments(
+        snapshot_skus=[_sku()],
+        assets=[asset],
+        source_mappings=[],
+        corrections=[include, exclude, revoke],
+    )[0]
+
+    assert assignment.source is AssetAssignmentSource.MANUAL_INCLUDE
+    assert assignment.decision_id == include.id
 
 
 def test_reclassification_changes_base_without_changing_source_asset() -> None:
@@ -258,7 +298,8 @@ def test_invalid_revoke_history_is_rejected(invalid: str) -> None:
                 2,
                 CorrectionDecisionType.CORRECTION_REVOKE,
                 supersedes_id=original.id,
-                created_at=NOW - timedelta(seconds=1),
+                event_order=0,
+                created_at=NOW + timedelta(seconds=1),
             ),
             original,
         ]

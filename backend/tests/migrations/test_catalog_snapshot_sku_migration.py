@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import Decimal
 from io import StringIO
@@ -28,6 +29,7 @@ CATALOG_TRIGGER_FUNCTIONS = {
     "catalog_guard_snapshot_mutation",
     "catalog_guard_snapshot_child_mutation",
     "catalog_guard_correction_append_only",
+    "catalog_guard_correction_supersede",
 }
 
 CATALOG_TRIGGERS = {
@@ -36,6 +38,7 @@ CATALOG_TRIGGERS = {
     "trg_snapshot_skus_snapshot_immutable",
     "trg_snapshot_sku_assets_snapshot_immutable",
     "trg_catalog_corrections_append_only",
+    "trg_catalog_corrections_supersede_guard",
 }
 
 
@@ -46,10 +49,30 @@ def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
 def test_catalog_migration_is_the_registered_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0004_catalog_snapshot_sku"
-    revision = script.get_revision("0004_catalog_snapshot_sku")
+    assert script.get_current_head() == "0005_catalog_correction_event_order"
+    revision = script.get_revision("0005_catalog_correction_event_order")
     assert revision is not None
-    assert revision.down_revision == "0003_upload_cleanup_claim_lease"
+    assert revision.down_revision == "0004_catalog_snapshot_sku"
+
+
+def test_event_order_offline_ddl_fails_closed_and_installs_database_guards() -> None:
+    output = StringIO()
+    config = Config("alembic.ini", output_buffer=output)
+
+    command.upgrade(config, "head", sql=True)
+
+    ddl = output.getvalue()
+    assert "CREATE SEQUENCE catalog_corrections_event_order_seq" in ddl
+    assert "ORDER BY created_at, id" in ddl
+    assert "CATALOG_CORRECTION_LEGACY_INVALID" in ddl
+    assert "ALTER COLUMN event_order SET NOT NULL" in ddl
+    assert "nextval('catalog_corrections_event_order_seq'::regclass)" in ddl
+    assert "uq_catalog_corrections_event_order" in ddl
+    assert "uq_catalog_corrections_scope_supersedes" in ddl
+    assert "CREATE FUNCTION catalog_guard_correction_supersede()" in ddl
+    assert "BEFORE INSERT ON catalog_corrections" in ddl
+    assert "target.event_order >= NEW.event_order" in ddl
+    assert "CATALOG_CORRECTION_SUPERSEDE_INVALID" in ddl
 
 
 def test_catalog_offline_ddl_contains_immutable_guards_and_reverse_ordered_drops() -> None:
@@ -720,6 +743,119 @@ def test_catalog_corrections_are_append_only(
     ) == 2
 
 
+def test_event_order_default_unique_and_supersede_trigger(
+    migrated_connection: Connection,
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    first_id = _insert_correction(migrated_connection, graph, "event-order-one")
+    second_id = _insert_correction(migrated_connection, graph, "event-order-two")
+    migrated_connection.commit()
+    orders = list(
+        migrated_connection.scalars(
+            text(
+                "SELECT event_order FROM catalog_corrections "
+                "WHERE id IN (:first, :second) ORDER BY event_order"
+            ),
+            {"first": first_id, "second": second_id},
+        )
+    )
+    assert len(orders) == 2 and orders[0] < orders[1]
+
+    with pytest.raises(DBAPIError):
+        _insert_correction(
+            migrated_connection,
+            graph,
+            "duplicate-event-order",
+            event_order=orders[0],
+        )
+    migrated_connection.rollback()
+
+    revoke_id = _insert_revoke(
+        migrated_connection, graph, first_id, "valid-revoke"
+    )
+    migrated_connection.commit()
+    assert migrated_connection.scalar(
+        text("SELECT event_order FROM catalog_corrections WHERE id = :id"),
+        {"id": revoke_id},
+    ) > orders[1]
+
+    for target_id, request_id, event_order in (
+        (first_id, "duplicate-revoke", None),
+        (revoke_id, "revoke-of-revoke", None),
+        (second_id, "backward-revoke", 0),
+    ):
+        with pytest.raises(DBAPIError) as exc_info:
+            _insert_revoke(
+                migrated_connection,
+                graph,
+                target_id,
+                request_id,
+                event_order=event_order,
+            )
+        assert "CATALOG_CORRECTION_SUPERSEDE_INVALID" in str(exc_info.value)
+        migrated_connection.rollback()
+
+    other_snapshot_id = _insert_additional_snapshot(migrated_connection, graph)
+    migrated_connection.commit()
+    cross_snapshot_graph = {**graph, "snapshot_id": other_snapshot_id}
+    with pytest.raises(DBAPIError) as exc_info:
+        _insert_revoke(
+            migrated_connection,
+            cross_snapshot_graph,
+            first_id,
+            "cross-snapshot-revoke",
+        )
+    assert "CATALOG_CORRECTION_SUPERSEDE_INVALID" in str(exc_info.value)
+    migrated_connection.rollback()
+
+
+def test_event_order_sequence_is_global_under_concurrent_inserts(
+    migrated_connection: Connection, database_url: str
+) -> None:
+    graph = _insert_minimal_graph(migrated_connection)
+    migrated_connection.commit()
+
+    def insert_one(request_id: str) -> int:
+        engine = create_engine(database_url)
+        try:
+            with engine.begin() as connection:
+                correction_id = _insert_correction(connection, graph, request_id)
+                return connection.scalar(
+                    text(
+                        "SELECT event_order FROM catalog_corrections WHERE id = :id"
+                    ),
+                    {"id": correction_id},
+                )
+        finally:
+            engine.dispose()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        orders = list(executor.map(insert_one, ("concurrent-one", "concurrent-two")))
+
+    assert len(set(orders)) == 2
+
+
+def test_0005_fails_closed_for_duplicate_legacy_supersede(
+    alembic_config: Config, database_url: str
+) -> None:
+    engine = create_engine(database_url)
+    try:
+        command.downgrade(alembic_config, "base")
+        command.upgrade(alembic_config, "0004_catalog_snapshot_sku")
+        with engine.begin() as connection:
+            graph = _insert_minimal_graph(connection)
+            target_id = _insert_correction(connection, graph, "legacy-target")
+            _insert_revoke(connection, graph, target_id, "legacy-revoke-one")
+            _insert_revoke(connection, graph, target_id, "legacy-revoke-two")
+
+        with pytest.raises(DBAPIError) as exc_info:
+            command.upgrade(alembic_config, "head")
+        assert "CATALOG_CORRECTION_LEGACY_INVALID" in str(exc_info.value)
+    finally:
+        engine.dispose()
+        command.downgrade(alembic_config, "base")
+
+
 def test_capture_attempts_completion_update_is_not_guarded(
     migrated_connection: Connection,
 ) -> None:
@@ -848,17 +984,25 @@ def _insert_correction(
     connection: Connection,
     graph: dict[str, UUID],
     request_id: str,
+    event_order: int | None = None,
 ) -> UUID:
     correction_id = uuid4()
+    event_order_column = ", event_order" if event_order is not None else ""
+    event_order_value = ", :event_order" if event_order is not None else ""
     connection.execute(
         text(
             """INSERT INTO catalog_corrections
             (id, account_id, source_product_id, snapshot_id, decision_type,
              sku_id, payload_json, reason, actor_account_id, request_id,
-             before_digest, after_digest)
+             before_digest, after_digest)"""[:-1]
+            + event_order_column
+            + ")"
+            + """
             VALUES (:id, :account_id, :source_product_id, :snapshot_id,
                     'SKU_STATUS_CHANGE', :sku_id, CAST('{}' AS JSONB), 'status review',
-                    :account_id, :request_id, :before, :after)"""
+                    :account_id, :request_id, :before, :after"""
+            + event_order_value
+            + ")"
         ),
         {
             "id": correction_id,
@@ -869,6 +1013,48 @@ def _insert_correction(
             "request_id": request_id,
             "before": "1" * 64,
             "after": "2" * 64,
+            "event_order": event_order,
+        },
+    )
+    return correction_id
+
+
+def _insert_revoke(
+    connection: Connection,
+    graph: dict[str, UUID],
+    target_id: UUID,
+    request_id: str,
+    *,
+    event_order: int | None = None,
+) -> UUID:
+    correction_id = uuid4()
+    event_order_column = ", event_order" if event_order is not None else ""
+    event_order_value = ", :event_order" if event_order is not None else ""
+    connection.execute(
+        text(
+            """INSERT INTO catalog_corrections
+            (id, account_id, source_product_id, snapshot_id, decision_type,
+             payload_json, reason, supersedes_id, actor_account_id, request_id,
+             before_digest, after_digest)"""[:-1]
+            + event_order_column
+            + ")"
+            + """
+            VALUES (:id, :account_id, :source_product_id, :snapshot_id,
+                    'CORRECTION_REVOKE', CAST('{}' AS JSONB), 'revoke', :target_id,
+                    :account_id, :request_id, :before, :after"""
+            + event_order_value
+            + ")"
+        ),
+        {
+            "id": correction_id,
+            "account_id": graph["account_id"],
+            "source_product_id": graph["source_product_id"],
+            "snapshot_id": graph["snapshot_id"],
+            "target_id": target_id,
+            "request_id": request_id,
+            "before": "3" * 64,
+            "after": "4" * 64,
+            "event_order": event_order,
         },
     )
     return correction_id

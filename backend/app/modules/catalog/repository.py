@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.catalog.models import (
@@ -333,9 +333,13 @@ class CatalogRepository:
                     CatalogCorrection.source_product_id == source_product_id,
                     CatalogCorrection.snapshot_id == snapshot_id,
                 )
-                .order_by(CatalogCorrection.created_at, CatalogCorrection.id)
+                .order_by(CatalogCorrection.event_order)
             ).all()
         )
+
+    def next_sqlite_correction_event_order(self) -> int:
+        maximum = self._session.scalar(select(func.max(CatalogCorrection.event_order)))
+        return (maximum or 0) + 1
 
     def revocation_for_correction(
         self,

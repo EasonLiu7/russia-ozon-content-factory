@@ -471,6 +471,8 @@ def test_concurrent_duplicate_revoke_has_one_winner(
             supersedes_id=None,
         ),
     )
+    assert original.event_order > 0
+    assert original.created_at is not None
     barrier = Barrier(2)
 
     def revoke() -> CatalogErrorCode | None:

@@ -718,6 +718,7 @@ class CatalogCorrectionService:
             source = repository.source_product_by_id(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
+                for_update=True,
             )
             snapshot = repository.snapshot_by_id(
                 account_id=account_id,
@@ -747,12 +748,6 @@ class CatalogCorrectionService:
             if command.asset_id is not None and asset is None:
                 raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
 
-            superseded = self._validate_supersedes(
-                repository,
-                account_id=account_id,
-                command=command,
-                now=now,
-            )
             snapshot_skus = repository.snapshot_skus_for_snapshot(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
@@ -778,6 +773,18 @@ class CatalogCorrectionService:
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
             )
+            is_sqlite = session.get_bind().dialect.name == "sqlite"
+            event_order = (
+                repository.next_sqlite_correction_event_order()
+                if is_sqlite
+                else max((item.event_order for item in existing), default=0) + 1
+            )
+            superseded = self._validate_supersedes(
+                repository,
+                account_id=account_id,
+                command=command,
+                new_event_order=event_order,
+            )
             correction_id = uuid4()
             view = CorrectionView(
                 id=correction_id,
@@ -790,7 +797,8 @@ class CatalogCorrectionService:
                 related_sku_id=related_sku.id if related_sku is not None else None,
                 payload=payload,
                 supersedes_id=superseded.id if superseded is not None else None,
-                created_at=now,
+                event_order=event_order,
+                created_at=None,
             )
             before_state = self._projection(
                 account_id=account_id,
@@ -830,8 +838,9 @@ class CatalogCorrectionService:
                 request_id=request_id,
                 before_digest=canonical_digest(before_state),
                 after_digest=canonical_digest(after_state),
-                created_at=now,
             )
+            if is_sqlite:
+                correction.event_order = event_order
             session.add(correction)
             session.flush()
             context = {
@@ -968,7 +977,7 @@ class CatalogCorrectionService:
         *,
         account_id: UUID,
         command: AppendCorrection,
-        now: datetime,
+        new_event_order: int,
     ) -> CatalogCorrection | None:
         if command.supersedes_id is None:
             return None
@@ -983,7 +992,7 @@ class CatalogCorrectionService:
             raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
         if (
             target.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
-            or _as_utc(target.created_at) > _as_utc(now)
+            or target.event_order >= new_event_order
         ):
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
         if repository.revocation_for_correction(
@@ -1108,9 +1117,6 @@ def _correction_view(correction: CatalogCorrection) -> CorrectionView:
         related_sku_id=correction.related_sku_id,
         payload=dict(correction.payload_json),
         supersedes_id=correction.supersedes_id,
+        event_order=correction.event_order,
         created_at=correction.created_at,
     )
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

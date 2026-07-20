@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -66,7 +66,8 @@ class CorrectionView:
     related_sku_id: UUID | None
     payload: dict[str, object]
     supersedes_id: UUID | None
-    created_at: datetime
+    event_order: int
+    created_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,7 +176,7 @@ def _revoked_correction_ids(corrections: Sequence[CorrectionView]) -> set[UUID]:
         if (
             target is None
             or target.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
-            or _normalized_time(target.created_at) > _normalized_time(correction.created_at)
+            or target.event_order >= correction.event_order
             or target.id in revoked
         ):
             raise AssetApplicabilityError
@@ -270,9 +271,5 @@ def _latest(corrections: Iterable[CorrectionView]) -> CorrectionView | None:
     return max(values, key=_order_key) if values else None
 
 
-def _order_key(correction: CorrectionView) -> tuple[datetime, bytes]:
-    return _normalized_time(correction.created_at), correction.id.bytes
-
-
-def _normalized_time(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+def _order_key(correction: CorrectionView) -> int:
+    return correction.event_order

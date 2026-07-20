@@ -152,7 +152,7 @@ def correction_database() -> tuple[sessionmaker[Session], dict[str, UUID]]:
                 asset_id=ids["other_asset"], related_sku_id=None, payload_json={},
                 reason="other", supersedes_id=None, actor_account_id=ids["account"],
                 request_id="other-request", before_digest="1" * 64,
-                after_digest="2" * 64,
+                after_digest="2" * 64, event_order=1,
             )
         )
     try:
@@ -249,6 +249,29 @@ def test_append_return_value_remains_readable_with_default_expire_on_commit(
 
     assert correction.account_id == ids["account"]
     assert correction.decision_type is CorrectionDecisionType.ASSET_INCLUDE
+
+
+def test_sqlite_assigns_transaction_local_event_order_and_database_created_at(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    factory, ids = correction_database
+    service = CatalogCorrectionService(
+        factory,
+        audit_service=AuditService(),
+        clock=lambda: datetime(2001, 1, 1, tzinfo=UTC),
+    )
+
+    first = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-order-one", command=_command(ids, asset_id=ids["asset"]),
+    )
+    second = service.append(
+        account_id=ids["account"], actor_account_id=ids["account"],
+        request_id="request-order-two", command=_command(ids, asset_id=ids["asset"]),
+    )
+
+    assert (first.event_order, second.event_order) == (2, 3)
+    assert first.created_at.year != 2001
 
 
 @pytest.mark.parametrize(

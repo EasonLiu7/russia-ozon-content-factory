@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Enum,
+    FetchedValue,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -373,7 +374,13 @@ class SnapshotSku(Base):
     minimum_order_quantity: Mapped[Decimal | None] = mapped_column(
         Numeric(18, 3), nullable=True
     )
-    source_position: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_position: Mapped[str | None] = mapped_column(
+        String(128),
+        nullable=True,
+        comment=(
+            "v1.1 reserved source metadata; not accepted from manifests and not identity/order"
+        ),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -508,6 +515,13 @@ class CatalogCorrection(Base):
             "account_id", "source_product_id", "snapshot_id", "id",
             name="uq_catalog_corrections_account_scope_id",
         ),
+        UniqueConstraint(
+            "event_order", name="uq_catalog_corrections_event_order"
+        ),
+        UniqueConstraint(
+            "account_id", "source_product_id", "snapshot_id", "supersedes_id",
+            name="uq_catalog_corrections_scope_supersedes",
+        ),
         CheckConstraint(
             "decision_type IN ('ASSET_INCLUDE', 'ASSET_EXCLUDE', 'ASSET_RECLASSIFY', "
             "'SKU_MAPPING_CONFIRM', 'SKU_MAPPING_REJECT', 'SKU_STATUS_CHANGE', "
@@ -601,6 +615,9 @@ class CatalogCorrection(Base):
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)
     before_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     after_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_order: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=FetchedValue()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
