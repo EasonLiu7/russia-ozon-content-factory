@@ -15,7 +15,7 @@ EXPECTED_TABLES = {"upload_batches", "upload_items"}
 def test_upload_storage_migration_revision_is_registered() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0003_upload_cleanup_claim_lease"
+    assert script.get_current_head() == "0004_catalog_snapshot_sku"
 
 
 def test_upload_storage_migration_creates_constraints_and_indexes(
