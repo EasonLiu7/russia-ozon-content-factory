@@ -406,7 +406,7 @@ function Get-SafePlanFiles {
     }
 }
 
-function Test-PlanGovernanceNames {
+function Get-PlanDeclarationModel {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
         [Parameter(Mandatory = $true)][string]$PlanPath
@@ -414,46 +414,72 @@ function Test-PlanGovernanceNames {
 
     $relativePath = ConvertTo-RelativePath $Root $PlanPath
     $content = Get-Content -Raw -Encoding UTF8 -LiteralPath $PlanPath
-    $legacyMatches = [regex]::Matches($content, '(?m)^###(?!#)\s+Task\s+\d+(?:\s|$)')
-    if ($legacyMatches.Count -gt 0) {
-        Add-GovernanceError 'TASK-NAME-001' $relativePath ([IO.Path]::GetFileName($PlanPath)) '将外部计划模板的 Task N 改写为完整工作包 ID；只改命名空间。'
-    }
-
     $frontMatter = Get-FrontMatter $PlanPath
-    if (-not $frontMatter.ContainsKey('main_task_id') -or [string]::IsNullOrWhiteSpace($frontMatter['main_task_id'])) { return }
-
-    $mainTaskId = $frontMatter['main_task_id']
+    $mainTaskId = if ($frontMatter.ContainsKey('main_task_id')) { [string]$frontMatter['main_task_id'] } else { '' }
     $escapedMainTaskId = [regex]::Escape($mainTaskId)
-    $validWorkPackagePattern = '(?<![A-Za-z0-9-])(' + $escapedMainTaskId + '-WP\d{2})(?![A-Za-z0-9-])'
+    $validWorkPackagePattern = '^' + $escapedMainTaskId + '-WP\d{2}$'
+    $validStepPattern = '^' + $escapedMainTaskId + '-WP\d{2}-ST\d{2}$'
+    $workPackageTokenPattern = '(?<![A-Za-z0-9-])(P\d+-S\d+-T\d+-WP\d+)(?![A-Za-z0-9-])'
+    $stepTokenPattern = '(?<![A-Za-z0-9-])(P\d+-S\d+-T\d+-WP\d+-ST\d+)(?![A-Za-z0-9-])'
     $governanceTokenPattern = '(?<![A-Za-z0-9-])(?:P\d+-S\d+-T\d+(?:-WP\d+(?:-ST\d+)?)?|T\d+|WP\d+|ST\d+|Task\s+\d+)(?![A-Za-z0-9-])'
-    $declaredWorkPackages = @{}
+    $workPackages = [System.Collections.Generic.List[string]]::new()
+    $steps = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($headingMatch in [regex]::Matches($content, '(?m)^###(?!#)\s+(.+?)\s*$')) {
-        $heading = $headingMatch.Groups[1].Value
-        if ($heading -match '^Task\s+\d+(?:\s|$)') { continue }
-        $workPackageMatch = [regex]::Match($heading, $validWorkPackagePattern)
-        if ($workPackageMatch.Success) {
-            $declaredWorkPackages[$workPackageMatch.Groups[1].Value] = $true
+    foreach ($headingMatch in [regex]::Matches($content, '(?m)^(#{1,6})\s+(.+?)\s*$')) {
+        $headingLevel = $headingMatch.Groups[1].Value.Length
+        $heading = $headingMatch.Groups[2].Value
+        if ($headingLevel -eq 3 -and $heading -match '^Task\s+\d+(?:\s|$)') {
+            Add-GovernanceError 'TASK-NAME-001' $relativePath ([IO.Path]::GetFileName($PlanPath)) '将外部计划模板的 Task N 改写为完整工作包 ID；只改命名空间。'
+            continue
         }
-        elseif ($heading -match $governanceTokenPattern) {
+
+        $workPackageMatches = [regex]::Matches($heading, $workPackageTokenPattern)
+        if ($workPackageMatches.Count -gt 0) {
+            foreach ($workPackageMatch in $workPackageMatches) {
+                $workPackageId = $workPackageMatch.Groups[1].Value
+                if ($headingLevel -ne 3) {
+                    Add-GovernanceError 'TASK-NAME-001' $relativePath $workPackageId '完整 WP ID 只能在 H3 标题中声明。'
+                }
+                elseif ($workPackageId -notmatch $validWorkPackagePattern) {
+                    Add-GovernanceError 'TASK-NAME-001' $relativePath $workPackageId 'H3 工作包必须使用与计划 main_task_id 一致的完整 <main_task_id>-WP<两位序号>。'
+                }
+                else {
+                    $workPackages.Add($workPackageId)
+                }
+            }
+        }
+        elseif ($headingLevel -eq 3 -and $heading -match $governanceTokenPattern) {
             Add-GovernanceError 'TASK-NAME-001' $relativePath $mainTaskId 'H3 工作包必须使用完整 <main_task_id>-WP<两位序号>；普通说明标题可不含治理 ID。'
         }
     }
 
-    foreach ($stepMatch in [regex]::Matches($content, '(?<![A-Za-z0-9-])P\d+-S\d+-T\d+-WP\d+-ST\d+(?![A-Za-z0-9-])')) {
-        $stepId = $stepMatch.Value
-        if ($stepId -notmatch ('^' + $escapedMainTaskId + '-WP\d{2}-ST\d{2}$')) {
-            Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId '步骤必须使用完整 <work_package_id>-ST<两位序号>，且不得跨主任务。'
-            continue
+    foreach ($checkboxMatch in [regex]::Matches($content, ('(?m)^[ \t]*- \[[ xX]\][ \t]+\*\*' + $stepTokenPattern + '.*?\*\*[ \t]*$'))) {
+        $stepId = $checkboxMatch.Groups[1].Value
+        if ($stepId -notmatch $validStepPattern) {
+            Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId 'ST checkbox 声明必须使用与计划 main_task_id 一致的完整 <work_package_id>-ST<两位序号>。'
         }
-        $parentWorkPackage = $stepId.Substring(0, $stepId.LastIndexOf('-ST'))
-        if (-not $declaredWorkPackages.ContainsKey($parentWorkPackage)) {
-            Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId '步骤的父工作包必须先在同一计划中以 H3 声明。'
+        else {
+            $steps.Add($stepId)
         }
     }
 
-    foreach ($abbreviatedStep in [regex]::Matches($content, '(?<![A-Za-z0-9-])ST\d+(?![A-Za-z0-9-])')) {
-        Add-GovernanceError 'TASK-NAME-001' $relativePath $abbreviatedStep.Value '步骤不得使用 STxx 简称，必须使用完整 <work_package_id>-ST<两位序号>。'
+    $declaredWorkPackages = @{}
+    foreach ($workPackageId in $workPackages) { $declaredWorkPackages[$workPackageId] = $true }
+    foreach ($stepId in $steps) {
+        $parentWorkPackage = $stepId.Substring(0, $stepId.LastIndexOf('-ST'))
+        if (-not $declaredWorkPackages.ContainsKey($parentWorkPackage)) {
+            Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId 'ST checkbox 声明的父工作包必须在同一计划中以 H3 声明。'
+        }
+    }
+
+    return [PSCustomObject]@{
+        Path = $PlanPath
+        RelativePath = $relativePath
+        FrontMatter = $frontMatter
+        PlanType = if ($frontMatter.ContainsKey('type')) { [string]$frontMatter['type'] } else { '' }
+        MainTaskId = $mainTaskId
+        WorkPackages = @($workPackages | ForEach-Object { $_ })
+        Steps = @($steps | ForEach-Object { $_ })
     }
 }
 
@@ -466,8 +492,63 @@ function Test-PlanHeadings {
         return
     }
     if (-not (Test-Path -LiteralPath $safePlans.Path -PathType Container)) { return }
+
+    $models = [System.Collections.Generic.List[object]]::new()
+    $modelByPath = @{}
     foreach ($planPath in @(Get-SafePlanFiles -Root $Root -DirectoryPath $safePlans.Path)) {
-        Test-PlanGovernanceNames -Root $Root -PlanPath $planPath
+        $model = Get-PlanDeclarationModel -Root $Root -PlanPath $planPath
+        $models.Add($model)
+        $modelByPath[[IO.Path]::GetFullPath($model.Path).ToLowerInvariant()] = $model
+    }
+
+    foreach ($model in $models) {
+        $planMatter = $model.FrontMatter
+        if ($model.PlanType -eq 'stage-implementation-plan') {
+            if ($planMatter.ContainsKey('parent_plan')) {
+                Add-GovernanceError 'TASK-STATE-002' $model.RelativePath $model.MainTaskId '阶段根计划不得声明 parent_plan。'
+            }
+            continue
+        }
+
+        if ($model.PlanType -ne 'implementation-plan') { continue }
+        if (-not $planMatter.ContainsKey('parent_plan') -or [string]::IsNullOrWhiteSpace($planMatter['parent_plan'])) {
+            Add-GovernanceError 'TASK-STATE-002' $model.RelativePath $model.MainTaskId '正式独立计划必须声明 ProjectRoot 相对的 parent_plan。'
+            continue
+        }
+
+        $parentPlan = Resolve-SafeProjectPath -Root $Root -DeclaredPath $planMatter['parent_plan']
+        if ($null -ne $parentPlan.Code) {
+            Add-GovernanceError $parentPlan.Code $model.RelativePath $model.MainTaskId 'parent_plan 必须是 ProjectRoot 内无 reparse point 的相对路径，且不得包含 ..。'
+            continue
+        }
+
+        $parentRelativePath = ConvertTo-RelativePath $Root $parentPlan.Path
+        $parentKey = [IO.Path]::GetFullPath($parentPlan.Path).ToLowerInvariant()
+        $parentModel = if ($modelByPath.ContainsKey($parentKey)) { $modelByPath[$parentKey] } else { $null }
+        if (-not $parentRelativePath.StartsWith('docs/superpowers/plans/', [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetExtension($parentPlan.Path) -ine '.md' -or $parentPlan.Path -eq $model.Path -or $null -eq $parentModel -or $parentModel.PlanType -ne 'stage-implementation-plan') {
+            Add-GovernanceError 'TASK-STATE-002' $model.RelativePath $model.MainTaskId 'parent_plan 必须指向安全 plans 集合内存在、不同于当前计划且 type 为 stage-implementation-plan 的阶段根计划。'
+        }
+    }
+
+    $seenWorkPackages = @{}
+    $seenSteps = @{}
+    foreach ($model in $models) {
+        foreach ($workPackageId in $model.WorkPackages) {
+            if ($seenWorkPackages.ContainsKey($workPackageId)) {
+                Add-GovernanceError 'TASK-NAME-001' $model.RelativePath $workPackageId "完整 WP H3 声明必须在安全 plans 中唯一；首次声明于 $($seenWorkPackages[$workPackageId])。"
+            }
+            else {
+                $seenWorkPackages[$workPackageId] = $model.RelativePath
+            }
+        }
+        foreach ($stepId in $model.Steps) {
+            if ($seenSteps.ContainsKey($stepId)) {
+                Add-GovernanceError 'TASK-NAME-001' $model.RelativePath $stepId "完整 ST checkbox 声明必须在安全 plans 中唯一；首次声明于 $($seenSteps[$stepId])。"
+            }
+            else {
+                $seenSteps[$stepId] = $model.RelativePath
+            }
+        }
     }
 }
 
@@ -502,14 +583,55 @@ function Test-StatusProjection {
     $safeSource = Resolve-SafeProjectPath -Root $Root -DeclaredPath $sourceRelative
     if ($null -ne $safeSource.Code) { Add-GovernanceError $safeSource.Code $sourceRelative '06-当前阶段实施真源' '移除 reparse point。' }
     elseif (Test-Path -LiteralPath $safeSource.Path -PathType Leaf) {
+        $sourceContent = Get-Content -Raw -Encoding UTF8 -LiteralPath $safeSource.Path
         $sourceMatter = Get-FrontMatter $safeSource.Path
         $expectedStage = [string](Get-PropertyValue $Registry 'current_stage_id')
         $expectedMain = [string](Get-PropertyValue $Registry 'current_main_task_id')
         if ($null -eq (Get-PropertyValue $Registry 'current_stage_id')) { $expectedStage = 'null' }
         if ($null -eq (Get-PropertyValue $Registry 'current_main_task_id')) { $expectedMain = 'null' }
         $expectedRevision = [string](Get-PropertyValue $Registry 'revision')
-        if ($sourceMatter['current_stage_id'] -ne $expectedStage -or $sourceMatter['current_main_task_id'] -ne $expectedMain -or $sourceMatter['registry_revision'] -ne $expectedRevision) {
+        $registryTasks = @(Get-PropertyValue $Registry 'main_tasks' | ForEach-Object { $_ })
+        $expectedStatus = 'null'
+        if ($expectedMain -ne 'null') {
+            $currentTask = @($registryTasks | Where-Object { [string](Get-PropertyValue $_ 'id') -eq $expectedMain }) | Select-Object -First 1
+            if ($null -ne $currentTask) { $expectedStatus = [string](Get-PropertyValue $currentTask 'status') }
+        }
+        if ($sourceMatter['current_stage_id'] -ne $expectedStage -or $sourceMatter['current_main_task_id'] -ne $expectedMain -or $sourceMatter['registry_revision'] -ne $expectedRevision -or -not $sourceMatter.ContainsKey('status') -or $sourceMatter['status'] -ne $expectedStatus) {
             Add-GovernanceError 'TASK-STATE-002' $sourceRelative '06-当前阶段实施真源' '使 06 frontmatter 与任务登记表投影一致。'
+        }
+
+        $expectedTaskStatuses = @{}
+        foreach ($task in $registryTasks) {
+            $expectedTaskStatuses[[string](Get-PropertyValue $task 'id')] = [string](Get-PropertyValue $task 'status')
+        }
+        $projectedTaskStatuses = @{}
+        $projectionValid = $true
+        $statusAlternation = (@($script:KnownStatuses | ForEach-Object { [regex]::Escape($_) }) -join '|')
+        foreach ($line in @($sourceContent -split '\r?\n' | Where-Object { $_ -match '^TASK-STATUS-PROJECTION(?:[ \t]*\||$)' })) {
+            $projectionMatch = [regex]::Match($line, ('^TASK-STATUS-PROJECTION \| (P\d+-S\d{2}-T\d{2}) \| (' + $statusAlternation + ')$'))
+            if (-not $projectionMatch.Success) {
+                $projectionValid = $false
+                continue
+            }
+            $projectedTaskId = $projectionMatch.Groups[1].Value
+            $projectedStatus = $projectionMatch.Groups[2].Value
+            if ($projectedTaskStatuses.ContainsKey($projectedTaskId)) {
+                $projectionValid = $false
+                continue
+            }
+            $projectedTaskStatuses[$projectedTaskId] = $projectedStatus
+        }
+        if ($projectedTaskStatuses.Count -ne $expectedTaskStatuses.Count) { $projectionValid = $false }
+        foreach ($taskId in $expectedTaskStatuses.Keys) {
+            if (-not $projectedTaskStatuses.ContainsKey($taskId) -or $projectedTaskStatuses[$taskId] -ne $expectedTaskStatuses[$taskId]) {
+                $projectionValid = $false
+            }
+        }
+        foreach ($taskId in $projectedTaskStatuses.Keys) {
+            if (-not $expectedTaskStatuses.ContainsKey($taskId)) { $projectionValid = $false }
+        }
+        if (-not $projectionValid) {
+            Add-GovernanceError 'TASK-STATE-002' $sourceRelative '06-当前阶段实施真源' '正文必须为登记表中的每个 main_task 保留且仅保留一行：TASK-STATUS-PROJECTION | <完整主任务ID> | <固定状态>。'
         }
     }
     else {
@@ -542,10 +664,10 @@ function Test-StatusProjection {
                 continue
             }
             if ($field -eq 'plan_path') {
-                Test-PlanGovernanceNames -Root $Root -PlanPath $safePath.Path
                 $planMatter = Get-FrontMatter $safePath.Path
+                $planRelativePath = ConvertTo-RelativePath $Root $safePath.Path
                 if (-not $planMatter.ContainsKey('stage_id') -or -not $planMatter.ContainsKey('main_task_id') -or -not $planMatter.ContainsKey('status') -or -not $planMatter.ContainsKey('status_updated_at') -or $planMatter['stage_id'] -ne [string](Get-PropertyValue $task 'parent_id') -or $planMatter['main_task_id'] -ne $taskId -or $planMatter['status'] -ne [string](Get-PropertyValue $task 'status') -or $planMatter['status_updated_at'] -ne [string](Get-PropertyValue $task 'status_updated_at')) {
-                    Add-GovernanceError 'TASK-STATE-002' (ConvertTo-RelativePath $Root $safePath.Path) $taskId '使独立计划 frontmatter 与任务登记表一致。'
+                    Add-GovernanceError 'TASK-STATE-002' $planRelativePath $taskId '使独立计划 frontmatter 与任务登记表一致。'
                 }
             }
         }

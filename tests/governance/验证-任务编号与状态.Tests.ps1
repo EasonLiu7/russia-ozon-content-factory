@@ -110,6 +110,71 @@ finally {
     }
 }
 
+$projectFailures = @()
+$registry = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Codex必读/task-registry.yaml') -Raw -Encoding UTF8 | ConvertFrom-Json
+$sourcePath = Join-Path $repositoryRoot 'Codex必读/06-当前阶段实施真源.md'
+$sourceText = Get-Content -LiteralPath $sourcePath -Raw -Encoding UTF8
+$sourceStatus = [regex]::Match($sourceText, '(?m)^status:\s*(.+?)\s*$').Groups[1].Value
+$currentTask = @($registry.main_tasks | Where-Object { $_.id -eq $registry.current_main_task_id })[0]
+if ($sourceStatus -ne $currentTask.status) {
+    $projectFailures += "06 status '$sourceStatus' must equal registry current task status '$($currentTask.status)'."
+}
+foreach ($task in $registry.main_tasks) {
+    $projectionPattern = '(?m)^TASK-STATUS-PROJECTION \| ' + [regex]::Escape($task.id) + ' \| ' + [regex]::Escape($task.status) + '$'
+    if ([regex]::Matches($sourceText, $projectionPattern).Count -ne 1) {
+        $projectFailures += "06 must contain exactly one canonical projection line for $($task.id)."
+    }
+}
+
+$expectedParentPlan = 'docs/superpowers/plans/2026-07-18-第一阶段子阶段01-资料接收入库与SKU选择.md'
+foreach ($relativePlan in @(
+    'docs/superpowers/plans/2026-07-18-P0-S01-T03-单账号认证权限与审计实施计划.md',
+    'docs/superpowers/plans/2026-07-19-P0-S01-T04-不可变对象存储与预签名上传实施计划.md'
+)) {
+    $planText = Get-Content -LiteralPath (Join-Path $repositoryRoot $relativePlan) -Raw -Encoding UTF8
+    if ($planText -notmatch ('(?m)^parent_plan:\s*' + [regex]::Escape($expectedParentPlan) + '\s*$')) {
+        $projectFailures += "$relativePlan must use a ProjectRoot-relative parent_plan."
+    }
+    if ($planText -match '(?:本|当前|相应)\s*Task') {
+        $projectFailures += "$relativePlan contains an ambiguous Task reference."
+    }
+}
+
+$storageSpecPath = 'docs/superpowers/specs/2026-07-19-P0-S01-T04-不可变对象存储与预签名上传设计.md'
+$storageSpec = Get-Content -LiteralPath (Join-Path $repositoryRoot $storageSpecPath) -Raw -Encoding UTF8
+if ($storageSpec -match 'P0-S01-T04-WP06') {
+    $projectFailures += 'T04 design spec must reference P0-S01-T06 instead of P0-S01-T04-WP06.'
+}
+foreach ($relativeSpec in @(
+    'docs/superpowers/specs/2026-07-18-P0-S01-T03-单账号认证权限与审计设计.md',
+    $storageSpecPath
+)) {
+    $specText = Get-Content -LiteralPath (Join-Path $repositoryRoot $relativeSpec) -Raw -Encoding UTF8
+    if ($specText -match '(?:本|当前|相应)\s*Task') {
+        $projectFailures += "$relativeSpec contains an ambiguous Task reference."
+    }
+}
+
+$architecture = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Codex必读/03-技术架构与目录说明.md') -Raw -Encoding UTF8
+if ($architecture -match '(?<!历史旧编号 )Task\s+2') {
+    $projectFailures += 'Codex必读/03 contains an active legacy Task 2 label.'
+}
+
+$governancePlan = Get-Content -LiteralPath (Join-Path $repositoryRoot 'docs/superpowers/plans/2026-07-20-P0-S01-T04-全局任务编号与状态一致性治理实施计划.md') -Raw -Encoding UTF8
+foreach ($step in 1..6) {
+    $stepId = 'P0-S01-T04-WP14-ST{0:D2}' -f $step
+    if ($governancePlan -notmatch ('(?m)^- \[x\] \*\*' + [regex]::Escape($stepId) + '：')) {
+        $projectFailures += "$stepId must be checked."
+    }
+}
+if ($governancePlan -match '(?m)^- \[x\] \*\*P0-S01-T04-WP15-ST') {
+    $projectFailures += 'WP15 must remain unchecked.'
+}
+
+if ($projectFailures.Count -gt 0) {
+    throw ($projectFailures -join [Environment]::NewLine)
+}
+
 $installedValidator = 'C:\Users\1\.codex\skills\ai-project-standard\scripts\验证-任务编号与状态.ps1'
 if (-not (Test-Path -LiteralPath $installedValidator -PathType Leaf)) {
     throw "Installed v1.2 validator is missing: $installedValidator"
