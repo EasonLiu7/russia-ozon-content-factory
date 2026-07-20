@@ -107,8 +107,17 @@ def test_canonicalize_source_url_requires_safe_absolute_https_and_removes_runtim
 
 @pytest.mark.parametrize(
     "value",
-    ["http://example.com/image.jpg", "//example.com/image.jpg",
-     "https://user:password@example.com/image.jpg", "https://not a valid host/image.jpg"],
+    [
+        "http://example.com/image.jpg",
+        "//example.com/image.jpg",
+        "https://user:password@example.com/image.jpg",
+        "https://not a valid host/image.jpg",
+        "https://example.com/%",
+        "https://example.com/%GG",
+        "https://example^.com/image.jpg",
+        "https://[2001:db8::1/image.jpg",
+        "https://example.com:99999/image.jpg",
+    ],
 )
 def test_canonicalize_source_url_fails_closed(value: str) -> None:
     with pytest.raises(CatalogManifestError) as captured:
@@ -130,6 +139,26 @@ def test_attributes_are_nfc_trimmed_sorted_and_do_not_mutate_input() -> None:
     ]
     assert original == before
     assert sku_attribute_digest(original) == sku_attribute_digest(list(reversed(original)))
+
+
+def test_manifest_persistence_is_stable_when_duplicate_semantic_attributes_are_reordered() -> None:
+    original = minimal_manifest()
+    product = original["product"]
+    assert isinstance(product, dict)
+    product["raw_attributes"] = [
+        {"name_zh": "颜色", "value_zh": "红色", "source_locator": "row-b"},
+        {"name_zh": "颜色", "value_zh": "红色", "source_locator": "row-a"},
+    ]
+    reordered = deepcopy(original)
+    reordered_product = reordered["product"]
+    assert isinstance(reordered_product, dict)
+    reordered_product["raw_attributes"].reverse()
+
+    canonical = canonicalize_manifest(original)
+    reordered_canonical = canonicalize_manifest(reordered)
+
+    assert canonical.persisted == reordered_canonical.persisted
+    assert canonical.semantic_digest == reordered_canonical.semantic_digest
 
 
 def test_manifest_is_strictly_validated_normalized_and_does_not_mutate_input() -> None:

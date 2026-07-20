@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 import unicodedata
@@ -23,6 +24,8 @@ _CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _PRICE_PATTERN = re.compile(r"^(0|[1-9][0-9]{0,11})(\.[0-9]{1,4})?$")
 _SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 _FILENAME_PATTERN = re.compile(r"^[^/\\]+$")
+_HOST_LABEL_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_INVALID_PERCENT_ESCAPE_PATTERN = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _ASSET_KINDS = {
     "product_image",
@@ -246,7 +249,12 @@ def _digest(value: object) -> str:
 
 def canonicalize_source_url(value: str) -> str:
     try:
-        if not isinstance(value, str) or not value or any(char.isspace() for char in value):
+        if (
+            not isinstance(value, str)
+            or not value
+            or any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in value)
+            or _INVALID_PERCENT_ESCAPE_PATTERN.search(value)
+        ):
             raise ValueError
         parsed = urlsplit(value)
         if parsed.scheme.casefold() != "https" or not parsed.hostname:
@@ -254,11 +262,20 @@ def canonicalize_source_url(value: str) -> str:
         if parsed.username is not None or parsed.password is not None:
             raise ValueError
         port = parsed.port
-        hostname = parsed.hostname.casefold()
-        netloc = hostname if port is None else f"{hostname}:{port}"
+        hostname = parsed.hostname
+        if ":" in hostname:
+            canonical_hostname = f"[{ipaddress.IPv6Address(hostname).compressed}]"
+        else:
+            canonical_hostname = hostname.encode("idna").decode("ascii").casefold()
+            if len(canonical_hostname) > 253 or any(
+                not _HOST_LABEL_PATTERN.fullmatch(label)
+                for label in canonical_hostname.split(".")
+            ):
+                raise ValueError
+        netloc = canonical_hostname if port is None else f"{canonical_hostname}:{port}"
         canonical = SplitResult("https", netloc, parsed.path or "/", "", "")
         return urlunsplit(canonical)
-    except (TypeError, ValueError) as error:
+    except (TypeError, UnicodeError, ValueError) as error:
         raise CatalogManifestError() from error
 
 
@@ -276,7 +293,12 @@ def canonicalize_attributes(items: Sequence[Mapping[str, object]]) -> list[dict[
         if attribute.source_locator is not None:
             item["source_locator"] = _text(attribute.source_locator)
         result.append(item)
-    return sorted(result, key=lambda item: _encoded((item["name_zh"], item["value_zh"])))
+    return sorted(
+        result,
+        key=lambda item: _encoded(
+            (item["name_zh"], item["value_zh"], item.get("source_locator", ""))
+        ),
+    )
 
 
 def _semantic_attributes(items: list[dict[str, object]]) -> list[dict[str, object]]:
