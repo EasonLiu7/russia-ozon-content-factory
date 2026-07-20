@@ -71,6 +71,24 @@ try {
             param($root, $encoding)
             [System.IO.File]::WriteAllText((Join-Path $root 'docs/superpowers/plans/P0-S01-T04.md'), '# 无 frontmatter', $encoding)
         } },
+        @{ Name = 'missing-plan-type'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-002'; Mutate = {
+            param($root, $encoding)
+            $planPath = Join-Path $root 'docs/superpowers/plans/P0-S01-T04.md'
+            $text = [System.IO.File]::ReadAllText($planPath, $encoding).Replace("type: implementation-plan`n", '')
+            [System.IO.File]::WriteAllText($planPath, $text, $encoding)
+        } },
+        @{ Name = 'unknown-plan-type'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-002'; Mutate = {
+            param($root, $encoding)
+            $planPath = Join-Path $root 'docs/superpowers/plans/P0-S01-T04.md'
+            $text = [System.IO.File]::ReadAllText($planPath, $encoding).Replace('type: implementation-plan', 'type: unknown-plan')
+            [System.IO.File]::WriteAllText($planPath, $text, $encoding)
+        } },
+        @{ Name = 'duplicate-plain-bold-step'; ExpectedExitCode = 1; ExpectedCode = 'TASK-NAME-001'; Mutate = {
+            param($root, $encoding)
+            $planPath = Join-Path $root 'docs/superpowers/plans/P0-S01-T04.md'
+            $text = [System.IO.File]::ReadAllText($planPath, $encoding) + "`n### P0-S01-T04-WP01：测试工作包`n`n**P0-S01-T04-WP01-ST01：首次声明**`n`n**P0-S01-T04-WP01-ST01：重复声明**`n"
+            [System.IO.File]::WriteAllText($planPath, $text, $encoding)
+        } },
         @{ Name = 'dangling-current-main-task'; ExpectedExitCode = 1; ExpectedCode = 'TASK-ID-003'; Mutate = {
             param($root, $encoding)
             $registryPath = Join-Path $root 'Codex必读/task-registry.yaml'
@@ -103,6 +121,22 @@ try {
         & $case.Mutate $caseProject $utf8
         Invoke-ValidatorCase -Name $case.Name -FixturePath $caseProject -ExpectedExitCode $case.ExpectedExitCode -ExpectedCode $case.ExpectedCode
     }
+
+    $realPlanCase = Join-Path $temporaryRoot 'real-t04-duplicate-plain-bold-step'
+    New-Item -ItemType Directory -Force -Path $realPlanCase | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $repositoryRoot 'Codex必读') (Join-Path $realPlanCase 'Codex必读')
+    New-Item -ItemType Directory -Force -Path (Join-Path $realPlanCase 'docs/superpowers') | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $repositoryRoot 'docs/superpowers/plans') (Join-Path $realPlanCase 'docs/superpowers/plans')
+    Copy-Item -Recurse -Force (Join-Path $repositoryRoot 'docs/acceptance') (Join-Path $realPlanCase 'docs/acceptance')
+    $realT04Path = Join-Path $realPlanCase 'docs/superpowers/plans/2026-07-19-P0-S01-T04-不可变对象存储与预签名上传实施计划.md'
+    $realT04Text = [System.IO.File]::ReadAllText($realT04Path, $utf8)
+    $plainBoldSteps = [regex]::Matches($realT04Text, '(?m)^[ \t]*\*\*(P0-S01-T04-WP\d{2}-ST\d{2})：.*?\*\*[ \t]*$')
+    if ($plainBoldSteps.Count -ne 39) {
+        throw "Real T04 plan must contain exactly 39 plain-bold ST declarations, got $($plainBoldSteps.Count)."
+    }
+    $duplicateStepId = $plainBoldSteps[0].Groups[1].Value
+    [System.IO.File]::WriteAllText($realT04Path, ($realT04Text + "`n**${duplicateStepId}：动态重复声明**`n"), $utf8)
+    Invoke-ValidatorCase -Name 'real-t04-duplicate-plain-bold-step' -FixturePath $realPlanCase -ExpectedExitCode 1 -ExpectedCode 'TASK-NAME-001'
 }
 finally {
     if (Test-Path -LiteralPath $temporaryRoot) {
@@ -189,4 +223,4 @@ if ($projectValidatorBytes.Length -ne $installedValidatorBytes.Length -or
 
 Invoke-ValidatorCase -Name 'current-project-root' -FixturePath $repositoryRoot -ExpectedExitCode 0 -ExpectedCode $null
 
-Write-Output '13 governance fixtures and current project root passed'
+Write-Output '17 governance cases and current project root passed'

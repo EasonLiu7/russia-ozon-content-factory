@@ -406,6 +406,43 @@ function Get-SafePlanFiles {
     }
 }
 
+function Get-MarkdownDeclarationContent {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content)
+
+    $normalized = $Content.Replace("`r`n", "`n").Replace("`r", "`n")
+    $declarationLines = [System.Collections.Generic.List[string]]::new()
+    $insideFence = $false
+    $fenceCharacter = ''
+    $fenceLength = 0
+
+    foreach ($line in ($normalized -split "`n")) {
+        if (-not $insideFence) {
+            $opener = [regex]::Match($line, '^( {0,3})(`{3,}|~{3,})(.*)$')
+            if ($opener.Success) {
+                $fenceSequence = $opener.Groups[2].Value
+                $insideFence = $true
+                $fenceCharacter = $fenceSequence.Substring(0, 1)
+                $fenceLength = $fenceSequence.Length
+                continue
+            }
+            $declarationLines.Add($line)
+            continue
+        }
+
+        $closer = [regex]::Match($line, '^ {0,3}([`~]{3,})[ \t]*$')
+        if ($closer.Success) {
+            $closerSequence = $closer.Groups[1].Value
+            if ($closerSequence.Length -ge $fenceLength -and $closerSequence -eq ($fenceCharacter * $closerSequence.Length)) {
+                $insideFence = $false
+                $fenceCharacter = ''
+                $fenceLength = 0
+            }
+        }
+    }
+
+    return ($declarationLines -join "`n")
+}
+
 function Get-PlanDeclarationModel {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
@@ -414,6 +451,7 @@ function Get-PlanDeclarationModel {
 
     $relativePath = ConvertTo-RelativePath $Root $PlanPath
     $content = Get-Content -Raw -Encoding UTF8 -LiteralPath $PlanPath
+    $declarationContent = Get-MarkdownDeclarationContent -Content $content
     $frontMatter = Get-FrontMatter $PlanPath
     $mainTaskId = if ($frontMatter.ContainsKey('main_task_id')) { [string]$frontMatter['main_task_id'] } else { '' }
     $escapedMainTaskId = [regex]::Escape($mainTaskId)
@@ -425,7 +463,7 @@ function Get-PlanDeclarationModel {
     $workPackages = [System.Collections.Generic.List[string]]::new()
     $steps = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($headingMatch in [regex]::Matches($content, '(?m)^(#{1,6})\s+(.+?)\s*$')) {
+    foreach ($headingMatch in [regex]::Matches($declarationContent, '(?m)^(#{1,6})\s+(.+?)\s*$')) {
         $headingLevel = $headingMatch.Groups[1].Value.Length
         $heading = $headingMatch.Groups[2].Value
         if ($headingLevel -eq 3 -and $heading -match '^Task\s+\d+(?:\s|$)') {
@@ -453,13 +491,19 @@ function Get-PlanDeclarationModel {
         }
     }
 
-    foreach ($checkboxMatch in [regex]::Matches($content, ('(?m)^[ \t]*- \[[ xX]\][ \t]+\*\*' + $stepTokenPattern + '.*?\*\*[ \t]*$'))) {
-        $stepId = $checkboxMatch.Groups[1].Value
-        if ($stepId -notmatch $validStepPattern) {
-            Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId 'ST checkbox 声明必须使用与计划 main_task_id 一致的完整 <work_package_id>-ST<两位序号>。'
-        }
-        else {
-            $steps.Add($stepId)
+    $stepDeclarationPatterns = @(
+        ('(?m)^[ \t]*- \[[ xX]\][ \t]+\*\*' + $stepTokenPattern + '.*?\*\*[ \t]*$'),
+        ('(?m)^[ \t]*\*\*' + $stepTokenPattern + '.*?\*\*[ \t]*$')
+    )
+    foreach ($declarationPattern in $stepDeclarationPatterns) {
+        foreach ($stepMatch in [regex]::Matches($declarationContent, $declarationPattern)) {
+            $stepId = $stepMatch.Groups[1].Value
+            if ($stepId -notmatch $validStepPattern) {
+                Add-GovernanceError 'TASK-NAME-001' $relativePath $stepId 'ST 声明必须使用与计划 main_task_id 一致的完整 <work_package_id>-ST<两位序号>。'
+            }
+            else {
+                $steps.Add($stepId)
+            }
         }
     }
 
@@ -503,6 +547,10 @@ function Test-PlanHeadings {
 
     foreach ($model in $models) {
         $planMatter = $model.FrontMatter
+        if (-not $planMatter.ContainsKey('type') -or $model.PlanType -notin @('stage-implementation-plan', 'implementation-plan')) {
+            Add-GovernanceError 'TASK-STATE-002' $model.RelativePath $model.MainTaskId '每个安全 plan 必须声明 type，且仅允许 stage-implementation-plan 或 implementation-plan。'
+            continue
+        }
         if ($model.PlanType -eq 'stage-implementation-plan') {
             if ($planMatter.ContainsKey('parent_plan')) {
                 Add-GovernanceError 'TASK-STATE-002' $model.RelativePath $model.MainTaskId '阶段根计划不得声明 parent_plan。'
