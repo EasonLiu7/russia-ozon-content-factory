@@ -451,6 +451,10 @@ class SkuIdentityCandidate(Base):
             "AND decided_by_account_id IS NOT NULL AND decided_at IS NOT NULL)",
             name="ck_sku_identity_candidates_decision",
         ),
+        CheckConstraint(
+            "decided_by_account_id IS NULL OR decided_by_account_id = account_id",
+            name="ck_sku_identity_candidates_decider_account",
+        ),
         ForeignKeyConstraint(
             ["account_id", "source_product_id", "candidate_sku_id"],
             ["skus.account_id", "skus.source_product_id", "skus.id"],
@@ -519,6 +523,10 @@ class CatalogCorrection(Base):
             name="ck_catalog_corrections_target",
         ),
         CheckConstraint("length(trim(reason)) > 0", name="ck_catalog_corrections_reason"),
+        CheckConstraint(
+            "actor_account_id = account_id",
+            name="ck_catalog_corrections_actor_account",
+        ),
         ForeignKeyConstraint(
             ["account_id", "source_product_id"],
             ["source_products.account_id", "source_products.id"],

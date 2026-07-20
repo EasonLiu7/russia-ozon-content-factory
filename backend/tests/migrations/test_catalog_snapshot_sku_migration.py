@@ -71,6 +71,16 @@ def test_catalog_migration_creates_nine_tables_jsonb_constraints_and_indexes(
         "fk_snapshot_sku_assets_account_snapshot_snapshot_sku",
         "fk_snapshot_sku_assets_account_snapshot_asset",
     } <= {item["name"] for item in inspector.get_foreign_keys("snapshot_sku_assets")}
+    correction_columns = {
+        column["name"]: column for column in inspector.get_columns("catalog_corrections")
+    }
+    assert correction_columns["decision_type"]["type"].length == 19
+    assert "ck_catalog_corrections_actor_account" in {
+        item["name"] for item in inspector.get_check_constraints("catalog_corrections")
+    }
+    assert "ck_sku_identity_candidates_decider_account" in {
+        item["name"] for item in inspector.get_check_constraints("sku_identity_candidates")
+    }
 
 
 def test_catalog_migration_accepts_a_minimal_valid_graph(
@@ -90,6 +100,23 @@ def test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values(
 ) -> None:
     graph = _insert_minimal_graph(migrated_connection)
     other_account_id = _insert_account(migrated_connection)
+    second_sku_id = uuid4()
+    migrated_connection.execute(
+        text(
+            """INSERT INTO skus
+            (id, account_id, source_product_id, supplier_sku_id, identity_kind,
+             identity_value, identity_needs_review, lifecycle_status, last_seen_snapshot_id,
+             row_version)
+            VALUES (:id, :account_id, :source_product_id, 'sku-2', 'SUPPLIER_ID',
+                    'sku-2', false, 'ACTIVE', :snapshot_id, 1)"""
+        ),
+        {
+            "id": second_sku_id,
+            "account_id": graph["account_id"],
+            "source_product_id": graph["source_product_id"],
+            "snapshot_id": graph["snapshot_id"],
+        },
+    )
     bad_dimension_upload_item_id = uuid4()
     migrated_connection.execute(
         text(
@@ -107,6 +134,51 @@ def test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values(
         },
     )
     migrated_connection.commit()
+
+    with pytest.raises(DBAPIError):
+        migrated_connection.execute(
+            text(
+                """INSERT INTO sku_identity_candidates
+                (id, account_id, source_product_id, candidate_sku_id, existing_sku_id,
+                 reason, confidence, evidence_json, status, decided_by_account_id, decided_at)
+                VALUES (:id, :account_id, :source_product_id, :candidate_sku_id,
+                        :existing_sku_id, 'review', 1.0000, CAST('{}' AS JSONB),
+                        'CONFIRMED_SAME', :decided_by_account_id, CURRENT_TIMESTAMP)"""
+            ),
+            {
+                "id": uuid4(),
+                "account_id": graph["account_id"],
+                "source_product_id": graph["source_product_id"],
+                "candidate_sku_id": graph["sku_id"],
+                "existing_sku_id": second_sku_id,
+                "decided_by_account_id": other_account_id,
+            },
+        )
+    migrated_connection.rollback()
+
+    with pytest.raises(DBAPIError):
+        migrated_connection.execute(
+            text(
+                """INSERT INTO catalog_corrections
+                (id, account_id, source_product_id, snapshot_id, decision_type,
+                 sku_id, payload_json, reason, actor_account_id, request_id,
+                 before_digest, after_digest)
+                VALUES (:id, :account_id, :source_product_id, :snapshot_id,
+                        'SKU_STATUS_CHANGE', :sku_id, CAST('{}' AS JSONB), 'status review',
+                        :actor_account_id, 'request-cross-actor', :before, :after)"""
+            ),
+            {
+                "id": uuid4(),
+                "account_id": graph["account_id"],
+                "source_product_id": graph["source_product_id"],
+                "snapshot_id": graph["snapshot_id"],
+                "sku_id": graph["sku_id"],
+                "actor_account_id": other_account_id,
+                "before": "f" * 64,
+                "after": "0" * 64,
+            },
+        )
+    migrated_connection.rollback()
 
     with pytest.raises(DBAPIError):
         migrated_connection.execute(

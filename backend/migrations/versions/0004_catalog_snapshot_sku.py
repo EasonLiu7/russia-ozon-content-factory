@@ -346,6 +346,10 @@ def upgrade() -> None:
             "AND decided_by_account_id IS NOT NULL AND decided_at IS NOT NULL)",
             name="ck_sku_identity_candidates_decision",
         ),
+        sa.CheckConstraint(
+            "decided_by_account_id IS NULL OR decided_by_account_id = account_id",
+            name="ck_sku_identity_candidates_decider_account",
+        ),
         sa.ForeignKeyConstraint(
             ["account_id", "source_product_id", "candidate_sku_id"],
             ["skus.account_id", "skus.source_product_id", "skus.id"],
@@ -377,7 +381,7 @@ def upgrade() -> None:
         sa.Column("account_id", sa.Uuid(), nullable=False),
         sa.Column("source_product_id", sa.Uuid(), nullable=False),
         sa.Column("snapshot_id", sa.Uuid(), nullable=False),
-        sa.Column("decision_type", sa.String(length=21), nullable=False),
+        sa.Column("decision_type", sa.String(length=19), nullable=False),
         sa.Column("sku_id", sa.Uuid(), nullable=True),
         sa.Column("asset_id", sa.Uuid(), nullable=True),
         sa.Column("related_sku_id", sa.Uuid(), nullable=True),
@@ -414,6 +418,9 @@ def upgrade() -> None:
             name="ck_catalog_corrections_target",
         ),
         sa.CheckConstraint("length(trim(reason)) > 0", name="ck_catalog_corrections_reason"),
+        sa.CheckConstraint(
+            "actor_account_id = account_id", name="ck_catalog_corrections_actor_account"
+        ),
         sa.ForeignKeyConstraint(
             ["account_id", "source_product_id"],
             ["source_products.account_id", "source_products.id"],

@@ -161,6 +161,7 @@ def test_catalog_metadata_contains_required_uniques_checks_and_partial_index() -
             "ck_sku_identity_candidates_confidence",
             "ck_sku_identity_candidates_status",
             "ck_sku_identity_candidates_decision",
+            "ck_sku_identity_candidates_decider_account",
         },
         models.CatalogCorrection: {
             "ck_catalog_corrections_decision_type",
@@ -168,6 +169,7 @@ def test_catalog_metadata_contains_required_uniques_checks_and_partial_index() -
             "ck_catalog_corrections_not_self_superseding",
             "ck_catalog_corrections_target",
             "ck_catalog_corrections_reason",
+            "ck_catalog_corrections_actor_account",
         },
     }
     for model, names in expected_checks.items():
@@ -253,3 +255,21 @@ def test_asset_dimension_check_rejects_a_single_missing_dimension_under_sql_null
 
     assert "width_px IS NOT NULL" in sql
     assert "height_px IS NOT NULL" in sql
+
+
+def test_actor_and_decider_are_bound_to_the_row_account_and_enum_length_matches() -> None:
+    models = _models()
+    candidate_checks = _named_constraints(
+        models.SkuIdentityCandidate.__table__, CheckConstraint
+    )
+    correction_checks = _named_constraints(
+        models.CatalogCorrection.__table__, CheckConstraint
+    )
+
+    assert str(candidate_checks["ck_sku_identity_candidates_decider_account"].sqltext) == (
+        "decided_by_account_id IS NULL OR decided_by_account_id = account_id"
+    )
+    assert str(correction_checks["ck_catalog_corrections_actor_account"].sqltext) == (
+        "actor_account_id = account_id"
+    )
+    assert models.CatalogCorrection.__table__.c.decision_type.type.length == 19
