@@ -1,0 +1,6 @@
+{
+  "schema_version": 1, "revision": 1, "current_stage_id": "P0-S01", "current_main_task_id": "P0-S01-T04",
+  "tasks": [
+    { "id": "P0-S01-T04", "parent_id": "P0-S01", "status": "已验证待验收", "status_updated_at": "2026-07-20T01:00:00Z", "plan_path": "docs/superpowers/plans/P0-S01-T04.md", "acceptance_path": "docs/acceptance/P0-S01-T04.md", "status_history": [{ "from": null, "to": "草拟中", "at": "2026-07-20T00:00:00Z" }, { "from": "草拟中", "to": "待批准", "at": "2026-07-20T00:30:00Z" }, { "from": "待批准", "to": "已验证待验收", "at": "2026-07-20T01:00:00Z" }] }
+  ]
+}
