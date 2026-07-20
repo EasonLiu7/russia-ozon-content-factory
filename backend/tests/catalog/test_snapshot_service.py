@@ -20,6 +20,7 @@ from app.modules.catalog.models import (
     SnapshotSku,
     SnapshotSkuAsset,
     Sku,
+    SkuIdentityCandidate,
     SourceProduct,
 )
 from app.modules.catalog.repository import CatalogRepository
@@ -30,6 +31,7 @@ from app.modules.catalog.service import (
 )
 from app.modules.catalog.types import (
     CatalogErrorCode,
+    CandidateStatus,
     CaptureOutcome,
     SkuIdentityKind,
     SkuLifecycleStatus,
@@ -72,9 +74,11 @@ def _manifest(
     *,
     supplier_sku_name_zh: str | None = None,
     supplier_sku_id: str | None = "sku-1",
+    title_zh: str = "测试商品",
+    attribute_value: str = "红色",
 ) -> dict[str, object]:
     sku: dict[str, object] = {
-        "attributes": [{"name_zh": "颜色", "value_zh": "红色"}],
+        "attributes": [{"name_zh": "颜色", "value_zh": attribute_value}],
         "asset_client_ids": ["image-1"],
         "price_cny": "12.50",
         "minimum_order_quantity": 2,
@@ -92,7 +96,7 @@ def _manifest(
             "captured_at": "2026-07-20T00:00:00Z",
             "collector_version": "collector-1",
         },
-        "product": {"title_zh": "测试商品"},
+        "product": {"title_zh": title_zh},
         "skus": [sku],
         "assets": [
             {
@@ -418,6 +422,223 @@ def test_attribute_identity_is_exact_and_marked_for_review(
         assert sku.identity_kind is SkuIdentityKind.ATTRIBUTE_DIGEST
         assert sku.identity_needs_review is True
         assert sku.lifecycle_status is SkuLifecycleStatus.REVIEW_REQUIRED
+
+
+def test_latest_snapshot_marks_missing_sku_and_exact_reappearance_restores_it(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    service = CatalogSnapshotService(factory)
+
+    first_manifest = _manifest(supplier_sku_id="sku-old", title_zh="第一版")
+    first_batch = _confirmed_batch(factory, account_id, object_suffix="life-one")
+    first_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(first_manifest, first_batch.id)
+    )
+    first = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=first_attempt, manifest=first_manifest
+    )
+    with factory() as session:
+        old = session.scalar(select(Sku).where(Sku.supplier_sku_id == "sku-old"))
+        assert old is not None
+        old_id, first_version = old.id, old.row_version
+
+    second_manifest = _manifest(
+        supplier_sku_id="sku-new", title_zh="第二版", attribute_value="蓝色"
+    )
+    second_batch = _confirmed_batch(factory, account_id, object_suffix="life-two")
+    second_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(second_manifest, second_batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=second_attempt, manifest=second_manifest
+    )
+    with factory() as session:
+        missing = session.get(Sku, old_id)
+        assert missing is not None
+        assert missing.lifecycle_status is SkuLifecycleStatus.MISSING_LATEST
+        assert missing.last_seen_snapshot_id == first.snapshot_id
+        missing_version = missing.row_version
+        assert missing_version == first_version + 1
+
+    third_manifest = _manifest(supplier_sku_id="sku-old", title_zh="第三版")
+    third_batch = _confirmed_batch(factory, account_id, object_suffix="life-three")
+    third_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(third_manifest, third_batch.id)
+    )
+    third = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=third_attempt, manifest=third_manifest
+    )
+    with factory() as session:
+        restored = session.get(Sku, old_id)
+        assert restored is not None
+        assert restored.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert restored.last_seen_snapshot_id == third.snapshot_id
+        assert restored.row_version == missing_version + 1
+
+
+def test_changed_supplier_id_creates_pending_candidate_with_safe_evidence(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    service = CatalogSnapshotService(factory)
+    old_manifest = _manifest(supplier_sku_id="old-id", title_zh="旧版")
+    old_batch = _confirmed_batch(factory, account_id, object_suffix="candidate-old")
+    old_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(old_manifest, old_batch.id)
+    )
+    old_result = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=old_attempt, manifest=old_manifest
+    )
+
+    new_manifest = _manifest(supplier_sku_id="new-id", title_zh="新版")
+    new_batch = _confirmed_batch(factory, account_id, object_suffix="candidate-new")
+    new_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(new_manifest, new_batch.id)
+    )
+    new_result = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=new_attempt, manifest=new_manifest
+    )
+
+    with factory() as session:
+        old_sku = session.scalar(select(Sku).where(Sku.supplier_sku_id == "old-id"))
+        new_sku = session.scalar(select(Sku).where(Sku.supplier_sku_id == "new-id"))
+        candidate = session.scalar(select(SkuIdentityCandidate))
+        old_snapshot_sku = session.scalar(
+            select(SnapshotSku).where(SnapshotSku.snapshot_id == old_result.snapshot_id)
+        )
+        new_snapshot_sku = session.scalar(
+            select(SnapshotSku).where(SnapshotSku.snapshot_id == new_result.snapshot_id)
+        )
+        assert old_sku is not None and new_sku is not None and candidate is not None
+        assert candidate.snapshot_id == new_result.snapshot_id
+        assert candidate.candidate_sku_id == new_sku.id
+        assert candidate.existing_sku_id == old_sku.id
+        assert candidate.status is CandidateStatus.PENDING
+        assert candidate.evidence_json == {
+            "attributes_digest": old_snapshot_sku.attributes_digest,
+            "observed_supplier_sku_id_present": True,
+            "reason": "SUPPLIER_SKU_ID_CHANGED_EXACT_ATTRIBUTES",
+        }
+        assert "红色" not in str(candidate.evidence_json)
+        assert new_sku.lifecycle_status is SkuLifecycleStatus.REVIEW_REQUIRED
+        assert new_sku.identity_needs_review is True
+        assert old_snapshot_sku is not None and new_snapshot_sku is not None
+        assert old_snapshot_sku.sku_id == old_sku.id
+        assert new_snapshot_sku.sku_id == new_sku.id
+
+
+def test_retired_supplier_reappearance_uses_temporary_sku_and_keeps_retired_status(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    service = CatalogSnapshotService(factory)
+    old_manifest = _manifest(supplier_sku_id="retired-id", title_zh="退休前")
+    old_batch = _confirmed_batch(factory, account_id, object_suffix="retired-old")
+    old_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(old_manifest, old_batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=old_attempt, manifest=old_manifest
+    )
+    with factory.begin() as session:
+        retired = session.scalar(select(Sku).where(Sku.supplier_sku_id == "retired-id"))
+        assert retired is not None
+        retired.lifecycle_status = SkuLifecycleStatus.RETIRED_CONFIRMED
+        retired_id = retired.id
+
+    manifest = _manifest(supplier_sku_id="retired-id", title_zh="再次出现")
+    batch = _confirmed_batch(factory, account_id, object_suffix="retired-new")
+    attempt = service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
+    result = service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=attempt, manifest=manifest
+    )
+
+    with factory() as session:
+        retired = session.get(Sku, retired_id)
+        snapshot_sku = session.scalar(
+            select(SnapshotSku).where(SnapshotSku.snapshot_id == result.snapshot_id)
+        )
+        candidate = session.scalar(select(SkuIdentityCandidate))
+        temporary = session.get(Sku, snapshot_sku.sku_id) if snapshot_sku is not None else None
+        assert retired is not None
+        assert retired.lifecycle_status is SkuLifecycleStatus.RETIRED_CONFIRMED
+        assert temporary is not None and temporary.id != retired.id
+        assert temporary.supplier_sku_id is None
+        assert temporary.lifecycle_status is SkuLifecycleStatus.REVIEW_REQUIRED
+        assert candidate is not None
+        assert candidate.candidate_sku_id == temporary.id
+        assert candidate.existing_sku_id == retired.id
+        assert candidate.reason == "RETIRED_SKU_REAPPEARED"
+
+
+def test_retired_reappearance_appends_candidate_history_per_snapshot(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    service = CatalogSnapshotService(factory)
+    original = _manifest(supplier_sku_id="retired-history", title_zh="原始")
+    original_batch = _confirmed_batch(factory, account_id, object_suffix="history-original")
+    original_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(original, original_batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=original_attempt, manifest=original
+    )
+    with factory.begin() as session:
+        sku = session.scalar(select(Sku).where(Sku.supplier_sku_id == "retired-history"))
+        assert sku is not None
+        sku.lifecycle_status = SkuLifecycleStatus.RETIRED_CONFIRMED
+
+    snapshot_ids: list[UUID] = []
+    for number in (1, 2):
+        manifest = _manifest(
+            supplier_sku_id="retired-history", title_zh=f"再次出现-{number}"
+        )
+        batch = _confirmed_batch(factory, account_id, object_suffix=f"history-{number}")
+        attempt = service.begin_attempt(
+            account_id=account_id, command=_command(manifest, batch.id)
+        )
+        result = service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=attempt, manifest=manifest
+        )
+        snapshot_ids.append(result.snapshot_id)
+
+    with factory() as session:
+        candidates = list(
+            session.scalars(
+                select(SkuIdentityCandidate).order_by(SkuIdentityCandidate.created_at)
+            )
+        )
+        assert len(candidates) == 2
+        assert {candidate.snapshot_id for candidate in candidates} == set(snapshot_ids)
+        assert len({candidate.candidate_sku_id for candidate in candidates}) == 1
+        assert len({candidate.existing_sku_id for candidate in candidates}) == 1
+
+
+def test_one_manifest_cannot_resolve_two_observations_to_one_stable_sku(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest(supplier_sku_id="duplicate")
+    skus = manifest["skus"]
+    assert isinstance(skus, list)
+    skus.append(deepcopy(skus[0]))
+    batch = _confirmed_batch(factory, account_id, object_suffix="duplicate-stable")
+    service = CatalogSnapshotService(factory)
+    attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=attempt, manifest=manifest
+        )
+
+    assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(CaptureSnapshot)) == 0
+        assert session.scalar(select(func.count()).select_from(Sku)) == 0
 
 
 def test_existing_draft_digest_is_never_reused(

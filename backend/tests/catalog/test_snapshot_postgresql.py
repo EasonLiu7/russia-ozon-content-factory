@@ -17,7 +17,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.modules.accounts.models import Account
 from app.modules.catalog.canonicalization import canonicalize_manifest
 from app.modules.catalog import service as catalog_service_module
-from app.modules.catalog.models import Asset, CaptureAttempt, CaptureSnapshot, SnapshotSku, Sku
+from app.modules.catalog.models import (
+    Asset,
+    CaptureAttempt,
+    CaptureSnapshot,
+    SnapshotSku,
+    Sku,
+    SkuIdentityCandidate,
+)
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
     BeginCapture,
@@ -25,7 +32,12 @@ from app.modules.catalog.service import (
     CatalogSnapshotService,
     SnapshotResult,
 )
-from app.modules.catalog.types import CatalogErrorCode, CaptureOutcome, SnapshotStatus
+from app.modules.catalog.types import (
+    CatalogErrorCode,
+    CaptureOutcome,
+    SkuLifecycleStatus,
+    SnapshotStatus,
+)
 from app.modules.storage.models import (
     UploadBatch,
     UploadBatchStatus,
@@ -161,6 +173,113 @@ def test_concurrent_begin_creates_one_source_product(
         assert session.scalar(select(func.count()).select_from(Sku)) == 0
         from app.modules.catalog.models import SourceProduct
         assert session.scalar(select(func.count()).select_from(SourceProduct)) == 1
+
+
+def test_concurrent_lifecycle_compare_and_swap_has_one_winner(
+    postgresql_factory: sessionmaker[Session],
+) -> None:
+    factory = postgresql_factory
+    account_id = _account(factory)
+    manifest = _manifest(title="cas")
+    batch = _batch(factory, account_id, manifest)
+    service = CatalogSnapshotService(factory)
+    attempt = service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=attempt, manifest=manifest
+    )
+    with factory() as session:
+        sku = session.scalar(select(Sku).where(Sku.account_id == account_id))
+        assert sku is not None
+        sku_id, expected_version = sku.id, sku.row_version
+
+    barrier = Barrier(2)
+
+    def update_lifecycle() -> CatalogErrorCode | None:
+        try:
+            with factory.begin() as session:
+                barrier.wait(timeout=5)
+                CatalogRepository(session).update_sku_lifecycle(
+                    account_id=account_id,
+                    sku_id=sku_id,
+                    expected_row_version=expected_version,
+                    new_status=SkuLifecycleStatus.MISSING_LATEST,
+                    last_seen_snapshot_id=None,
+                )
+        except CatalogServiceError as error:
+            return error.code
+        return None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = [future.result(timeout=20) for future in [
+            executor.submit(update_lifecycle), executor.submit(update_lifecycle)
+        ]]
+
+    assert sorted(outcome is None for outcome in outcomes) == [False, True]
+    assert CatalogErrorCode.VERSION_CONFLICT in outcomes
+    with factory() as session:
+        stored = session.get(Sku, sku_id)
+        assert stored is not None and stored.row_version == expected_version + 1
+
+
+def test_concurrent_changed_supplier_id_converges_to_one_stable_sku(
+    postgresql_factory: sessionmaker[Session],
+) -> None:
+    factory = postgresql_factory
+    account_id = _account(factory)
+    original = _manifest(title="original", sha256="3" * 64)
+    original_batch = _batch(factory, account_id, original)
+    service = CatalogSnapshotService(factory)
+    original_attempt = service.begin_attempt(
+        account_id=account_id, command=_command(original, original_batch.id)
+    )
+    service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=original_attempt, manifest=original
+    )
+
+    manifests = [
+        _manifest(title=f"changed-{number}", sha256=str(number) * 64)
+        for number in (4, 5)
+    ]
+    for manifest in manifests:
+        skus = manifest["skus"]
+        assert isinstance(skus, list) and isinstance(skus[0], dict)
+        skus[0]["supplier_sku_id"] = "sku-changed"
+    batches = [_batch(factory, account_id, manifest) for manifest in manifests]
+    attempts = [
+        service.begin_attempt(account_id=account_id, command=_command(manifest, batch.id))
+        for manifest, batch in zip(manifests, batches, strict=True)
+    ]
+    barrier = Barrier(2)
+
+    def persist(index: int) -> SnapshotResult:
+        barrier.wait(timeout=5)
+        return CatalogSnapshotService(factory).persist_or_reuse_snapshot(
+            account_id=account_id,
+            attempt_id=attempts[index],
+            manifest=manifests[index],
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = [future.result(timeout=20) for future in [
+            executor.submit(persist, 0), executor.submit(persist, 1)
+        ]]
+
+    assert len({result.snapshot_id for result in results}) == 2
+    with factory() as session:
+        changed = list(
+            session.scalars(select(Sku).where(Sku.supplier_sku_id == "sku-changed"))
+        )
+        assert len(changed) == 1
+        candidates = list(
+            session.scalars(
+                select(SkuIdentityCandidate).where(
+                    SkuIdentityCandidate.candidate_sku_id == changed[0].id
+                )
+            )
+        )
+        assert 1 <= len(candidates) <= 2
 
 
 def test_concurrent_same_semantics_creates_one_confirmed_snapshot(

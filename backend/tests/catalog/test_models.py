@@ -59,6 +59,7 @@ def test_catalog_models_define_the_nine_approved_tables_and_scope_columns() -> N
             assert "id" in table.c
         assert "account_id" in table.c
     assert "source_product_id" in models.SnapshotSku.__table__.c
+    assert not models.SkuIdentityCandidate.__table__.c.snapshot_id.nullable
     assert {"account_id", "snapshot_id"} <= set(models.SnapshotSkuAsset.__table__.c.keys())
 
 
@@ -219,6 +220,7 @@ def test_scope_foreign_keys_are_named_composite_and_restrict_delete() -> None:
             "fk_snapshot_sku_assets_account_snapshot_asset",
         },
         models.SkuIdentityCandidate: {
+            "fk_sku_identity_candidates_account_source_snapshot",
             "fk_sku_identity_candidates_candidate_sku",
             "fk_sku_identity_candidates_existing_sku",
         },

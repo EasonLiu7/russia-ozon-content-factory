@@ -17,6 +17,13 @@ from app.modules.catalog.canonicalization import (
     canonicalize_source_url,
     sku_attribute_digest,
 )
+from app.modules.catalog.identity import (
+    IdentityDecisionKind,
+    ObservedSku,
+    SkuIdentityDecision,
+    SkuIdentityView,
+    resolve_sku_identity,
+)
 from app.modules.catalog.models import (
     Asset,
     CaptureAttempt,
@@ -24,15 +31,16 @@ from app.modules.catalog.models import (
     SnapshotSku,
     SnapshotSkuAsset,
     Sku,
+    SkuIdentityCandidate,
     SourceProduct,
 )
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.types import (
     AssetKind,
+    CandidateStatus,
     CatalogErrorCode,
     CaptureOutcome,
     MappingSource,
-    SkuIdentityKind,
     SkuLifecycleStatus,
     SnapshotStatus,
 )
@@ -381,6 +389,19 @@ class CatalogSnapshotService:
         raw_skus = canonical_manifest.get("skus")
         if not isinstance(raw_skus, list):
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        existing_skus = repository.skus_for_product(
+            account_id=account_id,
+            source_product_id=source.id,
+            for_update=True,
+        )
+        latest_digests = repository.snapshot_sku_attribute_digests_for_product(
+            account_id=account_id,
+            source_product_id=source.id,
+        )
+        sku_by_id = {sku.id: sku for sku in existing_skus}
+        identity_views = [
+            _identity_view(sku, latest_digests.get(sku.id)) for sku in existing_skus
+        ]
         used_sku_ids: set[UUID] = set()
         for raw_sku in raw_skus:
             if not isinstance(raw_sku, dict):
@@ -389,18 +410,41 @@ class CatalogSnapshotService:
             if not isinstance(attributes, list):
                 raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
             attributes_digest = sku_attribute_digest(attributes)
+            observed = ObservedSku(
+                supplier_sku_id=_optional_str(raw_sku.get("supplier_sku_id")),
+                attributes=_attribute_pairs(attributes),
+                attributes_digest=attributes_digest,
+            )
+            decision = resolve_sku_identity(observed, identity_views)
             sku = self._stable_sku(
                 session,
                 repository,
                 account_id=account_id,
                 source_product_id=source.id,
-                supplier_sku_id=_optional_str(raw_sku.get("supplier_sku_id")),
-                attributes_digest=attributes_digest,
+                snapshot_id=snapshot.id,
+                observed=observed,
+                decision=decision,
+                sku_by_id=sku_by_id,
             )
             if sku.id in used_sku_ids:
                 raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
             used_sku_ids.add(sku.id)
-            sku.last_seen_snapshot_id = snapshot.id
+            if sku.id not in sku_by_id:
+                if sku.last_seen_snapshot_id != snapshot.id:
+                    existing_skus.append(sku)
+                sku_by_id[sku.id] = sku
+                identity_views.append(_identity_view(sku, attributes_digest))
+            self._create_identity_candidates(
+                session,
+                repository,
+                account_id=account_id,
+                source_product_id=source.id,
+                snapshot_id=snapshot.id,
+                candidate_sku=sku,
+                decision=decision,
+                sku_by_id=sku_by_id,
+                attributes_digest=attributes_digest,
+            )
             snapshot_sku = SnapshotSku(
                 id=uuid4(), account_id=account_id, source_product_id=source.id,
                 snapshot_id=snapshot.id, sku_id=sku.id,
@@ -428,6 +472,33 @@ class CatalogSnapshotService:
                     )
                 )
         session.flush()
+        for sku in existing_skus:
+            if sku.lifecycle_status is SkuLifecycleStatus.RETIRED_CONFIRMED:
+                continue
+            last_seen_snapshot_id: UUID | None
+            if sku.id in used_sku_ids:
+                new_status = (
+                    SkuLifecycleStatus.REVIEW_REQUIRED
+                    if sku.identity_needs_review
+                    else SkuLifecycleStatus.ACTIVE
+                )
+                last_seen_snapshot_id = snapshot.id
+            elif sku.lifecycle_status in (
+                SkuLifecycleStatus.ACTIVE,
+                SkuLifecycleStatus.REVIEW_REQUIRED,
+            ):
+                new_status = SkuLifecycleStatus.MISSING_LATEST
+                last_seen_snapshot_id = sku.last_seen_snapshot_id
+            else:
+                continue
+            repository.update_sku_lifecycle(
+                account_id=account_id,
+                sku_id=sku.id,
+                expected_row_version=sku.row_version,
+                new_status=new_status,
+                last_seen_snapshot_id=last_seen_snapshot_id,
+            )
+        session.flush()
         snapshot.status = SnapshotStatus.CONFIRMED
         snapshot.confirmed_at = self._aware_now()
         session.flush()
@@ -440,40 +511,53 @@ class CatalogSnapshotService:
         *,
         account_id: UUID,
         source_product_id: UUID,
-        supplier_sku_id: str | None,
-        attributes_digest: str,
+        snapshot_id: UUID,
+        observed: ObservedSku,
+        decision: SkuIdentityDecision,
+        sku_by_id: dict[UUID, Sku],
     ) -> Sku:
-        if supplier_sku_id is not None:
+        if decision.kind is IdentityDecisionKind.REUSE_EXACT:
+            if decision.existing_sku_id is None:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+            existing = sku_by_id.get(decision.existing_sku_id)
+            if existing is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            return existing
+
+        supplier_sku_id = (
+            None
+            if decision.kind is IdentityDecisionKind.RETIRED_REAPPEARANCE
+            else observed.supplier_sku_id
+        )
+        if supplier_sku_id is None:
+            existing = repository.sku_by_attribute_digest(
+                account_id=account_id,
+                source_product_id=source_product_id,
+                attributes_digest=observed.attributes_digest,
+                for_update=True,
+            )
+            expected_constraint = "uq_skus_source_identity"
+        else:
             existing = repository.sku_by_supplier_id(
                 account_id=account_id,
                 source_product_id=source_product_id,
                 supplier_sku_id=supplier_sku_id,
                 for_update=True,
             )
-            identity_kind = SkuIdentityKind.SUPPLIER_ID
-            identity_value = supplier_sku_id
-            needs_review = False
-            lifecycle = SkuLifecycleStatus.ACTIVE
             expected_constraint = "ux_skus_account_source_supplier"
-        else:
-            existing = repository.sku_by_attribute_digest(
-                account_id=account_id,
-                source_product_id=source_product_id,
-                attributes_digest=attributes_digest,
-                for_update=True,
-            )
-            identity_kind = SkuIdentityKind.ATTRIBUTE_DIGEST
-            identity_value = attributes_digest
-            needs_review = True
-            lifecycle = SkuLifecycleStatus.REVIEW_REQUIRED
-            expected_constraint = "uq_skus_source_identity"
         if existing is not None:
             return existing
+        lifecycle = (
+            SkuLifecycleStatus.REVIEW_REQUIRED
+            if decision.needs_review
+            else SkuLifecycleStatus.ACTIVE
+        )
         sku = Sku(
             id=uuid4(), account_id=account_id, source_product_id=source_product_id,
-            supplier_sku_id=supplier_sku_id, identity_kind=identity_kind,
-            identity_value=identity_value, identity_needs_review=needs_review,
-            lifecycle_status=lifecycle, row_version=1,
+            supplier_sku_id=supplier_sku_id, identity_kind=decision.identity_kind,
+            identity_value=decision.identity_value,
+            identity_needs_review=decision.needs_review,
+            lifecycle_status=lifecycle, last_seen_snapshot_id=snapshot_id, row_version=1,
         )
         try:
             with session.begin_nested():
@@ -493,7 +577,7 @@ class CatalogSnapshotService:
                 else repository.sku_by_attribute_digest(
                     account_id=account_id,
                     source_product_id=source_product_id,
-                    attributes_digest=attributes_digest,
+                    attributes_digest=observed.attributes_digest,
                     for_update=True,
                 )
             )
@@ -501,6 +585,66 @@ class CatalogSnapshotService:
                 raise
             return winner
         return sku
+
+    @staticmethod
+    def _create_identity_candidates(
+        session: Session,
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        candidate_sku: Sku,
+        decision: SkuIdentityDecision,
+        sku_by_id: dict[UUID, Sku],
+        attributes_digest: str,
+    ) -> None:
+        if decision.kind not in (
+            IdentityDecisionKind.CREATE_WITH_CANDIDATE,
+            IdentityDecisionKind.RETIRED_REAPPEARANCE,
+        ):
+            return
+        reason = (
+            "RETIRED_SKU_REAPPEARED"
+            if decision.kind is IdentityDecisionKind.RETIRED_REAPPEARANCE
+            else "SUPPLIER_SKU_ID_CHANGED_EXACT_ATTRIBUTES"
+        )
+        for existing_sku_id in decision.candidate_existing_sku_ids:
+            existing = sku_by_id.get(existing_sku_id)
+            if (
+                existing is None
+                or existing.id == candidate_sku.id
+                or existing.account_id != account_id
+                or existing.source_product_id != source_product_id
+            ):
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            current = repository.identity_candidate_for_snapshot_pair(
+                account_id=account_id,
+                source_product_id=source_product_id,
+                snapshot_id=snapshot_id,
+                candidate_sku_id=candidate_sku.id,
+                existing_sku_id=existing.id,
+            )
+            if current is not None:
+                continue
+            session.add(
+                SkuIdentityCandidate(
+                    id=uuid4(),
+                    account_id=account_id,
+                    source_product_id=source_product_id,
+                    snapshot_id=snapshot_id,
+                    candidate_sku_id=candidate_sku.id,
+                    existing_sku_id=existing.id,
+                    reason=reason,
+                    confidence=Decimal("1.0000"),
+                    evidence_json={
+                        "attributes_digest": attributes_digest,
+                        "observed_supplier_sku_id_present": True,
+                        "reason": reason,
+                    },
+                    status=CandidateStatus.PENDING,
+                )
+            )
 
     def _aware_now(self) -> datetime:
         value = self._clock()
@@ -525,3 +669,28 @@ def _optional_int(value: object) -> int | None:
 
 def _optional_decimal(value: object) -> Decimal | None:
     return Decimal(str(value)) if value is not None else None
+
+
+def _identity_view(sku: Sku, latest_digest: str | None) -> SkuIdentityView:
+    return SkuIdentityView(
+        id=sku.id,
+        supplier_sku_id=sku.supplier_sku_id,
+        identity_kind=sku.identity_kind,
+        identity_value=sku.identity_value,
+        identity_needs_review=sku.identity_needs_review,
+        lifecycle_status=sku.lifecycle_status,
+        latest_attributes_digest=latest_digest,
+    )
+
+
+def _attribute_pairs(attributes: list[object]) -> tuple[tuple[str, str], ...]:
+    pairs: list[tuple[str, str]] = []
+    for attribute in attributes:
+        if not isinstance(attribute, dict):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        name = attribute.get("name_zh")
+        value = attribute.get("value_zh")
+        if not isinstance(name, str) or not isinstance(value, str):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        pairs.append((name, value))
+    return tuple(pairs)

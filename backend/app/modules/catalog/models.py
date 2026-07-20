@@ -430,7 +430,7 @@ class SkuIdentityCandidate(Base):
     __tablename__ = "sku_identity_candidates"
     __table_args__ = (
         UniqueConstraint(
-            "source_product_id", "candidate_sku_id", "existing_sku_id",
+            "source_product_id", "snapshot_id", "candidate_sku_id", "existing_sku_id",
             name="uq_sku_identity_candidates_pair",
         ),
         CheckConstraint(
@@ -456,6 +456,16 @@ class SkuIdentityCandidate(Base):
             name="ck_sku_identity_candidates_decider_account",
         ),
         ForeignKeyConstraint(
+            ["account_id", "source_product_id", "snapshot_id"],
+            [
+                "capture_snapshots.account_id",
+                "capture_snapshots.source_product_id",
+                "capture_snapshots.id",
+            ],
+            name="fk_sku_identity_candidates_account_source_snapshot",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["account_id", "source_product_id", "candidate_sku_id"],
             ["skus.account_id", "skus.source_product_id", "skus.id"],
             name="fk_sku_identity_candidates_candidate_sku", ondelete="RESTRICT",
@@ -475,6 +485,7 @@ class SkuIdentityCandidate(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     source_product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     candidate_sku_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     existing_sku_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)

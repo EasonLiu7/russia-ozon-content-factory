@@ -321,6 +321,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("account_id", sa.Uuid(), nullable=False),
         sa.Column("source_product_id", sa.Uuid(), nullable=False),
+        sa.Column("snapshot_id", sa.Uuid(), nullable=False),
         sa.Column("candidate_sku_id", sa.Uuid(), nullable=False),
         sa.Column("existing_sku_id", sa.Uuid(), nullable=False),
         sa.Column("reason", sa.String(length=500), nullable=False),
@@ -351,6 +352,11 @@ def upgrade() -> None:
             name="ck_sku_identity_candidates_decider_account",
         ),
         sa.ForeignKeyConstraint(
+            ["account_id", "source_product_id", "snapshot_id"],
+            ["capture_snapshots.account_id", "capture_snapshots.source_product_id", "capture_snapshots.id"],
+            name="fk_sku_identity_candidates_account_source_snapshot", ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
             ["account_id", "source_product_id", "candidate_sku_id"],
             ["skus.account_id", "skus.source_product_id", "skus.id"],
             name="fk_sku_identity_candidates_candidate_sku", ondelete="RESTRICT",
@@ -366,7 +372,7 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name="pk_sku_identity_candidates"),
         sa.UniqueConstraint(
-            "source_product_id", "candidate_sku_id", "existing_sku_id",
+            "source_product_id", "snapshot_id", "candidate_sku_id", "existing_sku_id",
             name="uq_sku_identity_candidates_pair",
         ),
     )

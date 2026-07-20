@@ -126,6 +126,32 @@ def test_catalog_migration_creates_nine_tables_jsonb_constraints_and_indexes(
     assert "ck_sku_identity_candidates_decider_account" in {
         item["name"] for item in inspector.get_check_constraints("sku_identity_candidates")
     }
+    candidate_columns = {
+        column["name"]: column
+        for column in inspector.get_columns("sku_identity_candidates")
+    }
+    assert candidate_columns["snapshot_id"]["nullable"] is False
+    candidate_foreign_keys = {
+        item["name"]: item
+        for item in inspector.get_foreign_keys("sku_identity_candidates")
+    }
+    assert (
+        candidate_foreign_keys["fk_sku_identity_candidates_account_source_snapshot"][
+            "referred_columns"
+        ]
+        == ["account_id", "source_product_id", "id"]
+    )
+    candidate_unique = next(
+        item
+        for item in inspector.get_unique_constraints("sku_identity_candidates")
+        if item["name"] == "uq_sku_identity_candidates_pair"
+    )
+    assert candidate_unique["column_names"] == [
+        "source_product_id",
+        "snapshot_id",
+        "candidate_sku_id",
+        "existing_sku_id",
+    ]
 
 
 def test_catalog_migration_accepts_a_minimal_valid_graph(
@@ -184,9 +210,10 @@ def test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values(
         migrated_connection.execute(
             text(
                 """INSERT INTO sku_identity_candidates
-                (id, account_id, source_product_id, candidate_sku_id, existing_sku_id,
+                (id, account_id, source_product_id, snapshot_id,
+                 candidate_sku_id, existing_sku_id,
                  reason, confidence, evidence_json, status, decided_by_account_id, decided_at)
-                VALUES (:id, :account_id, :source_product_id, :candidate_sku_id,
+                VALUES (:id, :account_id, :source_product_id, :snapshot_id, :candidate_sku_id,
                         :existing_sku_id, 'review', 1.0000, CAST('{}' AS JSONB),
                         'CONFIRMED_SAME', :decided_by_account_id, CURRENT_TIMESTAMP)"""
             ),
@@ -194,6 +221,7 @@ def test_catalog_migration_rejects_cross_scope_duplicate_and_invalid_values(
                 "id": uuid4(),
                 "account_id": graph["account_id"],
                 "source_product_id": graph["source_product_id"],
+                "snapshot_id": graph["snapshot_id"],
                 "candidate_sku_id": graph["sku_id"],
                 "existing_sku_id": second_sku_id,
                 "decided_by_account_id": other_account_id,
