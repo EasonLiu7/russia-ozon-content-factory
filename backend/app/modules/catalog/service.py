@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -962,7 +964,20 @@ class CatalogCorrectionService:
                 event_order=event_order,
                 created_at=None,
             )
-            before_state = mapping_before or status_before or self._projection(
+            asset_audit_target = self._asset_audit_target(view, superseded)
+            before_state = mapping_before or status_before or (
+                self._asset_applicability_audit_descriptor(
+                    account_id=account_id,
+                    source_product_id=command.source_product_id,
+                    snapshot_id=command.snapshot_id,
+                    snapshot_skus=snapshot_skus,
+                    assets=assets,
+                    mappings=mappings,
+                    corrections=existing,
+                    target=asset_audit_target,
+                )
+                if asset_audit_target is not None
+                else self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -970,12 +985,25 @@ class CatalogCorrectionService:
                 assets=assets,
                 mappings=mappings,
                 corrections=existing,
+                )
             )
             after_corrections: list[CatalogCorrection | CorrectionView] = [
                 *existing,
                 view,
             ]
-            after_state = mapping_after or status_after or self._projection(
+            after_state = mapping_after or status_after or (
+                self._asset_applicability_audit_descriptor(
+                    account_id=account_id,
+                    source_product_id=command.source_product_id,
+                    snapshot_id=command.snapshot_id,
+                    snapshot_skus=snapshot_skus,
+                    assets=assets,
+                    mappings=mappings,
+                    corrections=after_corrections,
+                    target=asset_audit_target,
+                )
+                if asset_audit_target is not None
+                else self._projection(
                 account_id=account_id,
                 source_product_id=command.source_product_id,
                 snapshot_id=command.snapshot_id,
@@ -983,6 +1011,7 @@ class CatalogCorrectionService:
                 assets=assets,
                 mappings=mappings,
                 corrections=after_corrections,
+                )
             )
             correction = CatalogCorrection(
                 id=correction_id,
@@ -1425,6 +1454,113 @@ class CatalogCorrectionService:
             }
             for item in assignments
         ]
+
+    @staticmethod
+    def _asset_audit_target(
+        view: CorrectionView, superseded: CatalogCorrection | None
+    ) -> dict[str, str | None] | None:
+        asset_decisions = {
+            CorrectionDecisionType.ASSET_INCLUDE,
+            CorrectionDecisionType.ASSET_EXCLUDE,
+            CorrectionDecisionType.ASSET_RECLASSIFY,
+        }
+        target = superseded if view.decision_type is CorrectionDecisionType.CORRECTION_REVOKE else view
+        if target is None or target.decision_type not in asset_decisions:
+            return None
+        return {
+            "decision_type": target.decision_type.value,
+            "asset_id": str(target.asset_id) if target.asset_id is not None else None,
+            "sku_id": str(target.sku_id) if target.sku_id is not None else None,
+        }
+
+    @classmethod
+    def _asset_applicability_audit_descriptor(
+        cls,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        snapshot_skus: list[SnapshotSku],
+        assets: list[Asset],
+        mappings: list[SnapshotSkuAsset],
+        corrections: Sequence[CatalogCorrection | CorrectionView],
+        target: dict[str, str | None],
+    ) -> dict[str, object]:
+        snapshot_sku_by_id = {item.id: item for item in snapshot_skus}
+        if any(item.snapshot_sku_id not in snapshot_sku_by_id for item in mappings):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        correction_views = [
+            item if isinstance(item, CorrectionView) else _correction_view(item)
+            for item in corrections
+        ]
+        try:
+            assignments = compute_effective_asset_assignments(
+                snapshot_skus=[
+                    SnapshotSkuView(account_id, source_product_id, snapshot_id, item.sku_id)
+                    for item in snapshot_skus
+                ],
+                assets=[
+                    AssetView(account_id, source_product_id, snapshot_id, item.id, item.kind)
+                    for item in assets
+                ],
+                source_mappings=[
+                    SourceAssetMappingView(
+                        account_id,
+                        source_product_id,
+                        snapshot_id,
+                        snapshot_sku_by_id[item.snapshot_sku_id].sku_id,
+                        item.asset_id,
+                        item.mapping_source,
+                        item.is_effective_by_source,
+                    )
+                    for item in mappings
+                ],
+                corrections=correction_views,
+            )
+        except AssetApplicabilityError:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID) from None
+
+        digest = hashlib.sha256()
+        target_digest = hashlib.sha256()
+        effective_pair_count = 0
+        target_pair_count = 0
+        target_effective_pair_count = 0
+        for item in assignments:
+            row = {
+                "asset_id": str(item.asset_id),
+                "decision_id": str(item.decision_id) if item.decision_id else None,
+                "effective": item.effective,
+                "sku_id": str(item.sku_id),
+                "source": item.source.value,
+            }
+            encoded = json.dumps(row, sort_keys=True, separators=(",", ":")).encode()
+            digest.update(encoded)
+            digest.update(b"\n")
+            if item.effective:
+                effective_pair_count += 1
+            if str(item.asset_id) == target["asset_id"] and (
+                target["sku_id"] is None or str(item.sku_id) == target["sku_id"]
+            ):
+                target_pair_count += 1
+                target_digest.update(encoded)
+                target_digest.update(b"\n")
+                if item.effective:
+                    target_effective_pair_count += 1
+        return {
+            "version": 1,
+            "kind": "asset_applicability",
+            "scope": {
+                "source_product_id": str(source_product_id),
+                "snapshot_id": str(snapshot_id),
+            },
+            "decision_target": target,
+            "pair_count": len(assignments),
+            "effective_pair_count": effective_pair_count,
+            "effective_digest": digest.hexdigest(),
+            "target_pair_count": target_pair_count,
+            "target_effective_pair_count": target_effective_pair_count,
+            "target_effective_digest": target_digest.hexdigest(),
+        }
 
 
 def _constraint_name(error: IntegrityError) -> str | None:

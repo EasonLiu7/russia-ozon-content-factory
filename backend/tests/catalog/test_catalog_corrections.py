@@ -477,6 +477,186 @@ def test_mapping_audit_uses_the_bounded_candidate_edge_descriptor(
     }
 
 
+def test_asset_include_audit_is_bounded_for_exactly_101_effective_pairs(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    class CapturingAuditService(AuditService):
+        before: object | None = None
+        after: object | None = None
+
+        def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+            self.before = draft.before
+            self.after = draft.after
+            return super().append(session, draft)
+
+    factory, ids = correction_database
+    with factory.begin() as session:
+        for index in range(100):
+            sku_id = uuid4()
+            session.add(
+                Sku(
+                    id=sku_id,
+                    account_id=ids["account"],
+                    source_product_id=ids["product"],
+                    supplier_sku_id=f"bounded-{index}",
+                    identity_kind=SkuIdentityKind.SUPPLIER_ID,
+                    identity_value=f"bounded-{index}",
+                    identity_needs_review=False,
+                    lifecycle_status=SkuLifecycleStatus.ACTIVE,
+                )
+            )
+            session.add(
+                SnapshotSku(
+                    id=uuid4(),
+                    account_id=ids["account"],
+                    source_product_id=ids["product"],
+                    snapshot_id=ids["snapshot"],
+                    sku_id=sku_id,
+                    supplier_sku_id_observed=f"bounded-{index}",
+                    attributes_json=[],
+                    attributes_digest=f"{index:064x}",
+                )
+            )
+
+    audit = CapturingAuditService()
+    CatalogCorrectionService(factory, audit_service=audit).append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-bounded-101",
+        command=_command(ids, asset_id=ids["asset"]),
+    )
+
+    assert audit.before == {
+        "version": 1,
+        "kind": "asset_applicability",
+        "scope": {
+            "source_product_id": str(ids["product"]),
+            "snapshot_id": str(ids["snapshot"]),
+        },
+        "decision_target": {
+            "decision_type": CorrectionDecisionType.ASSET_INCLUDE.value,
+            "asset_id": str(ids["asset"]),
+            "sku_id": None,
+        },
+        "pair_count": 101,
+        "effective_pair_count": 0,
+        "effective_digest": audit.before["effective_digest"],
+        "target_pair_count": 101,
+        "target_effective_pair_count": 0,
+        "target_effective_digest": audit.before["target_effective_digest"],
+    }
+    assert isinstance(audit.after, dict)
+    assert audit.after["pair_count"] == 101
+    assert audit.after["effective_pair_count"] == 101
+    assert audit.after["target_effective_pair_count"] == 101
+    assert all(not isinstance(value, list) for value in audit.after.values())
+
+
+def test_asset_include_audit_streams_a_deterministic_10000_pair_digest(
+    correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
+) -> None:
+    class CapturingAuditService(AuditService):
+        received: list[object]
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.received = []
+
+        def append(self, session: Session, draft: AuditEventDraft) -> AuditEvent:
+            self.received.extend((draft.before, draft.after))
+            return super().append(session, draft)
+
+    factory, ids = correction_database
+    with factory.begin() as session:
+        for index in range(99):
+            sku_id = uuid4()
+            session.add(
+                Sku(
+                    id=sku_id,
+                    account_id=ids["account"],
+                    source_product_id=ids["product"],
+                    supplier_sku_id=f"large-sku-{index}",
+                    identity_kind=SkuIdentityKind.SUPPLIER_ID,
+                    identity_value=f"large-sku-{index}",
+                    identity_needs_review=False,
+                    lifecycle_status=SkuLifecycleStatus.ACTIVE,
+                )
+            )
+            session.add(
+                SnapshotSku(
+                    id=uuid4(),
+                    account_id=ids["account"],
+                    source_product_id=ids["product"],
+                    snapshot_id=ids["snapshot"],
+                    sku_id=sku_id,
+                    supplier_sku_id_observed=f"large-sku-{index}",
+                    attributes_json=[],
+                    attributes_digest=f"{index + 100:064x}",
+                )
+            )
+        for index in range(99):
+            session.add(
+                Asset(
+                    id=uuid4(),
+                    account_id=ids["account"],
+                    snapshot_id=ids["snapshot"],
+                    upload_item_id=uuid4(),
+                    client_id=f"large-asset-{index}",
+                    kind=AssetKind.SKU_IMAGE,
+                    object_key=f"object/large-{index}",
+                    sha256_hex=f"{index + 100:064x}",
+                    content_type="image/jpeg",
+                    byte_size=1,
+                )
+            )
+
+    audit = CapturingAuditService()
+    service = CatalogCorrectionService(factory, audit_service=audit)
+    service.append(
+        account_id=ids["account"],
+        actor_account_id=ids["account"],
+        request_id="request-bounded-10000",
+        command=_command(ids, asset_id=ids["asset"]),
+    )
+
+    assert len(audit.received) == 2
+    for descriptor in audit.received:
+        assert isinstance(descriptor, dict)
+        assert descriptor["pair_count"] == 10_000
+        assert all(not isinstance(value, list) for value in descriptor.values())
+    after = audit.received[1]
+    assert isinstance(after, dict)
+    assert after["target_pair_count"] == 100
+    assert after["target_effective_pair_count"] == 100
+
+    with factory() as session:
+        kwargs = {
+            "account_id": ids["account"],
+            "source_product_id": ids["product"],
+            "snapshot_id": ids["snapshot"],
+            "snapshot_skus": list(session.scalars(select(SnapshotSku).where(
+                SnapshotSku.snapshot_id == ids["snapshot"]
+            ))),
+            "assets": list(session.scalars(select(Asset).where(
+                Asset.snapshot_id == ids["snapshot"]
+            ))),
+            "mappings": list(session.scalars(select(SnapshotSkuAsset).where(
+                SnapshotSkuAsset.snapshot_id == ids["snapshot"]
+            ))),
+            "corrections": list(session.scalars(select(CatalogCorrection).where(
+                CatalogCorrection.snapshot_id == ids["snapshot"]
+            ))),
+            "target": {
+                "decision_type": CorrectionDecisionType.ASSET_INCLUDE.value,
+                "asset_id": str(ids["asset"]),
+                "sku_id": None,
+            },
+        }
+        first = service._asset_applicability_audit_descriptor(**kwargs)
+        second = service._asset_applicability_audit_descriptor(**kwargs)
+    assert first == second == after
+
+
 def test_mapping_candidate_update_rolls_back_when_audit_append_fails(
     correction_database: tuple[sessionmaker[Session], dict[str, UUID]],
 ) -> None:
