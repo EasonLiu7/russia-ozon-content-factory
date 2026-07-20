@@ -1,30 +1,30 @@
 ---
 stage: P0-S01
 task: P0-S01-T05
-version: 1.0
+version: 1.1
 risk: L3
-status: 本地已验证待PostgreSQL验证
+status: 已实施待验证
 date: 2026-07-20
-commit_range: 410f1a3..HEAD
+commit_range: 410f1a3..7632bbf
 ---
 
 # P0-S01-T05 商品快照 SKU 数据模型验证记录
 
 ## 验证结论
 
-商品清单规范化、稳定商品与 SKU 身份、不可变采集快照、素材映射、身份候选、生命周期乐观锁和追加式纠错已完成本地实现与回归。SQLite 领域测试、离线 PostgreSQL DDL、Ruff、mypy 和治理门禁通过；真实 PostgreSQL 条件测试因本机没有 Docker 且未设置专用测试库变量而跳过，因此当前结论是“本地已验证待 PostgreSQL 验证”，不能表述为 PostgreSQL 已通过。
+商品清单规范化、稳定商品与 SKU 身份、不可变采集快照、素材映射、真实身份候选决定、生命周期 CAS 与有效撤销、数据库事件总序和有界素材审计摘要已完成本地实现与回归。SQLite 领域测试、离线 PostgreSQL DDL、Ruff、mypy、治理门禁及独立整包复审通过；真实 PostgreSQL 条件测试因本机没有 Docker且未设置专用测试库变量而跳过，因此当前状态只能是“已实施待验证”，不能表述为 PostgreSQL 已通过或“已验证待验收”。
 
-主线程将在本提交后执行独立全分支审查。T05 仍为“实施中”，本记录不修改任务登记表或状态投影。
+纠正修正包 `c226b9f..7632bbf` 已经逐包审查并完成独立整包复审，最终 Critical/Important 为 0。任务登记表同步推进到“已实施待验证”，不进入 T06。
 
 ## 范围与非范围
 
-本次范围包括九张 catalog 表及 `0004_catalog_snapshot_sku` 迁移、1.1 清单严格校验与语义摘要、快照原子落库与复用、稳定 SKU 身份和候选、生命周期 CAS、SKU 素材适用性与追加式纠错，以及对应本地测试和文档。
+本次范围包括九张 catalog 表、`0004_catalog_snapshot_sku` 与追加 `0005_catalog_correction_event_order` 迁移、1.1 清单严格校验与语义摘要、快照原子落库与复用、稳定 SKU 身份和候选、候选确认/拒绝及图环门禁、生命周期 CAS/有效撤销、SKU 素材适用性、事件总序和有界追加式纠错，以及对应本地测试和文档。
 
 本次不包含导入 API、异步 SKU 拆分、制作配置、前端页面、OpenAI/Ozon 调用、云端部署、SSH、GitHub 操作、生产数据迁移或 T04 已确认对象清理。catalog 只读引用 T04 已确认上传记录和对象 key，不修改或删除上传批次、上传项目及对象存储内容。
 
 ## 提交范围
 
-提交范围使用 `410f1a3..HEAD`，包含实施计划提交之后、从下一提交 `52a4fbd` 开始直至本记录当前 `HEAD` 的全部 T05 实施与验证提交；这样不会因 Git 双点范围排除起点提交。
+提交范围使用 `410f1a3..7632bbf`，包含实施计划提交之后、从下一提交 `52a4fbd` 开始直至纠正修正包最终提交的全部 T05 实施与验证提交；这样不会因 Git 双点范围排除起点提交。
 
 - `52a4fbd` 启动 T05 实施。
 - `457b73e`、`c5186ba`、`c90cd3f` 完成并加固清单规范化与语义摘要。
@@ -32,7 +32,11 @@ commit_range: 410f1a3..HEAD
 - `7ff7e4f`、`d059204` 完成快照原子落库、复用与并发冲突收敛。
 - `5753f01`、`a1dd227` 完成稳定 SKU 身份、候选和商品范围内生命周期更新。
 - `855f1ab` 完成 SKU 素材范围和追加式审计纠错。
-- 本记录提交补齐素材集合缺失/额外的条件 PostgreSQL 测试、矩阵证据和项目文档。
+- `c226b9f` 加固数据库安全、并发与不可变边界；`9aa6531` 固化用户批准的纠正执行层修正方案。
+- `f2488a7` 追加 `0005`，建立事件总序、撤销数据库门禁和 PostgreSQL/SQLite 明确分层。
+- `5c3cc33` 落实真实映射候选决定、图环门禁和映射撤销。
+- `21b95c8`、`7bca296`、`7632bbf` 完成状态 CAS、有效撤销、连续撤销链所有权和自动更新后的基线分段。
+- `0debb54` 将素材纠正审计改为有界描述符与流式摘要，并覆盖 101/10,000 对。
 
 ## 需求追踪
 
@@ -44,20 +48,24 @@ commit_range: 410f1a3..HEAD
 | 身份候选只留证据并等待用户确认 | `test_sku_identity.py`、`test_snapshot_service.py`、`test_concurrent_changed_supplier_same_snapshot_creates_one_candidate_pair` |
 | 生命周期同预期版本仅一方成功 | `test_sku_lifecycle.py`、`test_concurrent_lifecycle_compare_and_swap_has_one_winner` |
 | 素材适用性和追加式纠错 | `test_asset_applicability.py`、`test_catalog_corrections.py` |
+| 可靠事件总序、严格撤销和非法 legacy 失败关闭 | `test_catalog_snapshot_sku_migration.py`、`test_asset_applicability.py`、条件 PostgreSQL trigger/sequence 测试 |
+| 定向候选决定、双出边/多节点环和撤销恢复 PENDING | `test_catalog_corrections.py` 的 mapping candidate/graph/revoke 用例 |
+| SKU 状态 CAS、连续撤销、非最新撤销及自动更新边界 | `test_catalog_corrections.py` 的 status chain/rollback/baseline 用例 |
+| 101 与 10,000 对有界素材审计和确定性流式摘要 | `test_asset_include_audit_is_bounded_for_exactly_101_effective_pairs`、`test_asset_include_audit_streams_a_deterministic_10000_pair_digest` |
 | T04 已确认上传只读引用 | `test_repository.py`、`test_snapshot_service.py`、`test_cleanup_uses_strict_seven_day_boundary_and_excludes_confirmed_and_cleaned` |
 
 ## 本地命令证据
 
 | 命令 | 结果 | 退出码 | 计时 |
 |---|---|---:|---:|
-| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/catalog` | `113 passed, 11 skipped in 1.90s` | 0 | 3.00s |
-| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/migrations` | `8 passed, 34 skipped in 0.30s` | 0 | 1.35s |
-| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q` | `391 passed, 57 skipped in 9.19s` | 0 | 10.64s |
-| `backend/.venv/Scripts/ruff.exe check --no-cache .` | `All checks passed!` | 0 | 0.06s |
-| `backend/.venv/Scripts/mypy.exe --cache-dir=NUL app` | `Success: no issues found in 37 source files` | 0 | 20.25s |
-| `backend/.venv/Scripts/alembic.exe upgrade head --sql` | 生成 `0001` 至 `0004_catalog_snapshot_sku` 的 PostgreSQL 离线 SQL 并提交事务 | 0 | 1.18s |
+| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/catalog`（从 `backend` 执行） | `146 passed, 11 skipped in 4.10s` | 0 | 4.10s |
+| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests/migrations`（从 `backend` 执行） | `11 passed, 40 skipped in 0.70s` | 0 | 0.70s |
+| `backend/.venv/Scripts/python.exe -m pytest -p no:cacheprovider -q tests`（从 `backend` 执行） | `427 passed, 63 skipped in 11.84s` | 0 | 11.84s |
+| `backend/.venv/Scripts/python.exe -m ruff check --no-cache backend/app backend/tests` | `All checks passed!` | 0 | — |
+| `backend/.venv/Scripts/python.exe -m mypy --no-incremental backend/app` | `Success: no issues found in 37 source files` | 0 | — |
+| `backend/.venv/Scripts/python.exe -m alembic upgrade head --sql`（从 `backend` 执行） | 生成 `0001` 至 `0005_catalog_correction_event_order` 的 PostgreSQL 离线 SQL | 0 | — |
 
-全量测试另以 `-rs` 复核跳过原因。其中 56 项为未配置 `MIGRATION_TEST_DATABASE_URL` 的 PostgreSQL 迁移、触发器、锁和并发测试，1 项为缺少固定 Compose MinIO 测试环境；两类 skip 都不计作集成通过。
+全量测试另以 `-rs` 复核跳过原因。其中 62 项为未配置 `MIGRATION_TEST_DATABASE_URL` 的 PostgreSQL 迁移、sequence/default、触发器、锁和并发测试，1 项为缺少固定 Compose MinIO 测试环境；两类 skip 都不计作集成通过。
 
 治理测试、`git diff --check` 和提交后工作区检查在本记录提交前后分别执行，结果见最终提交与工作包报告。
 
@@ -82,6 +90,7 @@ commit_range: 410f1a3..HEAD
 - `0004` 九张表、复合外键和检查约束的真实安装结果。
 - `base -> head -> base -> head` 迁移往返。
 - PL/pgSQL 快照、子记录和纠错触发器。
+- `0005` sequence/default/RETURNING、全局 `event_order` 唯一约束、非法 legacy 失败关闭和 supersede INSERT trigger。
 - 语义快照、供应商 SKU 和身份候选的并发唯一冲突收敛。
 - `row_version` CAS 的真实并发竞争。
 - 重复撤销的行锁竞争。
