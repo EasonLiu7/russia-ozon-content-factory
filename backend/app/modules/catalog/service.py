@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -11,6 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.modules.audit.service import AuditEventDraft, AuditService, canonical_digest
+from app.modules.catalog.applicability import (
+    AssetApplicabilityError,
+    AssetView,
+    CorrectionView,
+    SnapshotSkuView,
+    SourceAssetMappingView,
+    compute_effective_asset_assignments,
+)
 from app.modules.catalog.canonicalization import (
     CatalogManifestError,
     canonicalize_manifest,
@@ -28,6 +37,7 @@ from app.modules.catalog.models import (
     Asset,
     CaptureAttempt,
     CaptureSnapshot,
+    CatalogCorrection,
     SnapshotSku,
     SnapshotSkuAsset,
     Sku,
@@ -41,6 +51,7 @@ from app.modules.catalog.types import (
     CatalogErrorCode,
     CaptureOutcome,
     MappingSource,
+    CorrectionDecisionType,
     SkuLifecycleStatus,
     SnapshotStatus,
 )
@@ -48,6 +59,7 @@ from app.modules.storage.models import UploadBatch, UploadItem
 
 
 _LOWER_HEX_64 = re.compile(r"^[0-9a-f]{64}$")
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 _STABLE_FAILURE_CODES = {item.value for item in CatalogErrorCode}
 
 
@@ -67,6 +79,19 @@ class SnapshotResult:
     attempt_id: UUID
     snapshot_id: UUID
     reused: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AppendCorrection:
+    source_product_id: UUID
+    snapshot_id: UUID
+    decision_type: CorrectionDecisionType
+    sku_id: UUID | None
+    asset_id: UUID | None
+    related_sku_id: UUID | None
+    payload: Mapping[str, object]
+    reason: str
+    supersedes_id: UUID | None
 
 
 class CatalogServiceError(RuntimeError):
@@ -654,6 +679,373 @@ class CatalogSnapshotService:
         return value
 
 
+class CatalogCorrectionService:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        audit_service: AuditService | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._session_factory = session_factory
+        self._audit = audit_service or AuditService()
+        self._clock = clock or (lambda: datetime.now(UTC))
+
+    def append(
+        self,
+        *,
+        account_id: UUID,
+        actor_account_id: UUID,
+        request_id: str,
+        command: AppendCorrection,
+    ) -> CatalogCorrection:
+        if actor_account_id != account_id:
+            raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+        payload = dict(command.payload)
+        self._validate_contract(command, payload, request_id)
+        now = self._clock()
+        if now.tzinfo is None:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+
+        with self._session_factory.begin() as session:
+            repository = CatalogRepository(session)
+            source = repository.source_product_by_id(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+            )
+            snapshot = repository.snapshot_by_id(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+                for_update=True,
+            )
+            if source is None or snapshot is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            if snapshot.status is not SnapshotStatus.CONFIRMED:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+
+            sku = self._scoped_sku(repository, account_id, command, command.sku_id)
+            related_sku = self._scoped_sku(
+                repository, account_id, command, command.related_sku_id
+            )
+            asset = (
+                repository.asset_by_id(
+                    account_id=account_id,
+                    snapshot_id=command.snapshot_id,
+                    asset_id=command.asset_id,
+                    for_update=True,
+                )
+                if command.asset_id is not None
+                else None
+            )
+            if command.asset_id is not None and asset is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+
+            superseded = self._validate_supersedes(
+                repository,
+                account_id=account_id,
+                command=command,
+                now=now,
+            )
+            snapshot_skus = repository.snapshot_skus_for_snapshot(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+            )
+            if (
+                command.decision_type in (
+                    CorrectionDecisionType.ASSET_INCLUDE,
+                    CorrectionDecisionType.ASSET_EXCLUDE,
+                )
+                and sku is not None
+                and sku.id not in {item.sku_id for item in snapshot_skus}
+            ):
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            assets = repository.assets_for_snapshot(
+                account_id=account_id, snapshot_id=command.snapshot_id
+            )
+            mappings = repository.source_mappings_for_snapshot(
+                account_id=account_id, snapshot_id=command.snapshot_id
+            )
+            existing = repository.corrections_for_snapshot(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+            )
+            correction_id = uuid4()
+            view = CorrectionView(
+                id=correction_id,
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+                decision_type=command.decision_type,
+                sku_id=sku.id if sku is not None else None,
+                asset_id=asset.id if asset is not None else None,
+                related_sku_id=related_sku.id if related_sku is not None else None,
+                payload=payload,
+                supersedes_id=superseded.id if superseded is not None else None,
+                created_at=now,
+            )
+            before_state = self._projection(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+                snapshot_skus=snapshot_skus,
+                assets=assets,
+                mappings=mappings,
+                corrections=existing,
+            )
+            after_corrections: list[CatalogCorrection | CorrectionView] = [
+                *existing,
+                view,
+            ]
+            after_state = self._projection(
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+                snapshot_skus=snapshot_skus,
+                assets=assets,
+                mappings=mappings,
+                corrections=after_corrections,
+            )
+            correction = CatalogCorrection(
+                id=correction_id,
+                account_id=account_id,
+                source_product_id=command.source_product_id,
+                snapshot_id=command.snapshot_id,
+                decision_type=command.decision_type,
+                sku_id=view.sku_id,
+                asset_id=view.asset_id,
+                related_sku_id=view.related_sku_id,
+                payload_json=payload,
+                reason=command.reason,
+                supersedes_id=view.supersedes_id,
+                actor_account_id=actor_account_id,
+                request_id=request_id,
+                before_digest=canonical_digest(before_state),
+                after_digest=canonical_digest(after_state),
+                created_at=now,
+            )
+            session.add(correction)
+            session.flush()
+            context = {
+                "decision_type": command.decision_type.value,
+                "source_product_id": str(command.source_product_id),
+                "snapshot_id": str(command.snapshot_id),
+                "sku_id": str(view.sku_id) if view.sku_id is not None else None,
+                "asset_id": str(view.asset_id) if view.asset_id is not None else None,
+                "related_sku_id": (
+                    str(view.related_sku_id) if view.related_sku_id is not None else None
+                ),
+                "supersedes_id": (
+                    str(view.supersedes_id) if view.supersedes_id is not None else None
+                ),
+            }
+            self._audit.append(
+                session,
+                AuditEventDraft(
+                    actor_id=actor_account_id,
+                    action="catalog.correction.appended",
+                    entity_type="catalog_correction",
+                    entity_id=str(correction.id),
+                    request_id=request_id,
+                    before=before_state,
+                    after=after_state,
+                    context=context,
+                ),
+            )
+            session.flush()
+            session.expunge(correction)
+            return correction
+
+    @staticmethod
+    def _validate_contract(
+        command: AppendCorrection, payload: dict[str, object], request_id: str
+    ) -> None:
+        if (
+            not isinstance(command.reason, str)
+            or not command.reason.strip()
+            or _REQUEST_ID.fullmatch(request_id) is None
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        empty_payload = command.decision_type in {
+            CorrectionDecisionType.ASSET_INCLUDE,
+            CorrectionDecisionType.ASSET_EXCLUDE,
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            CorrectionDecisionType.SKU_MAPPING_REJECT,
+            CorrectionDecisionType.CORRECTION_REVOKE,
+        }
+        if empty_payload and payload:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        if command.decision_type is CorrectionDecisionType.ASSET_RECLASSIFY:
+            if set(payload) != {"kind"} or payload["kind"] not in {
+                item.value for item in AssetKind
+            }:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        if command.decision_type is CorrectionDecisionType.SKU_STATUS_CHANGE:
+            if set(payload) != {"status"} or payload["status"] not in {
+                item.value for item in SkuLifecycleStatus
+            }:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        CatalogCorrectionService._validate_target(command)
+
+    @staticmethod
+    def _validate_target(command: AppendCorrection) -> None:
+        decision = command.decision_type
+        valid = False
+        if decision in (
+            CorrectionDecisionType.ASSET_INCLUDE,
+            CorrectionDecisionType.ASSET_EXCLUDE,
+        ):
+            valid = (
+                command.asset_id is not None
+                and command.related_sku_id is None
+                and command.supersedes_id is None
+            )
+        elif decision is CorrectionDecisionType.ASSET_RECLASSIFY:
+            valid = (
+                command.asset_id is not None
+                and command.sku_id is None
+                and command.related_sku_id is None
+                and command.supersedes_id is None
+            )
+        elif decision in (
+            CorrectionDecisionType.SKU_MAPPING_CONFIRM,
+            CorrectionDecisionType.SKU_MAPPING_REJECT,
+        ):
+            valid = (
+                command.sku_id is not None
+                and command.related_sku_id is not None
+                and command.sku_id != command.related_sku_id
+                and command.asset_id is None
+                and command.supersedes_id is None
+            )
+        elif decision is CorrectionDecisionType.SKU_STATUS_CHANGE:
+            valid = (
+                command.sku_id is not None
+                and command.asset_id is None
+                and command.related_sku_id is None
+                and command.supersedes_id is None
+            )
+        elif decision is CorrectionDecisionType.CORRECTION_REVOKE:
+            valid = (
+                command.supersedes_id is not None
+                and command.sku_id is None
+                and command.asset_id is None
+                and command.related_sku_id is None
+            )
+        if not valid:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+
+    @staticmethod
+    def _scoped_sku(
+        repository: CatalogRepository,
+        account_id: UUID,
+        command: AppendCorrection,
+        sku_id: UUID | None,
+    ) -> Sku | None:
+        if sku_id is None:
+            return None
+        sku = repository.sku_by_id(
+            account_id=account_id,
+            source_product_id=command.source_product_id,
+            sku_id=sku_id,
+            for_update=True,
+        )
+        if sku is None:
+            raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+        return sku
+
+    @staticmethod
+    def _validate_supersedes(
+        repository: CatalogRepository,
+        *,
+        account_id: UUID,
+        command: AppendCorrection,
+        now: datetime,
+    ) -> CatalogCorrection | None:
+        if command.supersedes_id is None:
+            return None
+        target = repository.correction_by_id(
+            account_id=account_id,
+            source_product_id=command.source_product_id,
+            snapshot_id=command.snapshot_id,
+            correction_id=command.supersedes_id,
+            for_update=True,
+        )
+        if target is None:
+            raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+        if (
+            target.decision_type is CorrectionDecisionType.CORRECTION_REVOKE
+            or _as_utc(target.created_at) > _as_utc(now)
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        if repository.revocation_for_correction(
+            account_id=account_id,
+            source_product_id=command.source_product_id,
+            snapshot_id=command.snapshot_id,
+            correction_id=target.id,
+        ) is not None:
+            raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
+        return target
+
+    @staticmethod
+    def _projection(
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        snapshot_skus: list[SnapshotSku],
+        assets: list[Asset],
+        mappings: list[SnapshotSkuAsset],
+        corrections: Sequence[CatalogCorrection | CorrectionView],
+    ) -> list[dict[str, object]]:
+        snapshot_sku_by_id = {item.id: item for item in snapshot_skus}
+        if any(item.snapshot_sku_id not in snapshot_sku_by_id for item in mappings):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        correction_views = [
+            item if isinstance(item, CorrectionView) else _correction_view(item)
+            for item in corrections
+        ]
+        try:
+            assignments = compute_effective_asset_assignments(
+                snapshot_skus=[
+                    SnapshotSkuView(account_id, source_product_id, snapshot_id, item.sku_id)
+                    for item in snapshot_skus
+                ],
+                assets=[
+                    AssetView(account_id, source_product_id, snapshot_id, item.id, item.kind)
+                    for item in assets
+                ],
+                source_mappings=[
+                    SourceAssetMappingView(
+                        account_id,
+                        source_product_id,
+                        snapshot_id,
+                        snapshot_sku_by_id[item.snapshot_sku_id].sku_id,
+                        item.asset_id,
+                        item.mapping_source,
+                        item.is_effective_by_source,
+                    )
+                    for item in mappings
+                ],
+                corrections=correction_views,
+            )
+        except AssetApplicabilityError:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID) from None
+        return [
+            {
+                "sku_id": str(item.sku_id),
+                "asset_id": str(item.asset_id),
+                "effective": item.effective,
+                "source": item.source.value,
+                "decision_id": (
+                    str(item.decision_id) if item.decision_id is not None else None
+                ),
+            }
+            for item in assignments
+        ]
+
+
 def _constraint_name(error: IntegrityError) -> str | None:
     diagnostic = getattr(error.orig, "diag", None)
     value = getattr(diagnostic, "constraint_name", None)
@@ -695,3 +1087,23 @@ def _attribute_pairs(attributes: list[object]) -> tuple[tuple[str, str], ...]:
             raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
         pairs.append((name, value))
     return tuple(pairs)
+
+
+def _correction_view(correction: CatalogCorrection) -> CorrectionView:
+    return CorrectionView(
+        id=correction.id,
+        account_id=correction.account_id,
+        source_product_id=correction.source_product_id,
+        snapshot_id=correction.snapshot_id,
+        decision_type=correction.decision_type,
+        sku_id=correction.sku_id,
+        asset_id=correction.asset_id,
+        related_sku_id=correction.related_sku_id,
+        payload=dict(correction.payload_json),
+        supersedes_id=correction.supersedes_id,
+        created_at=correction.created_at,
+    )
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)

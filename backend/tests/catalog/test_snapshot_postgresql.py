@@ -15,6 +15,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.modules.accounts.models import Account
+from app.modules.audit.service import AuditService
 from app.modules.catalog.canonicalization import canonicalize_manifest
 from app.modules.catalog import service as catalog_service_module
 from app.modules.catalog.models import (
@@ -27,14 +28,17 @@ from app.modules.catalog.models import (
 )
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.service import (
+    AppendCorrection,
     BeginCapture,
     CatalogServiceError,
+    CatalogCorrectionService,
     CatalogSnapshotService,
     SnapshotResult,
 )
 from app.modules.catalog.types import (
     CatalogErrorCode,
     CaptureOutcome,
+    CorrectionDecisionType,
     SkuLifecycleStatus,
     SnapshotStatus,
 )
@@ -285,6 +289,81 @@ def test_concurrent_changed_supplier_id_converges_to_one_stable_sku(
             )
         )
         assert 1 <= len(candidates) <= 2
+
+
+def test_concurrent_duplicate_revoke_has_one_winner(
+    postgresql_factory: sessionmaker[Session],
+) -> None:
+    factory = postgresql_factory
+    account_id = _account(factory)
+    manifest = _manifest(title="correction", sha256="6" * 64)
+    batch = _batch(factory, account_id, manifest)
+    snapshot_service = CatalogSnapshotService(factory)
+    attempt = snapshot_service.begin_attempt(
+        account_id=account_id, command=_command(manifest, batch.id)
+    )
+    result = snapshot_service.persist_or_reuse_snapshot(
+        account_id=account_id, attempt_id=attempt, manifest=manifest
+    )
+    with factory() as session:
+        snapshot_sku = session.scalar(
+            select(SnapshotSku).where(SnapshotSku.snapshot_id == result.snapshot_id)
+        )
+        asset = session.scalar(select(Asset).where(Asset.snapshot_id == result.snapshot_id))
+        assert snapshot_sku is not None and asset is not None
+        source_product_id = snapshot_sku.source_product_id
+        sku_id = snapshot_sku.sku_id
+        asset_id = asset.id
+
+    correction_service = CatalogCorrectionService(factory, audit_service=AuditService())
+    original = correction_service.append(
+        account_id=account_id,
+        actor_account_id=account_id,
+        request_id=str(uuid4()),
+        command=AppendCorrection(
+            source_product_id=source_product_id,
+            snapshot_id=result.snapshot_id,
+            decision_type=CorrectionDecisionType.ASSET_INCLUDE,
+            sku_id=sku_id,
+            asset_id=asset_id,
+            related_sku_id=None,
+            payload={},
+            reason="include",
+            supersedes_id=None,
+        ),
+    )
+    barrier = Barrier(2)
+
+    def revoke() -> CatalogErrorCode | None:
+        try:
+            barrier.wait(timeout=5)
+            CatalogCorrectionService(factory, audit_service=AuditService()).append(
+                account_id=account_id,
+                actor_account_id=account_id,
+                request_id=str(uuid4()),
+                command=AppendCorrection(
+                    source_product_id=source_product_id,
+                    snapshot_id=result.snapshot_id,
+                    decision_type=CorrectionDecisionType.CORRECTION_REVOKE,
+                    sku_id=None,
+                    asset_id=None,
+                    related_sku_id=None,
+                    payload={},
+                    reason="revoke",
+                    supersedes_id=original.id,
+                ),
+            )
+        except CatalogServiceError as error:
+            return error.code
+        return None
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = [future.result(timeout=20) for future in [
+            executor.submit(revoke), executor.submit(revoke)
+        ]]
+
+    assert sorted(outcome is None for outcome in outcomes) == [False, True]
+    assert CatalogErrorCode.VERSION_CONFLICT in outcomes
 
 
 def test_concurrent_same_semantics_creates_one_confirmed_snapshot(

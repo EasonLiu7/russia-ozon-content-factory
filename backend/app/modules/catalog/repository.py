@@ -6,15 +6,19 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.modules.catalog.models import (
+    Asset,
+    CatalogCorrection,
     CaptureAttempt,
     CaptureSnapshot,
     SnapshotSku,
+    SnapshotSkuAsset,
     Sku,
     SkuIdentityCandidate,
     SourceProduct,
 )
 from app.modules.catalog.types import (
     CatalogErrorCode,
+    CorrectionDecisionType,
     SkuIdentityKind,
     SkuLifecycleStatus,
     SnapshotStatus,
@@ -246,4 +250,144 @@ class CatalogRepository:
                 SkuIdentityCandidate.candidate_sku_id == candidate_sku_id,
                 SkuIdentityCandidate.existing_sku_id == existing_sku_id,
             )
+        )
+
+    def snapshot_by_id(
+        self,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        for_update: bool = False,
+    ) -> CaptureSnapshot | None:
+        statement = select(CaptureSnapshot).where(
+            CaptureSnapshot.id == snapshot_id,
+            CaptureSnapshot.account_id == account_id,
+            CaptureSnapshot.source_product_id == source_product_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
+    def sku_by_id(
+        self,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        sku_id: UUID,
+        for_update: bool = False,
+    ) -> Sku | None:
+        statement = select(Sku).where(
+            Sku.id == sku_id,
+            Sku.account_id == account_id,
+            Sku.source_product_id == source_product_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
+    def asset_by_id(
+        self,
+        *,
+        account_id: UUID,
+        snapshot_id: UUID,
+        asset_id: UUID,
+        for_update: bool = False,
+    ) -> Asset | None:
+        statement = select(Asset).where(
+            Asset.id == asset_id,
+            Asset.account_id == account_id,
+            Asset.snapshot_id == snapshot_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
+    def correction_by_id(
+        self,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        correction_id: UUID,
+        for_update: bool = False,
+    ) -> CatalogCorrection | None:
+        statement = select(CatalogCorrection).where(
+            CatalogCorrection.id == correction_id,
+            CatalogCorrection.account_id == account_id,
+            CatalogCorrection.source_product_id == source_product_id,
+            CatalogCorrection.snapshot_id == snapshot_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
+    def corrections_for_snapshot(
+        self, *, account_id: UUID, source_product_id: UUID, snapshot_id: UUID
+    ) -> list[CatalogCorrection]:
+        return list(
+            self._session.scalars(
+                select(CatalogCorrection)
+                .where(
+                    CatalogCorrection.account_id == account_id,
+                    CatalogCorrection.source_product_id == source_product_id,
+                    CatalogCorrection.snapshot_id == snapshot_id,
+                )
+                .order_by(CatalogCorrection.created_at, CatalogCorrection.id)
+            ).all()
+        )
+
+    def revocation_for_correction(
+        self,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        snapshot_id: UUID,
+        correction_id: UUID,
+    ) -> CatalogCorrection | None:
+        return self._session.scalar(
+            select(CatalogCorrection).where(
+                CatalogCorrection.account_id == account_id,
+                CatalogCorrection.source_product_id == source_product_id,
+                CatalogCorrection.snapshot_id == snapshot_id,
+                CatalogCorrection.decision_type == CorrectionDecisionType.CORRECTION_REVOKE,
+                CatalogCorrection.supersedes_id == correction_id,
+            )
+        )
+
+    def snapshot_skus_for_snapshot(
+        self, *, account_id: UUID, source_product_id: UUID, snapshot_id: UUID
+    ) -> list[SnapshotSku]:
+        return list(
+            self._session.scalars(
+                select(SnapshotSku).where(
+                    SnapshotSku.account_id == account_id,
+                    SnapshotSku.source_product_id == source_product_id,
+                    SnapshotSku.snapshot_id == snapshot_id,
+                )
+            ).all()
+        )
+
+    def assets_for_snapshot(
+        self, *, account_id: UUID, snapshot_id: UUID
+    ) -> list[Asset]:
+        return list(
+            self._session.scalars(
+                select(Asset).where(
+                    Asset.account_id == account_id,
+                    Asset.snapshot_id == snapshot_id,
+                )
+            ).all()
+        )
+
+    def source_mappings_for_snapshot(
+        self, *, account_id: UUID, snapshot_id: UUID
+    ) -> list[SnapshotSkuAsset]:
+        return list(
+            self._session.scalars(
+                select(SnapshotSkuAsset).where(
+                    SnapshotSkuAsset.account_id == account_id,
+                    SnapshotSkuAsset.snapshot_id == snapshot_id,
+                )
+            ).all()
         )
