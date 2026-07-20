@@ -75,10 +75,11 @@ def lifecycle_database() -> tuple[sessionmaker[Session], UUID, UUID, UUID, UUID]
 def test_lifecycle_update_is_single_statement_compare_and_swap(
     lifecycle_database: tuple[sessionmaker[Session], UUID, UUID, UUID, UUID],
 ) -> None:
-    factory, account_id, _, snapshot_id, sku_id = lifecycle_database
+    factory, account_id, product_id, snapshot_id, sku_id = lifecycle_database
     with factory.begin() as session:
         updated = CatalogRepository(session).update_sku_lifecycle(
             account_id=account_id,
+            source_product_id=product_id,
             sku_id=sku_id,
             expected_row_version=1,
             new_status=SkuLifecycleStatus.MISSING_LATEST,
@@ -91,6 +92,7 @@ def test_lifecycle_update_is_single_statement_compare_and_swap(
         with pytest.raises(CatalogServiceError) as raised:
             CatalogRepository(session).update_sku_lifecycle(
                 account_id=account_id,
+                source_product_id=product_id,
                 sku_id=sku_id,
                 expected_row_version=1,
                 new_status=SkuLifecycleStatus.ACTIVE,
@@ -107,14 +109,50 @@ def test_lifecycle_update_is_single_statement_compare_and_swap(
 def test_lifecycle_update_rejects_wrong_account_without_overwrite(
     lifecycle_database: tuple[sessionmaker[Session], UUID, UUID, UUID, UUID],
 ) -> None:
-    factory, _, _, _, sku_id = lifecycle_database
+    factory, _, product_id, _, sku_id = lifecycle_database
     with factory.begin() as session:
         with pytest.raises(CatalogServiceError) as raised:
             CatalogRepository(session).update_sku_lifecycle(
                 account_id=uuid4(),
+                source_product_id=product_id,
                 sku_id=sku_id,
                 expected_row_version=1,
                 new_status=SkuLifecycleStatus.RETIRED_CONFIRMED,
                 last_seen_snapshot_id=None,
             )
     assert raised.value.code is CatalogErrorCode.VERSION_CONFLICT
+
+
+def test_lifecycle_update_rejects_same_account_wrong_product_without_overwrite(
+    lifecycle_database: tuple[sessionmaker[Session], UUID, UUID, UUID, UUID],
+) -> None:
+    factory, account_id, _, _, sku_id = lifecycle_database
+    wrong_product_id = uuid4()
+    with factory.begin() as session:
+        session.add(
+            SourceProduct(
+                id=wrong_product_id,
+                account_id=account_id,
+                source_platform="1688",
+                supplier_product_id="p-2",
+                canonical_product_url="https://detail.1688.com/offer/p-2.html",
+            )
+        )
+
+    with factory.begin() as session:
+        with pytest.raises(CatalogServiceError) as raised:
+            CatalogRepository(session).update_sku_lifecycle(
+                account_id=account_id,
+                source_product_id=wrong_product_id,
+                sku_id=sku_id,
+                expected_row_version=1,
+                new_status=SkuLifecycleStatus.RETIRED_CONFIRMED,
+                last_seen_snapshot_id=None,
+            )
+
+    assert raised.value.code is CatalogErrorCode.VERSION_CONFLICT
+    with factory() as session:
+        stored = session.get(Sku, sku_id)
+        assert stored is not None
+        assert stored.lifecycle_status is SkuLifecycleStatus.ACTIVE
+        assert stored.row_version == 1

@@ -192,7 +192,11 @@ def test_concurrent_lifecycle_compare_and_swap_has_one_winner(
     with factory() as session:
         sku = session.scalar(select(Sku).where(Sku.account_id == account_id))
         assert sku is not None
-        sku_id, expected_version = sku.id, sku.row_version
+        sku_id, source_product_id, expected_version = (
+            sku.id,
+            sku.source_product_id,
+            sku.row_version,
+        )
 
     barrier = Barrier(2)
 
@@ -202,6 +206,7 @@ def test_concurrent_lifecycle_compare_and_swap_has_one_winner(
                 barrier.wait(timeout=5)
                 CatalogRepository(session).update_sku_lifecycle(
                     account_id=account_id,
+                    source_product_id=source_product_id,
                     sku_id=sku_id,
                     expected_row_version=expected_version,
                     new_status=SkuLifecycleStatus.MISSING_LATEST,

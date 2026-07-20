@@ -493,6 +493,7 @@ class CatalogSnapshotService:
                 continue
             repository.update_sku_lifecycle(
                 account_id=account_id,
+                source_product_id=source.id,
                 sku_id=sku.id,
                 expected_row_version=sku.row_version,
                 new_status=new_status,

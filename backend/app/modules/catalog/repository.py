@@ -202,6 +202,7 @@ class CatalogRepository:
         self,
         *,
         account_id: UUID,
+        source_product_id: UUID,
         sku_id: UUID,
         expected_row_version: int,
         new_status: SkuLifecycleStatus,
@@ -212,6 +213,7 @@ class CatalogRepository:
             .where(
                 Sku.id == sku_id,
                 Sku.account_id == account_id,
+                Sku.source_product_id == source_product_id,
                 Sku.row_version == expected_row_version,
             )
             .values(
