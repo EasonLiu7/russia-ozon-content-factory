@@ -13,6 +13,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.models import Account
+# Register every catalog table referenced by ImportJob foreign keys in shared metadata.
+from app.modules.catalog import models as catalog_models  # noqa: F401
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
