@@ -222,6 +222,9 @@ def _insert_pending_dispatch(
                     password_hash="test-only-password-hash",
                 )
             )
+            # These models expose scalar FK ids rather than ORM relationships. Flush each
+            # parent stage explicitly so the real PostgreSQL FK order is exercised.
+            session.flush()
             session.add(
                 UploadBatch(
                     id=batch_id,
@@ -237,6 +240,7 @@ def _insert_pending_dispatch(
                     cleanup_after=now + timedelta(days=7),
                 )
             )
+            session.flush()
             session.add(
                 ImportJob(
                     id=job_id,
@@ -250,6 +254,7 @@ def _insert_pending_dispatch(
                     status=ImportJobStatus.QUEUED,
                 )
             )
+            session.flush()
             session.add(
                 ImportDispatchOutbox(
                     id=dispatch_id,
@@ -262,4 +267,5 @@ def _insert_pending_dispatch(
                     created_at=now,
                 )
             )
+            session.flush()
     return dispatch_id
