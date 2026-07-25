@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+import yaml
 from pydantic import ValidationError
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -36,6 +38,25 @@ def test_celery_limits_and_routes_only_import_tasks() -> None:
         "imports.run_job": {"queue": "imports"},
         "imports.dispatch_outbox": {"queue": "imports"},
     }
+
+
+def test_worker_declares_and_consumes_the_imports_queue() -> None:
+    compose = yaml.safe_load(
+        (Path(__file__).resolve().parents[3] / "compose.yaml").read_text(encoding="utf-8")
+    )
+
+    assert set(celery_app.amqp.queues.keys()) == {"imports"}
+    assert compose["services"]["worker"]["command"] == [
+        "uv",
+        "run",
+        "celery",
+        "--app",
+        "app.celery_app:celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--queues",
+        "imports",
+    ]
 
 
 def test_beat_dispatches_outbox_every_fifteen_seconds() -> None:
@@ -156,10 +177,12 @@ def test_broker_failure_is_released_and_does_not_stop_later_dispatch() -> None:
         assert first.last_error_code == ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE.value
         assert first.claim_token is None
         assert first.lease_until is None
+        assert first.next_attempt_at is not None
+        assert first.next_attempt_at.replace(tzinfo=UTC) == now + timedelta(seconds=5)
         assert second.status is OutboxStatus.SENT
 
         reclaimed = ImportRepository(session).claim_due_dispatches(
-            now=now,
+            now=now + timedelta(seconds=5),
             lease_duration=timedelta(seconds=60),
             limit=10,
         )
@@ -192,6 +215,50 @@ def test_dispatcher_never_claims_more_than_configured_batch_size() -> None:
         )
         assert statuses.count(OutboxStatus.SENT) == 1
         assert statuses.count(OutboxStatus.PENDING) == 1
+
+
+def test_broker_retry_uses_deterministic_capped_backoff_without_new_generation() -> None:
+    from app.modules.imports.tasks import _dispatch_import_outbox
+
+    factory, rows = _factory_with_pending_dispatches(1)
+    job_id, dispatch_id, task_id = rows[0]
+    sender = RecordingSender(failing_task_ids={task_id})
+    current = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+
+    for attempt_count, delay_seconds in enumerate(
+        (5, 10, 20, 40, 80, 160, 300, 300),
+        start=1,
+    ):
+        _dispatch_import_outbox(
+            session_factory=factory,
+            sender=sender,
+            settings=Settings(_env_file=None),
+            now=current,
+        )
+        with factory() as session:
+            dispatch = session.get(ImportDispatchOutbox, dispatch_id)
+            assert dispatch is not None
+            assert dispatch.status is OutboxStatus.PENDING
+            assert dispatch.attempt_count == attempt_count
+            assert dispatch.next_attempt_at is not None
+            next_attempt_at = dispatch.next_attempt_at.replace(tzinfo=UTC)
+            assert next_attempt_at == current + timedelta(seconds=delay_seconds)
+            assert dispatch.last_error_code == (
+                ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE.value
+            )
+            assert dispatch.import_job_id == job_id
+            assert dispatch.dispatch_generation == 1
+            assert dispatch.task_id == task_id
+        current = next_attempt_at
+
+    assert len(sender.calls) == 8
+
+
+def test_broker_retry_backoff_caps_before_large_attempt_counts_can_overflow() -> None:
+    from app.modules.imports.tasks import _broker_retry_delay
+
+    assert _broker_retry_delay(7) == timedelta(seconds=300)
+    assert _broker_retry_delay(2_147_483_647) == timedelta(seconds=300)
 
 
 class RecordingSender:

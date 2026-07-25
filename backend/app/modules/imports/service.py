@@ -166,7 +166,10 @@ class ImportService:
         session_factory: sessionmaker[Session] | None = None,
         catalog_service: CatalogSnapshotService | None = None,
         clock: Callable[[], datetime] | None = None,
+        processing_lease_seconds: int = 360,
     ) -> None:
+        if processing_lease_seconds < 1:
+            raise ValueError("processing lease seconds must be positive")
         self._session = session
         self._repository = repository
         self._upload_batches = upload_batch_repository
@@ -176,6 +179,7 @@ class ImportService:
         )
         self.catalog_service = catalog_service or CatalogSnapshotService(self._session_factory)
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._processing_lease_duration = timedelta(seconds=processing_lease_seconds)
 
     def create(
         self,
@@ -580,7 +584,7 @@ class ImportService:
                 return None, self._block_exhausted(job=job, repository=repository, now=now)
             if job.status is ImportJobStatus.QUEUED:
                 job.attempt_count += 1
-            job.processing_lease_until = now + timedelta(seconds=360)
+            job.processing_lease_until = now + self._processing_lease_duration
             job.heartbeat_at = now
             if job.status is ImportJobStatus.QUEUED:
                 repository.append_transition(
@@ -650,7 +654,7 @@ class ImportService:
                     now=current,
                 )
             job.heartbeat_at = current
-            job.processing_lease_until = current + timedelta(seconds=360)
+            job.processing_lease_until = current + self._processing_lease_duration
             job.row_version += 1
             worker_job.fence = job.row_version
             worker_job.last_heartbeat_at = current
@@ -666,7 +670,7 @@ class ImportService:
                 raise ImportNotFound()
             self._require_fence(job=job, worker_job=worker_job, now=current)
             job.heartbeat_at = current
-            job.processing_lease_until = current + timedelta(seconds=360)
+            job.processing_lease_until = current + self._processing_lease_duration
             job.row_version += 1
             worker_job.fence = job.row_version
             worker_job.last_heartbeat_at = current

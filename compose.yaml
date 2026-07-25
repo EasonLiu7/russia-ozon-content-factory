@@ -86,6 +86,8 @@ services:
       - app.celery_app:celery_app
       - worker
       - --loglevel=INFO
+      - --queues
+      - imports
     environment: *backend-environment
     depends_on:
       postgres:

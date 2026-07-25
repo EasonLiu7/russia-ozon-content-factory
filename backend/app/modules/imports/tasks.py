@@ -8,10 +8,11 @@ from typing import Protocol
 from uuid import UUID
 
 from celery import Task, shared_task  # type: ignore[import-untyped]
+from celery.signals import worker_process_init, worker_process_shutdown  # type: ignore[import-untyped]
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.core.container import build_container
+from app.core.container import AppContainer, build_container
 from app.core.database import create_engine_from_settings, create_session_factory
 from app.modules.audit.service import AuditService
 from app.modules.catalog.service import CatalogSnapshotService
@@ -34,6 +35,7 @@ _LEASE_RECOVERY_RETRY_HEADER = "x-import-lease-recovery-retries"
 _PRECLAIM_RETRY_LIMIT = 2
 _LEASE_RECOVERY_RETRY_LIMIT = 3
 _TASK_RETRY_LIMIT = _PRECLAIM_RETRY_LIMIT + _LEASE_RECOVERY_RETRY_LIMIT
+_worker_container: AppContainer | None = None
 
 
 class _TaskSender(Protocol):
@@ -46,6 +48,7 @@ class _ClaimedDispatch:
     import_job_id: UUID
     task_id: str
     claim_token: UUID
+    attempt_count: int
 
 
 def _retry_preclaim(task: Task, error: ImportPreclaimDatabaseUnavailable) -> None:
@@ -101,8 +104,31 @@ def _header_int(value: str | None) -> int:
         return 0
 
 
+def _get_worker_container() -> AppContainer:
+    global _worker_container
+    if _worker_container is None:
+        _worker_container = build_container(get_settings())
+    return _worker_container
+
+
+@worker_process_init.connect  # type: ignore[misc]
+def _initialize_worker_process(**_kwargs: object) -> None:
+    _get_worker_container()
+
+
+@worker_process_shutdown.connect  # type: ignore[misc]
+def _shutdown_worker_process(**_kwargs: object) -> None:
+    global _worker_container
+    if _worker_container is not None:
+        container = _worker_container
+        try:
+            container.close()
+        finally:
+            _worker_container = None
+
+
 def _build_import_service() -> ImportService:
-    container = build_container(get_settings())
+    container = _get_worker_container()
     session_factory = container.session_factory
     session = session_factory()
     return ImportService(
@@ -112,6 +138,7 @@ def _build_import_service() -> ImportService:
         audit_service=AuditService(),
         session_factory=session_factory,
         catalog_service=CatalogSnapshotService(session_factory),
+        processing_lease_seconds=container.settings.import_processing_lease_seconds,
     )
 
 
@@ -164,6 +191,7 @@ def _dispatch_import_outbox(
                     import_job_id=model.import_job_id,
                     task_id=model.task_id,
                     claim_token=claim_token,
+                    attempt_count=model.attempt_count,
                 )
             )
 
@@ -180,6 +208,7 @@ def _dispatch_import_outbox(
                     claim_token=claim.claim_token,
                     now=now,
                     error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
+                    next_attempt_at=now + _broker_retry_delay(claim.attempt_count),
                 )
             continue
         with session_factory.begin() as session:
@@ -188,6 +217,11 @@ def _dispatch_import_outbox(
                 claim_token=claim.claim_token,
                 now=now,
             )
+
+
+def _broker_retry_delay(attempt_count: int) -> timedelta:
+    exponent = min(max(attempt_count - 1, 0), 6)
+    return timedelta(seconds=min(300, 5 * (2**exponent)))
 
 
 @shared_task(name="imports.dispatch_outbox")  # type: ignore[misc]

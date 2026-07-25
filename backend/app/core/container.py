@@ -1,12 +1,18 @@
 from dataclasses import dataclass, field
+from typing import Protocol, cast
 
 from redis import Redis
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.database import create_engine_from_settings, create_session_factory
 from app.modules.storage.s3 import S3StorageAdapter, create_s3_client
 from app.modules.storage.types import ObjectStorage, PresignedUpload, StoredObjectMetadata
+
+
+class _Closeable(Protocol):
+    def close(self) -> object: ...
 
 
 class _UnconfiguredObjectStorage:
@@ -47,6 +53,29 @@ class AppContainer:
     session_factory: sessionmaker[Session]
     redis_client: Redis
     object_storage: ObjectStorage = field(default_factory=_UnconfiguredObjectStorage)
+    engine: Engine | None = None
+    s3_client: object | None = None
+
+    def close(self) -> None:
+        errors: list[Exception] = []
+        try:
+            cast(_Closeable, self.redis_client).close()
+        except Exception as error:
+            errors.append(error)
+        if self.s3_client is not None:
+            close_s3 = getattr(self.s3_client, "close", None)
+            if callable(close_s3):
+                try:
+                    cast(_Closeable, self.s3_client).close()
+                except Exception as error:
+                    errors.append(error)
+        if self.engine is not None:
+            try:
+                self.engine.dispose()
+            except Exception as error:
+                errors.append(error)
+        if errors:
+            raise errors[0]
 
 
 def build_container(settings: Settings) -> AppContainer:
@@ -62,4 +91,6 @@ def build_container(settings: Settings) -> AppContainer:
         session_factory=create_session_factory(engine),
         redis_client=Redis.from_url(settings.redis_url, decode_responses=True),
         object_storage=S3StorageAdapter(client=s3_client, bucket=settings.s3_bucket),
+        engine=engine,
+        s3_client=s3_client,
     )

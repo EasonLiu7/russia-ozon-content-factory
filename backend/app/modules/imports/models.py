@@ -200,7 +200,7 @@ class ImportDispatchOutbox(Base):
             "status IN ('PENDING', 'CLAIMED', 'SENT')", name="ck_import_dispatch_outbox_status"
         ),
         CheckConstraint("dispatch_generation >= 1", name="ck_import_dispatch_outbox_generation"),
-        CheckConstraint("attempt_count BETWEEN 0 AND 3", name="ck_import_dispatch_outbox_attempt_count"),
+        CheckConstraint("attempt_count >= 0", name="ck_import_dispatch_outbox_attempt_count"),
         CheckConstraint(
             "(status = 'PENDING' AND claim_token IS NULL AND lease_until IS NULL "
             "AND sent_at IS NULL) OR "

@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import func, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutError
 
+from app.core.config import Settings
+from app.core.container import AppContainer
 from app.modules.audit.service import AuditService
 from app.modules.catalog.models import CaptureSnapshot, SnapshotSku
 from app.modules.catalog.service import CatalogSnapshotService
@@ -27,6 +31,7 @@ from app.modules.imports import tasks as import_tasks
 from app.modules.imports.tasks import _retry_lease_recovery, _retry_preclaim
 from app.modules.storage.models import UploadBatch, UploadItem
 from app.modules.storage.repository import UploadBatchRepository
+from app.modules.storage.types import ObjectStorage
 from tests.imports.conftest import MutableWorkerClock
 from tests.imports.test_create_import import _request_with_seeded_batch
 
@@ -113,6 +118,64 @@ def test_heartbeat_uses_advancing_clock_and_monotonically_extends_lease(
         assert renewed.heartbeat_at is not None
         assert renewed.heartbeat_at.replace(tzinfo=UTC) == NOW + timedelta(seconds=10)
         assert renewed.processing_lease_until.replace(tzinfo=UTC) > previous_lease
+
+
+def test_worker_uses_configured_processing_lease_for_start_split_and_renewal(
+    client: TestClient,
+    queued_job: ImportJob,
+    worker_clock: MutableWorkerClock,
+) -> None:
+    factory = client.app.state.container.session_factory
+    session = factory()
+    service = ImportService(
+        session=session,
+        repository=ImportRepository(session),
+        upload_batch_repository=UploadBatchRepository(session),
+        audit_service=AuditService(),
+        session_factory=factory,
+        catalog_service=CatalogSnapshotService(factory),
+        clock=worker_clock,
+        processing_lease_seconds=601,
+    )
+    try:
+        worker_job, terminal = service._start_worker_job(job_id=queued_job.id, now=NOW)
+        assert worker_job is not None and terminal is None
+        assert worker_job.lease_until == NOW + timedelta(seconds=601)
+
+        worker_clock.advance(timedelta(seconds=10))
+        service._mark_splitting(worker_job=worker_job, now=NOW)
+        assert worker_job.lease_until == NOW + timedelta(seconds=611)
+
+        worker_clock.advance(timedelta(seconds=10))
+        service._renew_lease(worker_job=worker_job, now=NOW)
+        assert worker_job.lease_until == NOW + timedelta(seconds=621)
+    finally:
+        session.close()
+
+
+def test_task_service_builder_injects_worker_container_processing_lease(
+    client: TestClient,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    application_container = client.app.state.container
+    worker_container = AppContainer(
+        settings=application_container.settings.model_copy(
+            update={"import_processing_lease_seconds": 601}
+        ),
+        session_factory=application_container.session_factory,
+        redis_client=application_container.redis_client,
+        object_storage=application_container.object_storage,
+    )
+    monkeypatch.setattr(import_tasks, "_worker_container", worker_container)
+
+    service = import_tasks._build_import_service()
+    try:
+        worker_job, terminal = service._start_worker_job(job_id=queued_job.id, now=NOW)
+        assert worker_job is not None and terminal is None
+        assert worker_job.lease_until == NOW + timedelta(seconds=601)
+    finally:
+        import_tasks._close_service_session(service)
 
 
 @pytest.mark.parametrize("clock_value", [NOW, NOW - timedelta(seconds=30)])
@@ -574,6 +637,83 @@ def test_task_preclaim_retries_twice_with_job_id_only_payload(
     assert service.job_ids == [job_id, job_id, job_id]
 
 
+def test_worker_process_reuses_one_container_and_closes_it_on_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    container = _CloseTrackingContainer()
+    builds: list[Settings] = []
+
+    def build(settings: Settings) -> object:
+        builds.append(settings)
+        return container
+
+    monkeypatch.setattr(import_tasks, "_worker_container", None)
+    monkeypatch.setattr(import_tasks, "build_container", build)
+
+    first = import_tasks._get_worker_container()
+    second = import_tasks._get_worker_container()
+    import_tasks._shutdown_worker_process()
+
+    assert first is second is container
+    assert len(builds) == 1
+    assert container.close_count == 1
+    assert import_tasks._worker_container is None
+
+
+def test_worker_shutdown_drops_closed_container_even_when_close_reports_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    container = _CloseTrackingContainer(error=RuntimeError("close failed"))
+    monkeypatch.setattr(import_tasks, "_worker_container", container)
+
+    with pytest.raises(RuntimeError, match="close failed"):
+        import_tasks._shutdown_worker_process()
+
+    assert container.close_count == 1
+    assert import_tasks._worker_container is None
+
+
+def test_app_container_closes_redis_s3_and_engine_without_network_calls() -> None:
+    redis_client = _CloseTrackingResource()
+    s3_client = _CloseTrackingResource()
+    engine = _DisposeTrackingResource()
+    container = AppContainer(
+        settings=Settings(_env_file=None),
+        session_factory=cast(object, object()),
+        redis_client=cast(Redis, redis_client),
+        object_storage=cast(ObjectStorage, object()),
+        engine=cast(Engine, engine),
+        s3_client=s3_client,
+    )
+
+    container.close()
+
+    assert redis_client.close_count == 1
+    assert s3_client.close_count == 1
+    assert engine.dispose_count == 1
+
+
+def test_app_container_still_closes_s3_and_engine_when_redis_close_fails() -> None:
+    redis_client = _CloseTrackingResource(error=RuntimeError("redis close failed"))
+    s3_client = _CloseTrackingResource()
+    engine = _DisposeTrackingResource()
+    container = AppContainer(
+        settings=Settings(_env_file=None),
+        session_factory=cast(object, object()),
+        redis_client=cast(Redis, redis_client),
+        object_storage=cast(ObjectStorage, object()),
+        engine=cast(Engine, engine),
+        s3_client=s3_client,
+    )
+
+    with pytest.raises(RuntimeError, match="redis close failed"):
+        container.close()
+
+    assert redis_client.close_count == 1
+    assert s3_client.close_count == 1
+    assert engine.dispose_count == 1
+
+
 @pytest.mark.parametrize(
     ("error", "countdown"),
     [
@@ -910,6 +1050,36 @@ class _FixedTaskDatetime:
     @staticmethod
     def now(_timezone: object) -> datetime:
         return _FixedTaskDatetime.value
+
+
+class _CloseTrackingContainer:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.close_count = 0
+        self.error = error
+
+    def close(self) -> None:
+        self.close_count += 1
+        if self.error is not None:
+            raise self.error
+
+
+class _CloseTrackingResource:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.close_count = 0
+        self.error = error
+
+    def close(self) -> None:
+        self.close_count += 1
+        if self.error is not None:
+            raise self.error
+
+
+class _DisposeTrackingResource:
+    def __init__(self) -> None:
+        self.dispose_count = 0
+
+    def dispose(self) -> None:
+        self.dispose_count += 1
 
 
 def _run_task_layer(

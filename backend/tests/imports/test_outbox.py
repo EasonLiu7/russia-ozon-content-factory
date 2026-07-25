@@ -136,6 +136,37 @@ def test_release_requires_stable_error_code_and_respects_next_attempt_time() -> 
             )
 
 
+def test_dispatch_can_be_reclaimed_after_the_third_broker_attempt() -> None:
+    factory, dispatch_id = _factory_with_pending_dispatch()
+    now = datetime.now(UTC)
+
+    for expected_attempt_count in range(1, 6):
+        with factory.begin() as session:
+            repository = ImportRepository(session)
+            claimed = repository.claim_due_dispatches(
+                now=now,
+                lease_duration=timedelta(seconds=60),
+                limit=1,
+            )
+            assert [item.id for item in claimed] == [dispatch_id]
+            assert claimed[0].attempt_count == expected_attempt_count
+            token = claimed[0].claim_token
+            assert token is not None
+            assert repository.release_dispatch(
+                dispatch_id=dispatch_id,
+                claim_token=token,
+                now=now,
+                error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
+                next_attempt_at=now,
+            )
+
+    with factory() as session:
+        dispatch = session.get(ImportDispatchOutbox, dispatch_id)
+        assert dispatch is not None
+        assert dispatch.status is OutboxStatus.PENDING
+        assert dispatch.attempt_count == 5
+
+
 def _factory_with_pending_dispatch() -> tuple[sessionmaker[Session], UUID]:
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(engine)

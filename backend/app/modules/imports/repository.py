@@ -93,7 +93,6 @@ class ImportRepository:
         statement = (
             select(ImportDispatchOutbox)
             .where(
-                ImportDispatchOutbox.attempt_count < 3,
                 or_(
                     and_(
                         ImportDispatchOutbox.status == OutboxStatus.PENDING,
