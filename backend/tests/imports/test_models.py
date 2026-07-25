@@ -225,6 +225,20 @@ def test_sqlite_rejects_retryable_job_without_next_retry_at() -> None:
             session.add(retryable)
 
 
+def test_sqlite_rejects_succeeded_job_without_snapshot_result() -> None:
+    factory, account_id, batch_id = _sqlite_factory_with_import_parent()
+    succeeded = _import_job(
+        account_id,
+        batch_id,
+        idempotency_key="succeeded-without-result",
+        status=ImportJobStatus.SUCCEEDED,
+    )
+
+    with pytest.raises(IntegrityError):
+        with factory.begin() as session:
+            session.add(succeeded)
+
+
 def _sqlite_factory_with_import_parent() -> tuple[sessionmaker[Session], UUID, UUID]:
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(engine)
