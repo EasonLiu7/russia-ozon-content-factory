@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -73,6 +73,10 @@ class ImportPreclaimDatabaseUnavailable(RuntimeError):
     """Only transaction-A connection failures may use Celery transport retry."""
 
 
+class ImportPostclaimDatabaseUnavailable(RuntimeError):
+    """A claimed job needs lease-based recovery, never preclaim transport retry."""
+
+
 class ImportLeaseHeld(RuntimeError):
     def __init__(self, retry_at: datetime) -> None:
         self.retry_at = retry_at
@@ -91,6 +95,7 @@ class _WorkerJob:
     manifest_json: dict[str, object]
     manifest_semantic_digest: str
     fence: int
+    last_heartbeat_at: datetime
 
 
 def _request_digest(
@@ -143,6 +148,7 @@ class ImportService:
         audit_service: AuditService,
         session_factory: sessionmaker[Session] | None = None,
         catalog_service: CatalogSnapshotService | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._session = session
         self._repository = repository
@@ -152,6 +158,7 @@ class ImportService:
             bind=session.get_bind(), autoflush=False, expire_on_commit=False
         )
         self.catalog_service = catalog_service or CatalogSnapshotService(self._session_factory)
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     def create(
         self,
@@ -350,7 +357,9 @@ class ImportService:
         try:
             worker_job, terminal_view = self._start_worker_job(job_id=job_id, now=now)
         except (OperationalError, SQLAlchemyTimeoutError) as error:
-            raise ImportPreclaimDatabaseUnavailable() from error
+            if self._is_preclaim_connection_failure(error):
+                raise ImportPreclaimDatabaseUnavailable() from error
+            raise
         if terminal_view is not None:
             return terminal_view
         assert worker_job is not None
@@ -362,8 +371,13 @@ class ImportService:
             return self._complete_worker_job(worker_job=worker_job, now=now, result=result)
         except (ImportLeaseHeld, ImportLeaseLost):
             raise
+        except (OperationalError, SQLAlchemyTimeoutError) as error:
+            raise ImportPostclaimDatabaseUnavailable() from error
         except Exception as error:
-            return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
+            try:
+                return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
+            except (OperationalError, SQLAlchemyTimeoutError) as recovery_error:
+                raise ImportPostclaimDatabaseUnavailable() from recovery_error
 
     def _start_worker_job(
         self, *, job_id: UUID, now: datetime
@@ -418,6 +432,7 @@ class ImportService:
                     manifest_json=dict(job.manifest_json),
                     manifest_semantic_digest=job.manifest_semantic_digest,
                     fence=job.row_version,
+                    last_heartbeat_at=now,
                 ),
                 None,
             )
@@ -445,6 +460,7 @@ class ImportService:
         return canonical.persisted
 
     def _mark_splitting(self, *, worker_job: _WorkerJob, now: datetime) -> None:
+        current = self._fresh_now(floor=worker_job.last_heartbeat_at, fallback=now)
         with self._session_factory.begin() as session:
             job = session.scalar(
                 select(ImportJob).where(ImportJob.id == worker_job.job_id).with_for_update()
@@ -453,32 +469,35 @@ class ImportService:
                 raise ImportNotFound()
             if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
                 raise ImportLeaseLost()
-            self._require_fence(job=job, worker_job=worker_job, now=now)
+            self._require_fence(job=job, worker_job=worker_job, now=current)
             if job.status is ImportJobStatus.VALIDATING:
                 ImportRepository(session).append_transition(
                     job=job,
                     target=ImportJobStatus.SPLITTING_SKUS,
                     reason_code="WORKER_VALIDATED",
                     request_id=self._worker_request_id(job),
-                    now=now,
+                    now=current,
                 )
-            job.heartbeat_at = now
-            job.processing_lease_until = now + timedelta(seconds=360)
+            job.heartbeat_at = current
+            job.processing_lease_until = current + timedelta(seconds=360)
             job.row_version += 1
             worker_job.fence = job.row_version
+            worker_job.last_heartbeat_at = current
 
     def _renew_lease(self, *, worker_job: _WorkerJob, now: datetime) -> None:
+        current = self._fresh_now(floor=worker_job.last_heartbeat_at, fallback=now)
         with self._session_factory.begin() as session:
             job = session.scalar(
                 select(ImportJob).where(ImportJob.id == worker_job.job_id).with_for_update()
             )
             if job is None:
                 raise ImportNotFound()
-            self._require_fence(job=job, worker_job=worker_job, now=now)
-            job.heartbeat_at = now
-            job.processing_lease_until = now + timedelta(seconds=360)
+            self._require_fence(job=job, worker_job=worker_job, now=current)
+            job.heartbeat_at = current
+            job.processing_lease_until = current + timedelta(seconds=360)
             job.row_version += 1
             worker_job.fence = job.row_version
+            worker_job.last_heartbeat_at = current
 
     def _run_catalog(
         self, *, worker_job: _WorkerJob, manifest: dict[str, object], now: datetime
@@ -572,6 +591,7 @@ class ImportService:
     def _complete_worker_job(
         self, *, worker_job: _WorkerJob, now: datetime, result: SnapshotResult
     ) -> ImportJobView:
+        current = self._fresh_now(floor=worker_job.last_heartbeat_at, fallback=now)
         with self._session_factory.begin() as session:
             job = session.scalar(
                 select(ImportJob).where(ImportJob.id == worker_job.job_id).with_for_update()
@@ -580,13 +600,13 @@ class ImportService:
                 raise ImportNotFound()
             if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
                 return self._view(job)
-            self._require_fence(job=job, worker_job=worker_job, now=now)
+            self._require_fence(job=job, worker_job=worker_job, now=current)
             if job.status is not ImportJobStatus.SPLITTING_SKUS:
                 raise ImportContractInvalid()
             repository = ImportRepository(session)
             job.snapshot_id = result.snapshot_id
             job.snapshot_reused = result.reused
-            job.completed_at = now
+            job.completed_at = current
             job.last_error_code = None
             job.next_retry_at = None
             job.processing_lease_until = None
@@ -596,7 +616,7 @@ class ImportService:
                 target=ImportJobStatus.SUCCEEDED,
                 reason_code="WORKER_SUCCEEDED",
                 request_id=self._worker_request_id(job),
-                now=now,
+                now=current,
             )
             self._audit.append(
                 session,
@@ -617,6 +637,7 @@ class ImportService:
         self, *, worker_job: _WorkerJob, now: datetime, error: Exception
     ) -> ImportJobView:
         failure = classify_import_error(error)
+        current = self._fresh_now(floor=worker_job.last_heartbeat_at, fallback=now)
         with self._session_factory.begin() as session:
             job = session.scalar(
                 select(ImportJob).where(ImportJob.id == worker_job.job_id).with_for_update()
@@ -625,7 +646,7 @@ class ImportService:
                 raise ImportNotFound()
             if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
                 return self._view(job)
-            self._require_fence(job=job, worker_job=worker_job, now=now)
+            self._require_fence(job=job, worker_job=worker_job, now=current)
             repository = ImportRepository(session)
             job.processing_lease_until = None
             job.heartbeat_at = None
@@ -633,13 +654,13 @@ class ImportService:
                 delay = retry_delay(job.attempt_count)
                 assert delay is not None
                 job.last_error_code = failure.code.value
-                job.next_retry_at = now + delay
+                job.next_retry_at = current + delay
                 repository.append_transition(
                     job=job,
                     target=ImportJobStatus.FAILED_RETRYABLE,
                     reason_code="WORKER_RETRY_SCHEDULED",
                     request_id=self._worker_request_id(job),
-                    now=now,
+                    now=current,
                 )
                 dispatch_generation = int(
                     session.scalar(
@@ -655,14 +676,14 @@ class ImportService:
                     task_id=(
                         f"import:{job.id}:{job.manifest_semantic_digest}:{dispatch_generation}"
                     ),
-                    now=now,
+                    now=current,
                 )
                 dispatch.next_attempt_at = job.next_retry_at
                 return self._view(job)
             return self._block_job(
                 job=job,
                 repository=repository,
-                now=now,
+                now=current,
                 error_code=(
                     ImportErrorCode.IMPORT_RETRY_EXHAUSTED
                     if failure.retryable
@@ -713,6 +734,21 @@ class ImportService:
             or self._as_utc(job.processing_lease_until) < now
         ):
             raise ImportLeaseLost()
+
+    def _fresh_now(self, *, floor: datetime, fallback: datetime) -> datetime:
+        current = self._as_utc(self._clock())
+        return max(current, self._as_utc(floor), self._as_utc(fallback))
+
+    @staticmethod
+    def _is_preclaim_connection_failure(error: OperationalError | SQLAlchemyTimeoutError) -> bool:
+        if not isinstance(error, OperationalError):
+            return False
+        if error.connection_invalidated:
+            return True
+        sqlstate = getattr(error.orig, "sqlstate", None)
+        if not isinstance(sqlstate, str):
+            sqlstate = getattr(error.orig, "pgcode", None)
+        return isinstance(sqlstate, str) and sqlstate.startswith("08")
 
     @staticmethod
     def _worker_request_id(job: ImportJob) -> str:

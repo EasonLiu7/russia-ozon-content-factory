@@ -23,6 +23,22 @@ from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJo
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 
 
+class MutableWorkerClock:
+    def __init__(self, value: datetime) -> None:
+        self.value = value
+
+    def __call__(self) -> datetime:
+        return self.value
+
+    def advance(self, duration: timedelta) -> None:
+        self.value += duration
+
+
+@pytest.fixture()
+def worker_clock() -> MutableWorkerClock:
+    return MutableWorkerClock(datetime(2026, 7, 25, 12, 0, tzinfo=UTC))
+
+
 @pytest.fixture(scope="module")
 def import_database() -> Iterator[sessionmaker[Session]]:
     if os.environ.get("MIGRATION_TEST_DATABASE_URL") is None:

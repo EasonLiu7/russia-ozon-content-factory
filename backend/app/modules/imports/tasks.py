@@ -16,12 +16,54 @@ from app.modules.imports.service import (
     ImportLeaseLost,
     ImportNotFound,
     ImportPreclaimDatabaseUnavailable,
+    ImportPostclaimDatabaseUnavailable,
     ImportService,
 )
 from app.modules.storage.repository import UploadBatchRepository
 
 
-@shared_task(bind=True, name="imports.run_job", autoretry_for=(), max_retries=2)  # type: ignore[misc]
+_PRECLAIM_RETRY_HEADER = "x-import-preclaim-retries"
+
+
+def _retry_preclaim(task: Task, error: ImportPreclaimDatabaseUnavailable) -> None:
+    headers = _retry_headers(task)
+    count = _header_int(headers.get(_PRECLAIM_RETRY_HEADER))
+    if count >= 2:
+        raise error
+    headers[_PRECLAIM_RETRY_HEADER] = str(count + 1)
+    raise task.retry(
+        exc=error,
+        countdown=5,
+        max_retries=task.request.retries + 1,
+        headers=headers,
+    )
+
+
+def _retry_lease_recovery(task: Task, error: Exception, *, countdown: int) -> None:
+    """Lease recovery is durable and must not share the bounded preclaim budget."""
+    raise task.retry(
+        exc=error,
+        countdown=countdown,
+        max_retries=task.request.retries + 1,
+        headers=_retry_headers(task),
+    )
+
+
+def _retry_headers(task: Task) -> dict[str, str]:
+    raw_headers = getattr(task.request, "headers", None)
+    if not isinstance(raw_headers, dict):
+        return {}
+    return {str(key): str(value) for key, value in raw_headers.items()}
+
+
+def _header_int(value: str | None) -> int:
+    try:
+        return int(value) if value is not None else 0
+    except ValueError:
+        return 0
+
+
+@shared_task(bind=True, name="imports.run_job", autoretry_for=())  # type: ignore[misc]
 def run_import_job(task: Task, import_job_id: str) -> None:
     """Run one job; only a total database outage uses bounded Celery transport retry."""
     try:
@@ -44,11 +86,11 @@ def run_import_job(task: Task, import_job_id: str) -> None:
     except ImportNotFound:
         return
     except ImportPreclaimDatabaseUnavailable as error:
-        if task.request.retries < 2:
-            raise task.retry(exc=error, countdown=5, max_retries=2) from error
-        raise
+        _retry_preclaim(task, error)
     except ImportLeaseHeld as error:
         delay = max(1, ceil((error.retry_at - datetime.now(UTC)).total_seconds()))
-        raise task.retry(exc=error, countdown=delay) from error
+        _retry_lease_recovery(task, error, countdown=delay)
     except ImportLeaseLost as error:
-        raise task.retry(exc=error, countdown=1) from error
+        _retry_lease_recovery(task, error, countdown=1)
+    except ImportPostclaimDatabaseUnavailable as error:
+        _retry_lease_recovery(task, error, countdown=1)

@@ -5,8 +5,9 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import func, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutError
 
 from app.modules.audit.service import AuditService
 from app.modules.catalog.models import CaptureSnapshot, SnapshotSku
@@ -18,10 +19,13 @@ from app.modules.imports.service import (
     ImportLeaseHeld,
     ImportLeaseLost,
     ImportPreclaimDatabaseUnavailable,
+    ImportPostclaimDatabaseUnavailable,
     ImportService,
 )
+from app.modules.imports.tasks import _retry_lease_recovery, _retry_preclaim
 from app.modules.storage.models import UploadBatch, UploadItem
 from app.modules.storage.repository import UploadBatchRepository
+from tests.imports.conftest import MutableWorkerClock
 from tests.imports.test_create_import import _request_with_seeded_batch
 
 
@@ -56,7 +60,7 @@ def queued_job(
 
 
 @pytest.fixture()
-def import_service(client: TestClient) -> ImportService:
+def import_service(client: TestClient, worker_clock: MutableWorkerClock) -> ImportService:
     factory = client.app.state.container.session_factory
     session = factory()
     return ImportService(
@@ -66,6 +70,7 @@ def import_service(client: TestClient) -> ImportService:
         audit_service=AuditService(),
         session_factory=factory,
         catalog_service=CatalogSnapshotService(factory),
+        clock=worker_clock,
     )
 
 
@@ -82,6 +87,30 @@ def test_worker_creates_snapshot_and_succeeds(
         assert stored is not None
         assert stored.attempt_count == 1
         assert stored.processing_lease_until is None
+
+
+def test_heartbeat_uses_advancing_clock_and_monotonically_extends_lease(
+    client: TestClient,
+    import_service: ImportService,
+    queued_job: ImportJob,
+    worker_clock: MutableWorkerClock,
+) -> None:
+    worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert worker_job is not None and terminal is None
+    with client.app.state.container.session_factory() as session:
+        before = session.get(ImportJob, queued_job.id)
+        assert before is not None and before.processing_lease_until is not None
+        previous_lease = before.processing_lease_until.replace(tzinfo=UTC)
+
+    worker_clock.advance(timedelta(seconds=10))
+    import_service._renew_lease(worker_job=worker_job, now=NOW)
+
+    with client.app.state.container.session_factory() as session:
+        renewed = session.get(ImportJob, queued_job.id)
+        assert renewed is not None and renewed.processing_lease_until is not None
+        assert renewed.heartbeat_at is not None
+        assert renewed.heartbeat_at.replace(tzinfo=UTC) == NOW + timedelta(seconds=10)
+        assert renewed.processing_lease_until.replace(tzinfo=UTC) > previous_lease
 
 
 def test_duplicate_worker_message_returns_terminal_result(
@@ -113,7 +142,7 @@ def test_transient_failure_schedules_next_generation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail_once(**_kwargs: object) -> object:
-        raise OperationalError("statement", {}, _TransientDatabaseError())
+        raise RedisConnectionError("broker unavailable")
 
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", fail_once)
 
@@ -148,7 +177,7 @@ def test_third_transient_failure_is_blocked_without_new_generation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fail(**_kwargs: object) -> object:
-        raise OperationalError("statement", {}, _TransientDatabaseError())
+        raise RedisConnectionError("broker unavailable")
 
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", fail)
     first = import_service.run_job(job_id=queued_job.id, now=NOW)
@@ -236,11 +265,11 @@ def test_t05_interruption_retries_and_resumes_existing_capture_attempt(
         raise OperationalError("persist", {}, _TransientDatabaseError())
 
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", interrupt)
-    retryable = import_service.run_job(job_id=queued_job.id, now=NOW)
-    assert retryable.status is ImportJobStatus.FAILED_RETRYABLE
+    with pytest.raises(ImportPostclaimDatabaseUnavailable):
+        import_service.run_job(job_id=queued_job.id, now=NOW)
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", original)
 
-    result = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=5))
+    result = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=361))
 
     assert result.status is ImportJobStatus.SUCCEEDED
 
@@ -278,7 +307,7 @@ def test_preclaim_database_failure_does_not_increment_business_attempt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def unavailable(**_kwargs: object) -> object:
-        raise OperationalError("claim", {}, _TransientDatabaseError())
+        raise OperationalError("claim", {}, _DatabaseError("08006"))
 
     monkeypatch.setattr(import_service, "_start_worker_job", unavailable)
 
@@ -288,6 +317,131 @@ def test_preclaim_database_failure_does_not_increment_business_attempt(
     with client.app.state.container.session_factory() as session:
         stored = session.get(ImportJob, queued_job.id)
         assert stored is not None and stored.attempt_count == 0
+
+
+@pytest.mark.parametrize("sqlstate", [None, "40P01", "55P03", "42601", "28P01"])
+def test_preclaim_only_classifies_connection_failures(
+    import_service: ImportService,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+    sqlstate: str | None,
+) -> None:
+    def unavailable(**_kwargs: object) -> object:
+        raise OperationalError("claim", {}, _DatabaseError(sqlstate))
+
+    monkeypatch.setattr(import_service, "_start_worker_job", unavailable)
+
+    if sqlstate is None:
+        with pytest.raises(OperationalError):
+            import_service.run_job(job_id=queued_job.id, now=NOW)
+    else:
+        with pytest.raises(OperationalError):
+            import_service.run_job(job_id=queued_job.id, now=NOW)
+
+
+def test_preclaim_connection_sqlstate_is_typed_for_two_transport_retries(
+    import_service: ImportService, queued_job: ImportJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(**_kwargs: object) -> object:
+        raise OperationalError("claim", {}, _DatabaseError("08006"))
+
+    monkeypatch.setattr(import_service, "_start_worker_job", unavailable)
+
+    with pytest.raises(ImportPreclaimDatabaseUnavailable):
+        import_service.run_job(job_id=queued_job.id, now=NOW)
+
+
+def test_preclaim_pool_timeout_is_not_misclassified_as_connection_failure(
+    import_service: ImportService, queued_job: ImportJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unavailable(**_kwargs: object) -> object:
+        raise SQLAlchemyTimeoutError("pool", {}, TimeoutError())
+
+    monkeypatch.setattr(import_service, "_start_worker_job", unavailable)
+
+    with pytest.raises(SQLAlchemyTimeoutError):
+        import_service.run_job(job_id=queued_job.id, now=NOW)
+
+
+@pytest.mark.parametrize("phase", ["phase_b", "completion", "failure_recording"])
+def test_postclaim_database_failures_signal_lease_recovery(
+    import_service: ImportService,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+    phase: str,
+) -> None:
+    def unavailable(**_kwargs: object) -> object:
+        raise OperationalError("after-claim", {}, _DatabaseError("08006"))
+
+    if phase == "phase_b":
+        monkeypatch.setattr(import_service, "_mark_splitting", unavailable)
+    elif phase == "completion":
+        monkeypatch.setattr(import_service, "_complete_worker_job", unavailable)
+    else:
+        def invalid_manifest(*_args: object, **_kwargs: object) -> dict[str, object]:
+            raise ValueError("business failure")
+
+        monkeypatch.setattr(import_service, "_validated_worker_manifest", invalid_manifest)
+        monkeypatch.setattr(import_service, "_record_worker_failure", unavailable)
+        with pytest.raises(ImportPostclaimDatabaseUnavailable):
+            import_service.run_job(job_id=queued_job.id, now=NOW)
+        return
+
+    with pytest.raises(ImportPostclaimDatabaseUnavailable):
+        import_service.run_job(job_id=queued_job.id, now=NOW)
+
+
+def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
+    task = _FakeTask(retries=2, headers={"x-import-preclaim-retries": "2"})
+    with pytest.raises(_RetryRequested) as lease_retry:
+        _retry_lease_recovery(task, ImportLeaseLost(), countdown=1)
+    assert lease_retry.value.max_retries == 3
+
+    preclaim = _FakeTask(retries=7, headers={})
+    with pytest.raises(_RetryRequested) as requested:
+        _retry_preclaim(preclaim, ImportPreclaimDatabaseUnavailable())
+    assert requested.value.max_retries == 8
+    assert requested.value.headers == {"x-import-preclaim-retries": "1"}
+
+    second_preclaim = _FakeTask(retries=8, headers={"x-import-preclaim-retries": "1"})
+    with pytest.raises(_RetryRequested) as second:
+        _retry_preclaim(second_preclaim, ImportPreclaimDatabaseUnavailable())
+    assert second.value.headers == {"x-import-preclaim-retries": "2"}
+    with pytest.raises(ImportPreclaimDatabaseUnavailable):
+        _retry_preclaim(
+            _FakeTask(retries=9, headers={"x-import-preclaim-retries": "2"}),
+            ImportPreclaimDatabaseUnavailable(),
+        )
+
+
+def test_out_of_order_retry_message_waits_then_terminal_duplicate_is_safe(
+    client: TestClient,
+    import_service: ImportService,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = import_service.catalog_service.persist_or_reuse_snapshot
+
+    def fail_once(**_kwargs: object) -> object:
+        raise RedisConnectionError("broker unavailable")
+
+    monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", fail_once)
+    assert import_service.run_job(job_id=queued_job.id, now=NOW).status is ImportJobStatus.FAILED_RETRYABLE
+    monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", original)
+
+    early = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=1))
+    succeeded = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=5))
+    duplicate = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=6))
+
+    assert early.status is ImportJobStatus.FAILED_RETRYABLE
+    assert succeeded.status is duplicate.status is ImportJobStatus.SUCCEEDED
+    assert succeeded.snapshot_id is not None
+    with client.app.state.container.session_factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(CaptureSnapshot).where(
+                CaptureSnapshot.id == succeeded.snapshot_id
+            )
+        ) == 1
 
 
 def test_worker_reuses_existing_snapshot_for_a_second_confirmed_batch(
@@ -359,3 +513,31 @@ def _clone_confirmed_batch(*, client: TestClient, queued_job: ImportJob) -> UUID
 
 class _TransientDatabaseError(Exception):
     sqlstate = "40P01"
+
+
+class _DatabaseError(Exception):
+    def __init__(self, sqlstate: str | None) -> None:
+        self.sqlstate = sqlstate
+
+
+class _RetryRequested(Exception):
+    def __init__(self, *, max_retries: int, headers: dict[str, str]) -> None:
+        self.max_retries = max_retries
+        self.headers = headers
+
+
+class _FakeTask:
+    def __init__(self, *, retries: int, headers: dict[str, str]) -> None:
+        self.request = _FakeRequest(retries=retries, headers=headers)
+
+    def retry(
+        self, *, exc: Exception, countdown: int, max_retries: int, headers: dict[str, str]
+    ) -> _RetryRequested:
+        del exc, countdown
+        return _RetryRequested(max_retries=max_retries, headers=headers)
+
+
+class _FakeRequest:
+    def __init__(self, *, retries: int, headers: dict[str, str]) -> None:
+        self.retries = retries
+        self.headers = headers
