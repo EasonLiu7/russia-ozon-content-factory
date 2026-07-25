@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -49,6 +50,10 @@ class ImportAssetMismatch(ImportServiceError):
     code = "IMPORT_ASSET_MISMATCH"
 
 
+class UploadBatchIncomplete(ImportServiceError):
+    code = "UPLOAD_BATCH_INCOMPLETE"
+
+
 def _request_digest(
     *, account_id: UUID, upload_batch_id: UUID, schema_version: str, semantic_digest: str
 ) -> str:
@@ -78,6 +83,15 @@ def _reject_sensitive_fields(value: object) -> None:
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         for item in value:
             _reject_sensitive_fields(item)
+
+
+def _is_idempotency_constraint_violation(error: IntegrityError) -> bool:
+    diagnostic = getattr(error.orig, "diag", None)
+    if getattr(diagnostic, "constraint_name", None) == "uq_import_jobs_account_idempotency":
+        return True
+    return isinstance(error.orig, sqlite3.IntegrityError) and str(error.orig) == (
+        "UNIQUE constraint failed: import_jobs.account_id, import_jobs.idempotency_key"
+    )
 
 
 class ImportService:
@@ -132,6 +146,8 @@ class ImportService:
         )
         if batch is None:
             raise ImportAccountScopeMismatch()
+        if batch.status is not UploadBatchStatus.CONFIRMED:
+            raise UploadBatchIncomplete()
         self._ensure_batch_matches_manifest(batch=batch, persisted_manifest=canonical.persisted)
 
         now = datetime.now(UTC)
@@ -144,58 +160,56 @@ class ImportService:
             manifest_schema_version=schema_version,
             manifest_semantic_digest=canonical.semantic_digest,
             manifest_json=canonical.persisted,
-            status=(
-                ImportJobStatus.READY_TO_CONFIRM
-                if batch.status is UploadBatchStatus.CONFIRMED
-                else ImportJobStatus.UPLOADING
-            ),
+            status=ImportJobStatus.READY_TO_CONFIRM,
             created_at=now,
             updated_at=now,
         )
         try:
             with self._session.begin_nested():
                 self._session.add(job)
-                self._session.add(
-                    ImportJobTransition(
-                        id=uuid4(),
-                        account_id=account_id,
-                        import_job_id=job.id,
-                        from_status=None,
-                        to_status=job.status,
-                        reason_code="IMPORT_CREATED",
-                        attempt_number=0,
-                        request_id=request_id,
-                        created_at=now,
-                    )
-                )
-                self._audit.append(
-                    self._session,
-                    AuditEventDraft(
-                        actor_id=actor_id,
-                        action="imports.job.created",
-                        entity_type="import_job",
-                        entity_id=str(job.id),
-                        request_id=request_id,
-                        before=None,
-                        after={"status": job.status.value},
-                        context={
-                            "import_job_id": str(job.id),
-                            "manifest_semantic_digest": canonical.semantic_digest,
-                            "status": job.status.value,
-                            "upload_batch_id": str(upload_batch_id),
-                        },
-                    ),
-                )
                 self._session.flush()
         except IntegrityError as error:
+            if not _is_idempotency_constraint_violation(error):
+                raise
             existing = self._repository.job_by_idempotency_key(
                 account_id=account_id,
                 idempotency_key=idempotency_key,
                 for_update=False,
             )
             if existing is None:
-                raise ImportContractInvalid() from error
+                raise
             return self._replay(existing, request_digest), False
+        self._session.add(
+            ImportJobTransition(
+                id=uuid4(),
+                account_id=account_id,
+                import_job_id=job.id,
+                from_status=None,
+                to_status=job.status,
+                reason_code="IMPORT_CREATED",
+                attempt_number=0,
+                request_id=request_id,
+                created_at=now,
+            )
+        )
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=actor_id,
+                action="imports.job.created",
+                entity_type="import_job",
+                entity_id=str(job.id),
+                request_id=request_id,
+                before=None,
+                after={"status": job.status.value},
+                context={
+                    "import_job_id": str(job.id),
+                    "status": job.status.value,
+                    "upload_batch_id": str(upload_batch_id),
+                },
+            ),
+        )
+        self._session.flush()
         return self._view(job), True
 
     def get(self, *, account_id: UUID, job_id: UUID) -> ImportJobView:
@@ -264,7 +278,11 @@ class ImportService:
             status=job.status,
             status_url=f"/api/v1/imports/{job.id}",
             retry_count=max(job.attempt_count - 1, 0),
-            next_retry_at=job.next_retry_at,
+            next_retry_at=(
+                ImportService._as_utc(job.next_retry_at)
+                if job.next_retry_at is not None
+                else None
+            ),
             snapshot_id=job.snapshot_id,
             snapshot_reused=job.snapshot_reused,
             error=(

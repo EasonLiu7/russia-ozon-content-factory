@@ -20,6 +20,7 @@ from app.modules.imports.service import (
     ImportSecretFieldDetected,
     ImportService,
     ImportServiceError,
+    UploadBatchIncomplete,
 )
 from app.modules.storage.repository import UploadBatchRepository
 
@@ -55,6 +56,8 @@ def _raise_api_error(error: Exception) -> NoReturn:
         ) from error
     if isinstance(error, ImportContractInvalid):
         raise ApiError(status_code=422, code=error.code, message="导入清单不符合契约") from error
+    if isinstance(error, UploadBatchIncomplete):
+        raise ApiError(status_code=409, code=error.code, message="上传批次尚未确认") from error
     if isinstance(error, (ImportAccountScopeMismatch, ImportAssetMismatch)):
         raise ApiError(status_code=409, code=error.code, message="导入范围校验失败") from error
     if isinstance(error, ImportServiceError):
