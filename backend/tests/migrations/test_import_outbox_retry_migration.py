@@ -96,40 +96,46 @@ def test_claim_due_dispatches_persists_past_integer_limit_without_batch_rollback
     migrated_connection: Connection,
 ) -> None:
     now = datetime.now(UTC)
-    first_id = _insert_pending_dispatch(
-        migrated_connection,
-        now=now,
-        attempt_count=2_147_483_647,
-    )
-    second_id = _insert_pending_dispatch(
-        migrated_connection,
-        now=now + timedelta(microseconds=1),
-        attempt_count=7,
-    )
-
-    with Session(bind=migrated_connection, expire_on_commit=False) as session:
-        with session.begin():
-            claimed = ImportRepository(session).claim_due_dispatches(
-                now=now + timedelta(seconds=1),
-                lease_duration=timedelta(seconds=60),
-                limit=2,
-            )
-        assert {item.id for item in claimed} == {first_id, second_id}
-
-    persisted = dict(
-        migrated_connection.execute(
-            text(
-                """SELECT id, attempt_count
-                FROM import_dispatch_outbox
-                WHERE id IN (:first_id, :second_id)"""
-            ),
-            {"first_id": first_id, "second_id": second_id},
+    dispatch_ids: list[UUID] = []
+    try:
+        first_id = _insert_pending_dispatch(
+            migrated_connection,
+            now=now,
+            attempt_count=2_147_483_647,
         )
-    )
-    assert persisted == {
-        first_id: 2_147_483_648,
-        second_id: 8,
-    }
+        dispatch_ids.append(first_id)
+        second_id = _insert_pending_dispatch(
+            migrated_connection,
+            now=now + timedelta(microseconds=1),
+            attempt_count=7,
+        )
+        dispatch_ids.append(second_id)
+
+        with Session(bind=migrated_connection, expire_on_commit=False) as session:
+            with session.begin():
+                claimed = ImportRepository(session).claim_due_dispatches(
+                    now=now + timedelta(seconds=1),
+                    lease_duration=timedelta(seconds=60),
+                    limit=2,
+                )
+            assert {item.id for item in claimed} == {first_id, second_id}
+
+        persisted = dict(
+            migrated_connection.execute(
+                text(
+                    """SELECT id, attempt_count
+                    FROM import_dispatch_outbox
+                    WHERE id IN (:first_id, :second_id)"""
+                ),
+                {"first_id": first_id, "second_id": second_id},
+            )
+        )
+        assert persisted == {
+            first_id: 2_147_483_648,
+            second_id: 8,
+        }
+    finally:
+        _delete_dispatches(migrated_connection, dispatch_ids)
 
 
 def test_downgrade_rejects_outbox_count_above_integer_limit_before_type_change(
@@ -143,59 +149,54 @@ def test_downgrade_rejects_outbox_count_above_integer_limit_before_type_change(
         attempt_count=2_147_483_648,
     )
 
-    with pytest.raises(
-        DBAPIError,
-        match="IMPORT_OUTBOX_DOWNGRADE_ATTEMPTS_EXCEED_THREE",
-    ):
+    try:
+        with pytest.raises(
+            DBAPIError,
+            match="IMPORT_OUTBOX_DOWNGRADE_ATTEMPTS_EXCEED_THREE",
+        ):
+            command.downgrade(alembic_config, "0006_import_jobs")
+
+        assert migrated_connection.scalar(
+            text(
+                """SELECT data_type
+                FROM information_schema.columns
+                WHERE table_name = 'import_dispatch_outbox'
+                  AND column_name = 'attempt_count'"""
+            )
+        ) == "bigint"
+        assert migrated_connection.scalar(
+            text(
+                """SELECT attempt_count
+                FROM import_dispatch_outbox
+                WHERE id = :dispatch_id"""
+            ),
+            {"dispatch_id": dispatch_id},
+        ) == 2_147_483_648
+
+        _restore_dispatch_attempt_count(migrated_connection, dispatch_id)
         command.downgrade(alembic_config, "0006_import_jobs")
-
-    assert migrated_connection.scalar(
-        text(
-            """SELECT data_type
-            FROM information_schema.columns
-            WHERE table_name = 'import_dispatch_outbox'
-              AND column_name = 'attempt_count'"""
+        assert migrated_connection.scalar(
+            text(
+                """SELECT data_type
+                FROM information_schema.columns
+                WHERE table_name = 'import_dispatch_outbox'
+                  AND column_name = 'attempt_count'"""
+            )
+        ) == "integer"
+        downgraded_definition = migrated_connection.scalar(
+            text(
+                """SELECT pg_get_constraintdef(oid)
+                FROM pg_constraint
+                WHERE conname = 'ck_import_dispatch_outbox_attempt_count'"""
+            )
         )
-    ) == "bigint"
-    assert migrated_connection.scalar(
-        text(
-            """SELECT attempt_count
-            FROM import_dispatch_outbox
-            WHERE id = :dispatch_id"""
-        ),
-        {"dispatch_id": dispatch_id},
-    ) == 2_147_483_648
-
-    migrated_connection.execute(
-        text(
-            """UPDATE import_dispatch_outbox
-            SET attempt_count = 3
-            WHERE id = :dispatch_id"""
-        ),
-        {"dispatch_id": dispatch_id},
-    )
-    migrated_connection.commit()
-    command.downgrade(alembic_config, "0006_import_jobs")
-    assert migrated_connection.scalar(
-        text(
-            """SELECT data_type
-            FROM information_schema.columns
-            WHERE table_name = 'import_dispatch_outbox'
-              AND column_name = 'attempt_count'"""
-        )
-    ) == "integer"
-    downgraded_definition = migrated_connection.scalar(
-        text(
-            """SELECT pg_get_constraintdef(oid)
-            FROM pg_constraint
-            WHERE conname = 'ck_import_dispatch_outbox_attempt_count'"""
-        )
-    )
-    assert isinstance(downgraded_definition, str)
-    assert "attempt_count >= 0" in downgraded_definition
-    assert "attempt_count <= 3" in downgraded_definition
-    migrated_connection.commit()
-    command.upgrade(alembic_config, REVISION)
+        assert isinstance(downgraded_definition, str)
+        assert "attempt_count >= 0" in downgraded_definition
+        assert "attempt_count <= 3" in downgraded_definition
+        migrated_connection.commit()
+        command.upgrade(alembic_config, REVISION)
+    finally:
+        _restore_dispatch_attempt_count(migrated_connection, dispatch_id)
 
 
 def test_import_outbox_retry_migration_round_trips(
@@ -271,3 +272,29 @@ def _insert_pending_dispatch(
             )
             session.flush()
     return dispatch_id
+
+
+def _delete_dispatches(connection: Connection, dispatch_ids: list[UUID]) -> None:
+    connection.rollback()
+    for dispatch_id in dispatch_ids:
+        connection.execute(
+            text("DELETE FROM import_dispatch_outbox WHERE id = :dispatch_id"),
+            {"dispatch_id": dispatch_id},
+        )
+    connection.commit()
+
+
+def _restore_dispatch_attempt_count(
+    connection: Connection,
+    dispatch_id: UUID,
+) -> None:
+    connection.rollback()
+    connection.execute(
+        text(
+            """UPDATE import_dispatch_outbox
+            SET attempt_count = 3
+            WHERE id = :dispatch_id"""
+        ),
+        {"dispatch_id": dispatch_id},
+    )
+    connection.commit()
