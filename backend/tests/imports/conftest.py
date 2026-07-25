@@ -23,7 +23,7 @@ from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJo
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 
 
-@pytest.fixture()
+@pytest.fixture(scope="module")
 def import_database() -> Iterator[sessionmaker[Session]]:
     if os.environ.get("MIGRATION_TEST_DATABASE_URL") is None:
         pytest.skip("PostgreSQL import tests require MIGRATION_TEST_DATABASE_URL")
@@ -49,17 +49,6 @@ def import_job(import_database: sessionmaker[Session]) -> ImportJob:
     account_id = uuid4()
     batch_id = uuid4()
     now = datetime.now(UTC)
-    job = ImportJob(
-        id=uuid4(),
-        account_id=account_id,
-        upload_batch_id=batch_id,
-        idempotency_key=f"import-{uuid4()}",
-        request_digest="a" * 64,
-        manifest_schema_version="1.1",
-        manifest_semantic_digest="b" * 64,
-        manifest_json={"schema_version": "1.1"},
-        status=ImportJobStatus.QUEUED,
-    )
     with import_database.begin() as session:
         session.add(
             Account(
@@ -83,6 +72,22 @@ def import_job(import_database: sessionmaker[Session]) -> ImportJob:
                 cleanup_after=now + timedelta(days=7),
             )
         )
+        session.flush()
+        assert session.get(Account, account_id) is not None
+        assert session.get(UploadBatch, batch_id) is not None
+
+    job = ImportJob(
+        id=uuid4(),
+        account_id=account_id,
+        upload_batch_id=batch_id,
+        idempotency_key=f"import-{uuid4()}",
+        request_digest="a" * 64,
+        manifest_schema_version="1.1",
+        manifest_semantic_digest="b" * 64,
+        manifest_json={"schema_version": "1.1"},
+        status=ImportJobStatus.QUEUED,
+    )
+    with import_database.begin() as session:
         session.add(job)
     return job
 
