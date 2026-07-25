@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import Base
@@ -20,7 +20,7 @@ from tests.imports.conftest import dispatch_for
 def test_terminal_import_job_cannot_return_to_queued(
     import_database: sessionmaker[Session], succeeded_job: ImportJob
 ) -> None:
-    with pytest.raises(IntegrityError):
+    with pytest.raises(ProgrammingError, match="IMPORT_JOB_TERMINAL"):
         with import_database.begin() as session:
             job = session.get(ImportJob, succeeded_job.id)
             assert job is not None
@@ -30,7 +30,7 @@ def test_terminal_import_job_cannot_return_to_queued(
 def test_transition_history_rejects_update(
     import_database: sessionmaker[Session], transition: ImportJobTransition
 ) -> None:
-    with pytest.raises(IntegrityError):
+    with pytest.raises(ProgrammingError, match="IMPORT_TRANSITION_APPEND_ONLY"):
         with import_database.begin() as session:
             stored = session.get(ImportJobTransition, transition.id)
             assert stored is not None
@@ -164,7 +164,7 @@ def test_postgresql_rejects_immutable_import_manifest_fields(
     attribute: str,
     value: object,
 ) -> None:
-    with pytest.raises(IntegrityError):
+    with pytest.raises(ProgrammingError, match="IMPORT_JOB_IMMUTABLE"):
         with import_database.begin() as session:
             stored = session.get(ImportJob, import_job.id)
             assert stored is not None
@@ -174,7 +174,7 @@ def test_postgresql_rejects_immutable_import_manifest_fields(
 def test_transition_history_rejects_delete(
     import_database: sessionmaker[Session], transition: ImportJobTransition
 ) -> None:
-    with pytest.raises(IntegrityError):
+    with pytest.raises(ProgrammingError, match="IMPORT_TRANSITION_APPEND_ONLY"):
         with import_database.begin() as session:
             stored = session.get(ImportJobTransition, transition.id)
             assert stored is not None

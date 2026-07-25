@@ -97,8 +97,6 @@ def succeeded_job(import_database: sessionmaker[Session], import_job: ImportJob)
     with import_database.begin() as session:
         stored = session.get(ImportJob, import_job.id)
         assert stored is not None
-        batch = session.get(UploadBatch, stored.upload_batch_id)
-        assert batch is not None
         source_product_id = uuid4()
         session.add(
             SourceProduct(
@@ -109,6 +107,14 @@ def succeeded_job(import_database: sessionmaker[Session], import_job: ImportJob)
                 canonical_product_url="https://example.test/imports",
             )
         )
+        session.flush()
+        assert session.get(SourceProduct, source_product_id) is not None
+
+    with import_database.begin() as session:
+        stored = session.get(ImportJob, import_job.id)
+        assert stored is not None
+        batch = session.get(UploadBatch, stored.upload_batch_id)
+        assert batch is not None
         session.add(
             CaptureSnapshot(
                 id=batch.snapshot_id,
@@ -121,6 +127,7 @@ def succeeded_job(import_database: sessionmaker[Session], import_job: ImportJob)
                 first_captured_at=datetime.now(UTC),
             )
         )
+        session.flush()
         stored.snapshot_id = batch.snapshot_id
         stored.snapshot_reused = False
         stored.completed_at = datetime.now(UTC)
