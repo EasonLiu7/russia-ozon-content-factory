@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import BigInteger, Integer, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import Base
@@ -13,6 +13,14 @@ from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxSt
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
+
+
+def test_outbox_attempt_count_uses_big_integer_mapping() -> None:
+    outbox_column = ImportDispatchOutbox.__table__.c.attempt_count
+    job_column = ImportJob.__table__.c.attempt_count
+
+    assert isinstance(outbox_column.type, BigInteger)
+    assert type(job_column.type) is Integer
 
 
 def test_claim_due_dispatches_sets_a_fenced_lease() -> None:
