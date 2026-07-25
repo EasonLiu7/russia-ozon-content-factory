@@ -468,10 +468,6 @@ def test_delayed_postclaim_exhaustion_preserves_new_owner_and_reuses_future_disp
         before = session.get(ImportJob, queued_job.id)
         assert before is not None
         before_status = before.status
-        before_heartbeat = before.heartbeat_at
-        before_lease = before.processing_lease_until
-        before_fence = before.row_version
-        before_attempt_count = before.attempt_count
 
     error = ImportPostclaimDatabaseUnavailable(
         expected_fence=stale.fence,
@@ -480,8 +476,16 @@ def test_delayed_postclaim_exhaustion_preserves_new_owner_and_reuses_future_disp
     first = import_service.persist_exhausted_recovery(
         job_id=queued_job.id, now=NOW + timedelta(seconds=362), error=error
     )
+    import_service._renew_lease(worker_job=current, now=NOW + timedelta(seconds=400))
+    with client.app.state.container.session_factory() as session:
+        renewed = session.get(ImportJob, queued_job.id)
+        assert renewed is not None
+        renewed_heartbeat = renewed.heartbeat_at
+        renewed_lease = renewed.processing_lease_until
+        renewed_fence = renewed.row_version
+        renewed_attempt_count = renewed.attempt_count
     second = import_service.persist_exhausted_recovery(
-        job_id=queued_job.id, now=NOW + timedelta(seconds=363), error=error
+        job_id=queued_job.id, now=NOW + timedelta(seconds=401), error=error
     )
 
     assert first.status is second.status is ImportJobStatus.VALIDATING
@@ -489,10 +493,10 @@ def test_delayed_postclaim_exhaustion_preserves_new_owner_and_reuses_future_disp
         stored = session.get(ImportJob, queued_job.id)
         assert stored is not None
         assert stored.status is before_status
-        assert stored.heartbeat_at == before_heartbeat
-        assert stored.processing_lease_until == before_lease
-        assert stored.row_version == before_fence
-        assert stored.attempt_count == before_attempt_count
+        assert stored.heartbeat_at == renewed_heartbeat
+        assert stored.processing_lease_until == renewed_lease
+        assert stored.row_version == renewed_fence
+        assert stored.attempt_count == renewed_attempt_count
         dispatches = list(
             session.scalars(
                 select(ImportDispatchOutbox)
@@ -505,8 +509,9 @@ def test_delayed_postclaim_exhaustion_preserves_new_owner_and_reuses_future_disp
         assert recovery.status is OutboxStatus.PENDING
         assert recovery.dispatch_generation == 2
         assert recovery.task_id == f"import:{queued_job.id}:{queued_job.manifest_semantic_digest}:2"
-        assert recovery.next_attempt_at == before_lease
+        assert recovery.next_attempt_at == renewed_lease
         assert recovery.attempt_count == 0
+        assert recovery.created_at.replace(tzinfo=UTC) == NOW + timedelta(seconds=362)
 
 
 def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
@@ -673,13 +678,6 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
         job_id=queued_job.id, now=NOW + timedelta(seconds=361)
     )
     assert current is not None and terminal is None
-    with client.app.state.container.session_factory() as session:
-        before = session.get(ImportJob, queued_job.id)
-        assert before is not None
-        before_heartbeat = before.heartbeat_at
-        before_lease = before.processing_lease_until
-        before_fence = before.row_version
-        before_attempt_count = before.attempt_count
 
     error = ImportPostclaimDatabaseUnavailable(
         expected_fence=stale.fence,
@@ -698,13 +696,31 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
             headers={"x-import-lease-recovery-retries": "3"},
         )
 
+    import_service._renew_lease(worker_job=current, now=NOW + timedelta(seconds=400))
+    with client.app.state.container.session_factory() as session:
+        renewed = session.get(ImportJob, queued_job.id)
+        assert renewed is not None
+        renewed_heartbeat = renewed.heartbeat_at
+        renewed_lease = renewed.processing_lease_until
+        renewed_fence = renewed.row_version
+        renewed_attempt_count = renewed.attempt_count
+
+    monkeypatch.setattr(_FixedTaskDatetime, "value", NOW + timedelta(seconds=401))
+    with pytest.raises(ImportRecoveryExhausted):
+        _run_task_layer(
+            monkeypatch,
+            job_id=queued_job.id,
+            retries=5,
+            headers={"x-import-lease-recovery-retries": "3"},
+        )
+
     with client.app.state.container.session_factory() as session:
         stored = session.get(ImportJob, queued_job.id)
         assert stored is not None
-        assert stored.heartbeat_at == before_heartbeat
-        assert stored.processing_lease_until == before_lease
-        assert stored.row_version == before_fence
-        assert stored.attempt_count == before_attempt_count
+        assert stored.heartbeat_at == renewed_heartbeat
+        assert stored.processing_lease_until == renewed_lease
+        assert stored.row_version == renewed_fence
+        assert stored.attempt_count == renewed_attempt_count
         dispatches = list(
             session.scalars(
                 select(ImportDispatchOutbox)
@@ -717,8 +733,9 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
         assert dispatches[1].task_id == (
             f"import:{queued_job.id}:{queued_job.manifest_semantic_digest}:2"
         )
-        assert dispatches[1].next_attempt_at == before_lease
+        assert dispatches[1].next_attempt_at == renewed_lease
         assert dispatches[1].attempt_count == 0
+        assert dispatches[1].created_at.replace(tzinfo=UTC) == NOW + timedelta(seconds=362)
 
 
 def test_out_of_order_retry_message_waits_then_terminal_duplicate_is_safe(

@@ -437,6 +437,7 @@ class ImportService:
                     repository=repository,
                     job=job,
                     due_at=due_at,
+                    created_at=current,
                 )
                 return self._view(job)
             job.processing_lease_until = None
@@ -455,6 +456,7 @@ class ImportService:
                 repository=repository,
                 job=job,
                 due_at=job.next_retry_at,
+                created_at=current,
             )
             return self._view(job)
 
@@ -479,6 +481,7 @@ class ImportService:
         repository: ImportRepository,
         job: ImportJob,
         due_at: datetime,
+        created_at: datetime,
     ) -> ImportDispatchOutbox:
         existing = session.scalar(
             select(ImportDispatchOutbox)
@@ -487,18 +490,23 @@ class ImportService:
                 ImportDispatchOutbox.status == OutboxStatus.PENDING,
                 ImportDispatchOutbox.last_error_code
                 == ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value,
-                ImportDispatchOutbox.next_attempt_at >= due_at,
             )
             .order_by(ImportDispatchOutbox.dispatch_generation)
             .limit(1)
         )
         if existing is not None:
+            if (
+                existing.next_attempt_at is None
+                or ImportService._as_utc(existing.next_attempt_at) < ImportService._as_utc(due_at)
+            ):
+                existing.next_attempt_at = due_at
             return existing
         return ImportService._create_recovery_dispatch(
             session=session,
             repository=repository,
             job=job,
             due_at=due_at,
+            created_at=created_at,
         )
 
     @staticmethod
@@ -508,6 +516,7 @@ class ImportService:
         repository: ImportRepository,
         job: ImportJob,
         due_at: datetime,
+        created_at: datetime,
     ) -> ImportDispatchOutbox:
         generation = int(
             session.scalar(
@@ -521,7 +530,7 @@ class ImportService:
             job=job,
             generation=generation,
             task_id=f"import:{job.id}:{job.manifest_semantic_digest}:{generation}",
-            now=due_at,
+            now=created_at,
         )
         dispatch.next_attempt_at = due_at
         dispatch.last_error_code = ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value
