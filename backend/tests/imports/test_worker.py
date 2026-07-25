@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutEr
 from app.modules.audit.service import AuditService
 from app.modules.catalog.models import CaptureSnapshot, SnapshotSku
 from app.modules.catalog.service import CatalogSnapshotService
-from app.modules.imports.enums import ImportJobStatus
+from app.modules.imports.enums import ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.service import (
@@ -426,7 +426,7 @@ def test_postclaim_database_failures_signal_lease_recovery(
         import_service.run_job(job_id=queued_job.id, now=NOW)
 
 
-def test_exhausted_task_recovery_creates_fenced_business_dispatch(
+def test_matching_postclaim_exhaustion_creates_fenced_business_dispatch(
     client: TestClient, import_service: ImportService, queued_job: ImportJob
 ) -> None:
     worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
@@ -435,7 +435,10 @@ def test_exhausted_task_recovery_creates_fenced_business_dispatch(
     recovered = import_service.persist_exhausted_recovery(
         job_id=queued_job.id,
         now=NOW + timedelta(seconds=1),
-        force_claimed_fence=True,
+        error=ImportPostclaimDatabaseUnavailable(
+            expected_fence=worker_job.fence,
+            observed_lease_until=worker_job.lease_until,
+        ),
     )
 
     assert recovered.status is ImportJobStatus.FAILED_RETRYABLE
@@ -452,10 +455,69 @@ def test_exhausted_task_recovery_creates_fenced_business_dispatch(
         ) == 2
 
 
+def test_delayed_postclaim_exhaustion_preserves_new_owner_and_reuses_future_dispatch(
+    client: TestClient, import_service: ImportService, queued_job: ImportJob
+) -> None:
+    stale, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert stale is not None and terminal is None
+    current, terminal = import_service._start_worker_job(
+        job_id=queued_job.id, now=NOW + timedelta(seconds=361)
+    )
+    assert current is not None and terminal is None
+    with client.app.state.container.session_factory() as session:
+        before = session.get(ImportJob, queued_job.id)
+        assert before is not None
+        before_status = before.status
+        before_heartbeat = before.heartbeat_at
+        before_lease = before.processing_lease_until
+        before_fence = before.row_version
+        before_attempt_count = before.attempt_count
+
+    error = ImportPostclaimDatabaseUnavailable(
+        expected_fence=stale.fence,
+        observed_lease_until=stale.lease_until,
+    )
+    first = import_service.persist_exhausted_recovery(
+        job_id=queued_job.id, now=NOW + timedelta(seconds=362), error=error
+    )
+    second = import_service.persist_exhausted_recovery(
+        job_id=queued_job.id, now=NOW + timedelta(seconds=363), error=error
+    )
+
+    assert first.status is second.status is ImportJobStatus.VALIDATING
+    with client.app.state.container.session_factory() as session:
+        stored = session.get(ImportJob, queued_job.id)
+        assert stored is not None
+        assert stored.status is before_status
+        assert stored.heartbeat_at == before_heartbeat
+        assert stored.processing_lease_until == before_lease
+        assert stored.row_version == before_fence
+        assert stored.attempt_count == before_attempt_count
+        dispatches = list(
+            session.scalars(
+                select(ImportDispatchOutbox)
+                .where(ImportDispatchOutbox.import_job_id == queued_job.id)
+                .order_by(ImportDispatchOutbox.dispatch_generation)
+            )
+        )
+        assert len(dispatches) == 2
+        recovery = dispatches[-1]
+        assert recovery.status is OutboxStatus.PENDING
+        assert recovery.dispatch_generation == 2
+        assert recovery.task_id == f"import:{queued_job.id}:{queued_job.manifest_semantic_digest}:2"
+        assert recovery.next_attempt_at == before_lease
+        assert recovery.attempt_count == 0
+
+
 def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
     task = _FakeTask(retries=2, headers={"x-import-preclaim-retries": "2"})
     with pytest.raises(_RetryRequested) as lease_retry:
-        _retry_lease_recovery(task, ImportLeaseLost(), import_job_id=uuid4(), countdown=1)
+        _retry_lease_recovery(
+            task,
+            ImportLeaseLost(expected_fence=1, observed_lease_until=None),
+            import_job_id=uuid4(),
+            countdown=1,
+        )
     assert lease_retry.value.max_retries == 5
 
     preclaim = _FakeTask(retries=7, headers={})
@@ -509,10 +571,21 @@ def test_task_preclaim_retries_twice_with_job_id_only_payload(
 
 @pytest.mark.parametrize(
     ("error", "countdown"),
-    [(ImportLeaseLost(), 1), (ImportPostclaimDatabaseUnavailable(), 1)],
+    [
+        (ImportLeaseLost(expected_fence=1, observed_lease_until=None), 1),
+        (
+            ImportPostclaimDatabaseUnavailable(
+                expected_fence=1,
+                observed_lease_until=NOW + timedelta(seconds=360),
+            ),
+            1,
+        ),
+    ],
 )
 def test_task_lease_and_postclaim_recovery_have_separate_finite_budget(
-    monkeypatch: pytest.MonkeyPatch, error: Exception, countdown: int
+    monkeypatch: pytest.MonkeyPatch,
+    error: ImportLeaseLost | ImportPostclaimDatabaseUnavailable,
+    countdown: int,
 ) -> None:
     job_id = uuid4()
     service = _TaskLayerService(error)
@@ -534,15 +607,44 @@ def test_task_lease_and_postclaim_recovery_have_separate_finite_budget(
     }
 
 
+def test_task_lease_held_uses_the_observed_lease_expiry_for_countdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = uuid4()
+    service = _TaskLayerService(
+        ImportLeaseHeld(
+            expected_fence=4,
+            observed_lease_until=NOW + timedelta(seconds=17),
+        )
+    )
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "datetime", _FixedTaskDatetime)
+
+    with pytest.raises(_RetryRequested) as retry:
+        _run_task_layer(monkeypatch, job_id=job_id, retries=0, headers={})
+
+    assert retry.value.countdown == 17
+    assert retry.value.headers == {"x-import-lease-recovery-retries": "1"}
+
+
 def test_task_recovery_exhaustion_persists_then_raises_not_ack(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = uuid4()
-    service = _TaskLayerService(ImportPostclaimDatabaseUnavailable())
+    service = _TaskLayerService(
+        ImportPostclaimDatabaseUnavailable(
+            expected_fence=1,
+            observed_lease_until=NOW + timedelta(seconds=360),
+        )
+    )
     persisted: list[tuple[UUID, bool]] = []
 
-    def persist(*, import_job_id: UUID, force_claimed_fence: bool) -> None:
-        persisted.append((import_job_id, force_claimed_fence))
+    def persist(
+        *,
+        import_job_id: UUID,
+        error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
+    ) -> None:
+        persisted.append((import_job_id, isinstance(error, ImportPostclaimDatabaseUnavailable)))
 
     monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
     monkeypatch.setattr(import_tasks, "_persist_exhausted_recovery", persist)
@@ -557,6 +659,66 @@ def test_task_recovery_exhaustion_persists_then_raises_not_ack(
 
     assert persisted == [(job_id, True)]
     assert service.job_ids == [job_id]
+
+
+def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_dispatch(
+    client: TestClient,
+    import_service: ImportService,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stale, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert stale is not None and terminal is None
+    current, terminal = import_service._start_worker_job(
+        job_id=queued_job.id, now=NOW + timedelta(seconds=361)
+    )
+    assert current is not None and terminal is None
+    with client.app.state.container.session_factory() as session:
+        before = session.get(ImportJob, queued_job.id)
+        assert before is not None
+        before_heartbeat = before.heartbeat_at
+        before_lease = before.processing_lease_until
+        before_fence = before.row_version
+        before_attempt_count = before.attempt_count
+
+    error = ImportPostclaimDatabaseUnavailable(
+        expected_fence=stale.fence,
+        observed_lease_until=stale.lease_until,
+    )
+    task_service = _PersistentTaskLayerService(import_service, error)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: task_service)
+    monkeypatch.setattr(_FixedTaskDatetime, "value", NOW + timedelta(seconds=362))
+    monkeypatch.setattr(import_tasks, "datetime", _FixedTaskDatetime)
+
+    with pytest.raises(ImportRecoveryExhausted):
+        _run_task_layer(
+            monkeypatch,
+            job_id=queued_job.id,
+            retries=5,
+            headers={"x-import-lease-recovery-retries": "3"},
+        )
+
+    with client.app.state.container.session_factory() as session:
+        stored = session.get(ImportJob, queued_job.id)
+        assert stored is not None
+        assert stored.heartbeat_at == before_heartbeat
+        assert stored.processing_lease_until == before_lease
+        assert stored.row_version == before_fence
+        assert stored.attempt_count == before_attempt_count
+        dispatches = list(
+            session.scalars(
+                select(ImportDispatchOutbox)
+                .where(ImportDispatchOutbox.import_job_id == queued_job.id)
+                .order_by(ImportDispatchOutbox.dispatch_generation)
+            )
+        )
+        assert len(dispatches) == 2
+        assert dispatches[1].dispatch_generation == 2
+        assert dispatches[1].task_id == (
+            f"import:{queued_job.id}:{queued_job.manifest_semantic_digest}:2"
+        )
+        assert dispatches[1].next_attempt_at == before_lease
+        assert dispatches[1].attempt_count == 0
 
 
 def test_out_of_order_retry_message_waits_then_terminal_duplicate_is_safe(
@@ -698,6 +860,37 @@ class _TaskLayerService:
         del now
         self.job_ids.append(job_id)
         raise self._error
+
+
+class _PersistentTaskLayerService:
+    def __init__(
+        self,
+        delegate: ImportService,
+        error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
+    ) -> None:
+        self._delegate = delegate
+        self._error = error
+
+    def run_job(self, *, job_id: UUID, now: datetime) -> None:
+        del job_id, now
+        raise self._error
+
+    def persist_exhausted_recovery(
+        self,
+        *,
+        job_id: UUID,
+        now: datetime,
+        error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
+    ) -> object:
+        return self._delegate.persist_exhausted_recovery(job_id=job_id, now=now, error=error)
+
+
+class _FixedTaskDatetime:
+    value = NOW
+
+    @staticmethod
+    def now(_timezone: object) -> datetime:
+        return _FixedTaskDatetime.value
 
 
 def _run_task_layer(

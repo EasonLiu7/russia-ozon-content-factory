@@ -24,7 +24,7 @@ from app.modules.catalog.service import (
     SnapshotResult,
 )
 from app.modules.catalog.types import CaptureOutcome, CatalogErrorCode
-from app.modules.imports.enums import ImportErrorCode, ImportJobStatus
+from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.schemas import ImportErrorResponse, ImportJobView
@@ -76,19 +76,31 @@ class ImportPreclaimDatabaseUnavailable(RuntimeError):
 class ImportPostclaimDatabaseUnavailable(RuntimeError):
     """A claimed job needs lease-based recovery, never preclaim transport retry."""
 
+    def __init__(self, *, expected_fence: int, observed_lease_until: datetime | None) -> None:
+        self.expected_fence = expected_fence
+        self.observed_lease_until = observed_lease_until
+        super().__init__("IMPORT_POSTCLAIM_DATABASE_UNAVAILABLE")
+
 
 class ImportRecoveryExhausted(RuntimeError):
     """Finite task-level recovery ended without an acknowledgement-safe terminal result."""
 
 
 class ImportLeaseHeld(RuntimeError):
-    def __init__(self, retry_at: datetime) -> None:
-        self.retry_at = retry_at
+    def __init__(self, *, expected_fence: int, observed_lease_until: datetime) -> None:
+        self.expected_fence = expected_fence
+        self.observed_lease_until = observed_lease_until
+        self.retry_at = observed_lease_until
         super().__init__("IMPORT_LEASE_HELD")
 
 
 class ImportLeaseLost(RuntimeError):
     """A stale worker lost its durable row-version fence and must not write."""
+
+    def __init__(self, *, expected_fence: int, observed_lease_until: datetime | None) -> None:
+        self.expected_fence = expected_fence
+        self.observed_lease_until = observed_lease_until
+        super().__init__("IMPORT_LEASE_LOST")
 
 
 @dataclass(slots=True)
@@ -100,6 +112,7 @@ class _WorkerJob:
     manifest_semantic_digest: str
     fence: int
     last_heartbeat_at: datetime
+    lease_until: datetime
 
 
 def _request_digest(
@@ -377,30 +390,29 @@ class ImportService:
             raise
         except (OperationalError, SQLAlchemyTimeoutError) as error:
             if self._is_connection_failure(error):
-                raise ImportPostclaimDatabaseUnavailable() from error
+                raise self._postclaim_database_unavailable(worker_job) from error
             try:
                 return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
             except (OperationalError, SQLAlchemyTimeoutError) as recovery_error:
                 if self._is_connection_failure(recovery_error):
-                    raise ImportPostclaimDatabaseUnavailable() from recovery_error
+                    raise self._postclaim_database_unavailable(worker_job) from recovery_error
                 raise
         except Exception as error:
             try:
                 return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
             except (OperationalError, SQLAlchemyTimeoutError) as recovery_error:
                 if self._is_connection_failure(recovery_error):
-                    raise ImportPostclaimDatabaseUnavailable() from recovery_error
+                    raise self._postclaim_database_unavailable(worker_job) from recovery_error
                 raise
 
     def persist_exhausted_recovery(
-        self, *, job_id: UUID, now: datetime, force_claimed_fence: bool
+        self,
+        *,
+        job_id: UUID,
+        now: datetime,
+        error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
     ) -> ImportJobView:
-        """Persist a new durable retry dispatch after finite transport recovery is exhausted.
-
-        The row lock plus a fresh row-version transition forms the recovery fence.  Only a
-        post-claim connection failure may deliberately fence its own unfinished lease; a
-        duplicate message that merely observes another live lease is never allowed to do so.
-        """
+        """Persist one safe recovery dispatch without allowing a stale task to steal a fence."""
         current = self._as_utc(now)
         with self._session_factory.begin() as session:
             job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
@@ -408,21 +420,25 @@ class ImportService:
                 raise ImportNotFound()
             if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
                 return self._view(job)
-            if (
-                job.processing_lease_until is not None
-                and self._as_utc(job.processing_lease_until) > current
-                and not force_claimed_fence
-            ):
-                raise ImportLeaseHeld(self._as_utc(job.processing_lease_until))
-            if job.status is ImportJobStatus.FAILED_RETRYABLE:
-                return self._view(job)
-            if job.status not in (
-                ImportJobStatus.QUEUED,
-                ImportJobStatus.VALIDATING,
-                ImportJobStatus.SPLITTING_SKUS,
-            ):
-                raise ImportRecoveryExhausted("IMPORT_RECOVERY_STATUS_UNSUPPORTED")
             repository = ImportRepository(session)
+            lease_matches = self._lease_matches(
+                current=job.processing_lease_until,
+                observed=error.observed_lease_until,
+            )
+            owns_current_fence = job.row_version == error.expected_fence and lease_matches
+            if not (
+                isinstance(error, ImportPostclaimDatabaseUnavailable)
+                and owns_current_fence
+                and job.status in (ImportJobStatus.VALIDATING, ImportJobStatus.SPLITTING_SKUS)
+            ):
+                due_at = self._recovery_dispatch_due_at(job=job, now=current)
+                self._ensure_future_recovery_dispatch(
+                    session=session,
+                    repository=repository,
+                    job=job,
+                    due_at=due_at,
+                )
+                return self._view(job)
             job.processing_lease_until = None
             job.heartbeat_at = None
             job.last_error_code = ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value
@@ -434,22 +450,89 @@ class ImportService:
                 request_id=self._worker_request_id(job),
                 now=current,
             )
-            dispatch_generation = int(
-                session.scalar(
-                    select(func.max(ImportDispatchOutbox.dispatch_generation)).where(
-                        ImportDispatchOutbox.import_job_id == job.id
-                    )
-                )
-                or 0
-            ) + 1
-            dispatch = repository.add_dispatch(
+            self._create_recovery_dispatch(
+                session=session,
+                repository=repository,
                 job=job,
-                generation=dispatch_generation,
-                task_id=f"import:{job.id}:{job.manifest_semantic_digest}:{dispatch_generation}",
-                now=current,
+                due_at=job.next_retry_at,
             )
-            dispatch.next_attempt_at = job.next_retry_at
             return self._view(job)
+
+    @staticmethod
+    def _lease_matches(*, current: datetime | None, observed: datetime | None) -> bool:
+        if current is None or observed is None:
+            return current is observed
+        return ImportService._as_utc(current) == ImportService._as_utc(observed)
+
+    def _recovery_dispatch_due_at(self, *, job: ImportJob, now: datetime) -> datetime:
+        if (
+            job.processing_lease_until is not None
+            and self._as_utc(job.processing_lease_until) > now
+        ):
+            return self._as_utc(job.processing_lease_until)
+        return now
+
+    @staticmethod
+    def _ensure_future_recovery_dispatch(
+        *,
+        session: Session,
+        repository: ImportRepository,
+        job: ImportJob,
+        due_at: datetime,
+    ) -> ImportDispatchOutbox:
+        existing = session.scalar(
+            select(ImportDispatchOutbox)
+            .where(
+                ImportDispatchOutbox.import_job_id == job.id,
+                ImportDispatchOutbox.status == OutboxStatus.PENDING,
+                ImportDispatchOutbox.last_error_code
+                == ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value,
+                ImportDispatchOutbox.next_attempt_at >= due_at,
+            )
+            .order_by(ImportDispatchOutbox.dispatch_generation)
+            .limit(1)
+        )
+        if existing is not None:
+            return existing
+        return ImportService._create_recovery_dispatch(
+            session=session,
+            repository=repository,
+            job=job,
+            due_at=due_at,
+        )
+
+    @staticmethod
+    def _create_recovery_dispatch(
+        *,
+        session: Session,
+        repository: ImportRepository,
+        job: ImportJob,
+        due_at: datetime,
+    ) -> ImportDispatchOutbox:
+        generation = int(
+            session.scalar(
+                select(func.max(ImportDispatchOutbox.dispatch_generation)).where(
+                    ImportDispatchOutbox.import_job_id == job.id
+                )
+            )
+            or 0
+        ) + 1
+        dispatch = repository.add_dispatch(
+            job=job,
+            generation=generation,
+            task_id=f"import:{job.id}:{job.manifest_semantic_digest}:{generation}",
+            now=due_at,
+        )
+        dispatch.next_attempt_at = due_at
+        dispatch.last_error_code = ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value
+        return dispatch
+
+    @staticmethod
+    def _postclaim_database_unavailable(worker_job: _WorkerJob) -> ImportPostclaimDatabaseUnavailable:
+        return ImportPostclaimDatabaseUnavailable(
+            expected_fence=worker_job.fence,
+            observed_lease_until=worker_job.lease_until,
+        )
 
     def _start_worker_job(
         self, *, job_id: UUID, now: datetime
@@ -464,7 +547,10 @@ class ImportService:
                 job.processing_lease_until is not None
                 and self._as_utc(job.processing_lease_until) > now
             ):
-                raise ImportLeaseHeld(self._as_utc(job.processing_lease_until))
+                raise ImportLeaseHeld(
+                    expected_fence=job.row_version,
+                    observed_lease_until=self._as_utc(job.processing_lease_until),
+                )
             repository = ImportRepository(session)
             if job.status is ImportJobStatus.FAILED_RETRYABLE:
                 if (
@@ -505,6 +591,7 @@ class ImportService:
                     manifest_semantic_digest=job.manifest_semantic_digest,
                     fence=job.row_version,
                     last_heartbeat_at=now,
+                    lease_until=self._as_utc(job.processing_lease_until),
                 ),
                 None,
             )
@@ -540,7 +627,10 @@ class ImportService:
             if job is None:
                 raise ImportNotFound()
             if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
-                raise ImportLeaseLost()
+                raise ImportLeaseLost(
+                    expected_fence=worker_job.fence,
+                    observed_lease_until=None,
+                )
             self._require_fence(job=job, worker_job=worker_job, now=current)
             if job.status is ImportJobStatus.VALIDATING:
                 ImportRepository(session).append_transition(
@@ -555,6 +645,7 @@ class ImportService:
             job.row_version += 1
             worker_job.fence = job.row_version
             worker_job.last_heartbeat_at = current
+            worker_job.lease_until = self._as_utc(job.processing_lease_until)
 
     def _renew_lease(self, *, worker_job: _WorkerJob, now: datetime) -> None:
         current = self._fresh_now(floor=worker_job.last_heartbeat_at, fallback=now)
@@ -570,6 +661,7 @@ class ImportService:
             job.row_version += 1
             worker_job.fence = job.row_version
             worker_job.last_heartbeat_at = current
+            worker_job.lease_until = self._as_utc(job.processing_lease_until)
 
     def _run_catalog(
         self, *, worker_job: _WorkerJob, manifest: dict[str, object], now: datetime
@@ -805,7 +897,14 @@ class ImportService:
             or job.processing_lease_until is None
             or self._as_utc(job.processing_lease_until) < now
         ):
-            raise ImportLeaseLost()
+            raise ImportLeaseLost(
+                expected_fence=worker_job.fence,
+                observed_lease_until=(
+                    self._as_utc(job.processing_lease_until)
+                    if job.processing_lease_until is not None
+                    else None
+                ),
+            )
 
     def _fresh_now(self, *, floor: datetime, fallback: datetime) -> datetime:
         current = self._as_utc(self._clock())

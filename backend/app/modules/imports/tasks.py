@@ -46,7 +46,11 @@ def _retry_preclaim(task: Task, error: ImportPreclaimDatabaseUnavailable) -> Non
 
 
 def _retry_lease_recovery(
-    task: Task, error: Exception, *, import_job_id: UUID, countdown: int
+    task: Task,
+    error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
+    *,
+    import_job_id: UUID,
+    countdown: int,
 ) -> None:
     """Retry a claimed-job recovery under an independent, finite transport budget."""
     headers = _retry_headers(task)
@@ -54,7 +58,7 @@ def _retry_lease_recovery(
     if count >= _LEASE_RECOVERY_RETRY_LIMIT:
         _persist_exhausted_recovery(
             import_job_id=import_job_id,
-            force_claimed_fence=isinstance(error, ImportPostclaimDatabaseUnavailable),
+            error=error,
         )
         raise ImportRecoveryExhausted("IMPORT_TASK_RECOVERY_RETRY_EXHAUSTED") from error
     headers[_LEASE_RECOVERY_RETRY_HEADER] = str(count + 1)
@@ -94,14 +98,18 @@ def _build_import_service() -> ImportService:
     )
 
 
-def _persist_exhausted_recovery(*, import_job_id: UUID, force_claimed_fence: bool) -> None:
+def _persist_exhausted_recovery(
+    *,
+    import_job_id: UUID,
+    error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
+) -> None:
     """Create a durable business retry when it is safe, then always let the task fail."""
     service = _build_import_service()
     try:
         service.persist_exhausted_recovery(
             job_id=import_job_id,
             now=datetime.now(UTC),
-            force_claimed_fence=force_claimed_fence,
+            error=error,
         )
     except Exception as error:
         raise ImportRecoveryExhausted("IMPORT_RECOVERY_PERSIST_UNAVAILABLE") from error
