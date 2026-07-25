@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,8 +20,10 @@ from app.modules.imports.service import (
     ImportLeaseLost,
     ImportPreclaimDatabaseUnavailable,
     ImportPostclaimDatabaseUnavailable,
+    ImportRecoveryExhausted,
     ImportService,
 )
+from app.modules.imports import tasks as import_tasks
 from app.modules.imports.tasks import _retry_lease_recovery, _retry_preclaim
 from app.modules.storage.models import UploadBatch, UploadItem
 from app.modules.storage.repository import UploadBatchRepository
@@ -111,6 +113,32 @@ def test_heartbeat_uses_advancing_clock_and_monotonically_extends_lease(
         assert renewed.heartbeat_at is not None
         assert renewed.heartbeat_at.replace(tzinfo=UTC) == NOW + timedelta(seconds=10)
         assert renewed.processing_lease_until.replace(tzinfo=UTC) > previous_lease
+
+
+@pytest.mark.parametrize("clock_value", [NOW, NOW - timedelta(seconds=30)])
+def test_heartbeat_never_moves_back_when_clock_is_equal_or_rolls_back(
+    client: TestClient,
+    import_service: ImportService,
+    queued_job: ImportJob,
+    worker_clock: MutableWorkerClock,
+    clock_value: datetime,
+) -> None:
+    worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert worker_job is not None and terminal is None
+    with client.app.state.container.session_factory() as session:
+        before = session.get(ImportJob, queued_job.id)
+        assert before is not None and before.processing_lease_until is not None
+        previous_lease = before.processing_lease_until.replace(tzinfo=UTC)
+
+    worker_clock.value = clock_value
+    import_service._renew_lease(worker_job=worker_job, now=NOW)
+
+    with client.app.state.container.session_factory() as session:
+        renewed = session.get(ImportJob, queued_job.id)
+        assert renewed is not None and renewed.processing_lease_until is not None
+        assert renewed.heartbeat_at is not None
+        assert renewed.heartbeat_at.replace(tzinfo=UTC) == NOW
+        assert renewed.processing_lease_until.replace(tzinfo=UTC) >= previous_lease
 
 
 def test_duplicate_worker_message_returns_terminal_result(
@@ -255,6 +283,7 @@ def test_crash_after_phase_b_resumes_splitting_after_lease_expiry(
 
 
 def test_t05_interruption_retries_and_resumes_existing_capture_attempt(
+    client: TestClient,
     import_service: ImportService,
     queued_job: ImportJob,
     monkeypatch: pytest.MonkeyPatch,
@@ -265,8 +294,14 @@ def test_t05_interruption_retries_and_resumes_existing_capture_attempt(
         raise OperationalError("persist", {}, _TransientDatabaseError())
 
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", interrupt)
-    with pytest.raises(ImportPostclaimDatabaseUnavailable):
-        import_service.run_job(job_id=queued_job.id, now=NOW)
+    failed = import_service.run_job(job_id=queued_job.id, now=NOW)
+    assert failed.status is ImportJobStatus.FAILED_RETRYABLE
+    with client.app.state.container.session_factory() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ImportDispatchOutbox)
+            .where(ImportDispatchOutbox.import_job_id == queued_job.id)
+        ) == 2
     monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", original)
 
     result = import_service.run_job(job_id=queued_job.id, now=NOW + timedelta(seconds=361))
@@ -391,16 +426,42 @@ def test_postclaim_database_failures_signal_lease_recovery(
         import_service.run_job(job_id=queued_job.id, now=NOW)
 
 
+def test_exhausted_task_recovery_creates_fenced_business_dispatch(
+    client: TestClient, import_service: ImportService, queued_job: ImportJob
+) -> None:
+    worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert worker_job is not None and terminal is None
+
+    recovered = import_service.persist_exhausted_recovery(
+        job_id=queued_job.id,
+        now=NOW + timedelta(seconds=1),
+        force_claimed_fence=True,
+    )
+
+    assert recovered.status is ImportJobStatus.FAILED_RETRYABLE
+    assert recovered.next_retry_at == NOW + timedelta(seconds=6)
+    with client.app.state.container.session_factory() as session:
+        stored = session.get(ImportJob, queued_job.id)
+        assert stored is not None
+        assert stored.row_version > worker_job.fence
+        assert stored.processing_lease_until is None
+        assert session.scalar(
+            select(func.count())
+            .select_from(ImportDispatchOutbox)
+            .where(ImportDispatchOutbox.import_job_id == queued_job.id)
+        ) == 2
+
+
 def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
     task = _FakeTask(retries=2, headers={"x-import-preclaim-retries": "2"})
     with pytest.raises(_RetryRequested) as lease_retry:
-        _retry_lease_recovery(task, ImportLeaseLost(), countdown=1)
-    assert lease_retry.value.max_retries == 3
+        _retry_lease_recovery(task, ImportLeaseLost(), import_job_id=uuid4(), countdown=1)
+    assert lease_retry.value.max_retries == 5
 
     preclaim = _FakeTask(retries=7, headers={})
     with pytest.raises(_RetryRequested) as requested:
         _retry_preclaim(preclaim, ImportPreclaimDatabaseUnavailable())
-    assert requested.value.max_retries == 8
+    assert requested.value.max_retries == 5
     assert requested.value.headers == {"x-import-preclaim-retries": "1"}
 
     second_preclaim = _FakeTask(retries=8, headers={"x-import-preclaim-retries": "1"})
@@ -412,6 +473,90 @@ def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
             _FakeTask(retries=9, headers={"x-import-preclaim-retries": "2"}),
             ImportPreclaimDatabaseUnavailable(),
         )
+
+
+def test_task_preclaim_retries_twice_with_job_id_only_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = uuid4()
+    service = _TaskLayerService(ImportPreclaimDatabaseUnavailable())
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+
+    with pytest.raises(_RetryRequested) as first:
+        _run_task_layer(monkeypatch, job_id=job_id, retries=0, headers={})
+    assert first.value.countdown == 5
+    assert first.value.max_retries == 5
+    assert first.value.headers == {"x-import-preclaim-retries": "1"}
+
+    with pytest.raises(_RetryRequested) as second:
+        _run_task_layer(
+            monkeypatch,
+            job_id=job_id,
+            retries=1,
+            headers={"x-import-preclaim-retries": "1"},
+        )
+    assert second.value.headers == {"x-import-preclaim-retries": "2"}
+
+    with pytest.raises(ImportPreclaimDatabaseUnavailable):
+        _run_task_layer(
+            monkeypatch,
+            job_id=job_id,
+            retries=2,
+            headers={"x-import-preclaim-retries": "2"},
+        )
+    assert service.job_ids == [job_id, job_id, job_id]
+
+
+@pytest.mark.parametrize(
+    ("error", "countdown"),
+    [(ImportLeaseLost(), 1), (ImportPostclaimDatabaseUnavailable(), 1)],
+)
+def test_task_lease_and_postclaim_recovery_have_separate_finite_budget(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, countdown: int
+) -> None:
+    job_id = uuid4()
+    service = _TaskLayerService(error)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+
+    with pytest.raises(_RetryRequested) as retry:
+        _run_task_layer(
+            monkeypatch,
+            job_id=job_id,
+            retries=2,
+            headers={"x-import-preclaim-retries": "2"},
+        )
+
+    assert retry.value.countdown == countdown
+    assert retry.value.max_retries == 5
+    assert retry.value.headers == {
+        "x-import-preclaim-retries": "2",
+        "x-import-lease-recovery-retries": "1",
+    }
+
+
+def test_task_recovery_exhaustion_persists_then_raises_not_ack(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job_id = uuid4()
+    service = _TaskLayerService(ImportPostclaimDatabaseUnavailable())
+    persisted: list[tuple[UUID, bool]] = []
+
+    def persist(*, import_job_id: UUID, force_claimed_fence: bool) -> None:
+        persisted.append((import_job_id, force_claimed_fence))
+
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "_persist_exhausted_recovery", persist)
+
+    with pytest.raises(ImportRecoveryExhausted):
+        _run_task_layer(
+            monkeypatch,
+            job_id=job_id,
+            retries=5,
+            headers={"x-import-lease-recovery-retries": "3"},
+        )
+
+    assert persisted == [(job_id, True)]
+    assert service.job_ids == [job_id]
 
 
 def test_out_of_order_retry_message_waits_then_terminal_duplicate_is_safe(
@@ -521,7 +666,8 @@ class _DatabaseError(Exception):
 
 
 class _RetryRequested(Exception):
-    def __init__(self, *, max_retries: int, headers: dict[str, str]) -> None:
+    def __init__(self, *, countdown: int, max_retries: int, headers: dict[str, str]) -> None:
+        self.countdown = countdown
         self.max_retries = max_retries
         self.headers = headers
 
@@ -533,11 +679,47 @@ class _FakeTask:
     def retry(
         self, *, exc: Exception, countdown: int, max_retries: int, headers: dict[str, str]
     ) -> _RetryRequested:
-        del exc, countdown
-        return _RetryRequested(max_retries=max_retries, headers=headers)
+        del exc
+        return _RetryRequested(countdown=countdown, max_retries=max_retries, headers=headers)
 
 
 class _FakeRequest:
     def __init__(self, *, retries: int, headers: dict[str, str]) -> None:
         self.retries = retries
         self.headers = headers
+
+
+class _TaskLayerService:
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+        self.job_ids: list[UUID] = []
+
+    def run_job(self, *, job_id: UUID, now: datetime) -> None:
+        del now
+        self.job_ids.append(job_id)
+        raise self._error
+
+
+def _run_task_layer(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    job_id: UUID,
+    retries: int,
+    headers: dict[str, str],
+) -> None:
+    def retry(
+        *, exc: Exception, countdown: int, max_retries: int, headers: dict[str, str]
+    ) -> _RetryRequested:
+        del exc
+        raise _RetryRequested(
+            countdown=countdown,
+            max_retries=max_retries,
+            headers=headers,
+        )
+
+    monkeypatch.setattr(import_tasks.run_import_job, "retry", retry)
+    import_tasks.run_import_job.push_request(headers=headers, retries=retries)
+    try:
+        import_tasks.run_import_job.run(str(job_id))
+    finally:
+        import_tasks.run_import_job.pop_request()

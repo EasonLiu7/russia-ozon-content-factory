@@ -77,6 +77,10 @@ class ImportPostclaimDatabaseUnavailable(RuntimeError):
     """A claimed job needs lease-based recovery, never preclaim transport retry."""
 
 
+class ImportRecoveryExhausted(RuntimeError):
+    """Finite task-level recovery ended without an acknowledgement-safe terminal result."""
+
+
 class ImportLeaseHeld(RuntimeError):
     def __init__(self, retry_at: datetime) -> None:
         self.retry_at = retry_at
@@ -372,12 +376,80 @@ class ImportService:
         except (ImportLeaseHeld, ImportLeaseLost):
             raise
         except (OperationalError, SQLAlchemyTimeoutError) as error:
-            raise ImportPostclaimDatabaseUnavailable() from error
+            if self._is_connection_failure(error):
+                raise ImportPostclaimDatabaseUnavailable() from error
+            try:
+                return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
+            except (OperationalError, SQLAlchemyTimeoutError) as recovery_error:
+                if self._is_connection_failure(recovery_error):
+                    raise ImportPostclaimDatabaseUnavailable() from recovery_error
+                raise
         except Exception as error:
             try:
                 return self._record_worker_failure(worker_job=worker_job, now=now, error=error)
             except (OperationalError, SQLAlchemyTimeoutError) as recovery_error:
-                raise ImportPostclaimDatabaseUnavailable() from recovery_error
+                if self._is_connection_failure(recovery_error):
+                    raise ImportPostclaimDatabaseUnavailable() from recovery_error
+                raise
+
+    def persist_exhausted_recovery(
+        self, *, job_id: UUID, now: datetime, force_claimed_fence: bool
+    ) -> ImportJobView:
+        """Persist a new durable retry dispatch after finite transport recovery is exhausted.
+
+        The row lock plus a fresh row-version transition forms the recovery fence.  Only a
+        post-claim connection failure may deliberately fence its own unfinished lease; a
+        duplicate message that merely observes another live lease is never allowed to do so.
+        """
+        current = self._as_utc(now)
+        with self._session_factory.begin() as session:
+            job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
+            if job is None:
+                raise ImportNotFound()
+            if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
+                return self._view(job)
+            if (
+                job.processing_lease_until is not None
+                and self._as_utc(job.processing_lease_until) > current
+                and not force_claimed_fence
+            ):
+                raise ImportLeaseHeld(self._as_utc(job.processing_lease_until))
+            if job.status is ImportJobStatus.FAILED_RETRYABLE:
+                return self._view(job)
+            if job.status not in (
+                ImportJobStatus.QUEUED,
+                ImportJobStatus.VALIDATING,
+                ImportJobStatus.SPLITTING_SKUS,
+            ):
+                raise ImportRecoveryExhausted("IMPORT_RECOVERY_STATUS_UNSUPPORTED")
+            repository = ImportRepository(session)
+            job.processing_lease_until = None
+            job.heartbeat_at = None
+            job.last_error_code = ImportErrorCode.DATABASE_TEMPORARILY_UNAVAILABLE.value
+            job.next_retry_at = current + timedelta(seconds=5)
+            repository.append_transition(
+                job=job,
+                target=ImportJobStatus.FAILED_RETRYABLE,
+                reason_code="TASK_RECOVERY_EXHAUSTED",
+                request_id=self._worker_request_id(job),
+                now=current,
+            )
+            dispatch_generation = int(
+                session.scalar(
+                    select(func.max(ImportDispatchOutbox.dispatch_generation)).where(
+                        ImportDispatchOutbox.import_job_id == job.id
+                    )
+                )
+                or 0
+            ) + 1
+            dispatch = repository.add_dispatch(
+                job=job,
+                generation=dispatch_generation,
+                task_id=f"import:{job.id}:{job.manifest_semantic_digest}:{dispatch_generation}",
+                now=current,
+            )
+            dispatch.next_attempt_at = job.next_retry_at
+            return self._view(job)
 
     def _start_worker_job(
         self, *, job_id: UUID, now: datetime
@@ -741,6 +813,10 @@ class ImportService:
 
     @staticmethod
     def _is_preclaim_connection_failure(error: OperationalError | SQLAlchemyTimeoutError) -> bool:
+        return ImportService._is_connection_failure(error)
+
+    @staticmethod
+    def _is_connection_failure(error: OperationalError | SQLAlchemyTimeoutError) -> bool:
         if not isinstance(error, OperationalError):
             return False
         if error.connection_invalidated:
