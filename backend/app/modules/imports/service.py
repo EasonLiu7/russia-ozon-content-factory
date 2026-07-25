@@ -5,19 +5,30 @@ import json
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import SchemaVersionUnsupported, select_import_manifest_schema_version
 from app.modules.audit.service import AuditEventDraft, AuditService, SENSITIVE_KEYS
 from app.modules.catalog import CatalogManifestError, canonicalize_manifest
-from app.modules.imports.enums import ImportJobStatus
-from app.modules.imports.models import ImportJob, ImportJobTransition
+from app.modules.catalog.models import CaptureAttempt
+from app.modules.catalog.service import (
+    BeginCapture,
+    CatalogServiceError,
+    CatalogSnapshotService,
+    SnapshotResult,
+)
+from app.modules.catalog.types import CaptureOutcome, CatalogErrorCode
+from app.modules.imports.enums import ImportErrorCode, ImportJobStatus
+from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.schemas import ImportErrorResponse, ImportJobView
+from app.modules.imports.state_machine import classify_import_error, retry_delay
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.repository import UploadBatchRepository
 
@@ -56,6 +67,15 @@ class ImportNotConfirmable(ImportServiceError):
 
 class UploadBatchIncomplete(ImportServiceError):
     code = "UPLOAD_BATCH_INCOMPLETE"
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerJob:
+    account_id: UUID
+    job_id: UUID
+    upload_batch_id: UUID
+    manifest_json: dict[str, object]
+    manifest_semantic_digest: str
 
 
 def _request_digest(
@@ -106,11 +126,17 @@ class ImportService:
         repository: ImportRepository,
         upload_batch_repository: UploadBatchRepository,
         audit_service: AuditService,
+        session_factory: sessionmaker[Session] | None = None,
+        catalog_service: CatalogSnapshotService | None = None,
     ) -> None:
         self._session = session
         self._repository = repository
         self._upload_batches = upload_batch_repository
         self._audit = audit_service
+        self._session_factory = session_factory or sessionmaker(
+            bind=session.get_bind(), autoflush=False, expire_on_commit=False
+        )
+        self.catalog_service = catalog_service or CatalogSnapshotService(self._session_factory)
 
     def create(
         self,
@@ -302,6 +328,337 @@ class ImportService:
         )
         self._session.flush()
         return self._view(job)
+
+    def run_job(self, *, job_id: UUID, now: datetime) -> ImportJobView:
+        """Run one persisted import job without holding an imports row lock across T05."""
+        worker_job, terminal_view = self._start_worker_job(job_id=job_id, now=now)
+        if terminal_view is not None:
+            return terminal_view
+        assert worker_job is not None
+        try:
+            manifest = self._validated_worker_manifest(worker_job)
+            self._mark_splitting(job_id=job_id, now=now)
+            result = self._run_catalog(worker_job=worker_job, manifest=manifest)
+        except Exception as error:
+            return self._record_worker_failure(job_id=job_id, now=now, error=error)
+        return self._complete_worker_job(job_id=job_id, now=now, result=result)
+
+    def _start_worker_job(
+        self, *, job_id: UUID, now: datetime
+    ) -> tuple[_WorkerJob | None, ImportJobView | None]:
+        with self._session_factory.begin() as session:
+            job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
+            if job is None:
+                raise ImportNotFound()
+            if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
+                return None, self._view(job)
+            if (
+                job.processing_lease_until is not None
+                and self._as_utc(job.processing_lease_until) > now
+            ):
+                return None, self._view(job)
+            repository = ImportRepository(session)
+            if job.status is ImportJobStatus.FAILED_RETRYABLE:
+                if (
+                    job.next_retry_at is not None
+                    and self._as_utc(job.next_retry_at) > now
+                ):
+                    return None, self._view(job)
+                repository.append_transition(
+                    job=job,
+                    target=ImportJobStatus.QUEUED,
+                    reason_code="IMPORT_RETRY_DUE",
+                    request_id=self._worker_request_id(job),
+                    now=now,
+                )
+                job.next_retry_at = None
+                job.last_error_code = None
+            if job.attempt_count >= 3:
+                return None, self._block_exhausted(job=job, repository=repository, now=now)
+            job.attempt_count += 1
+            job.processing_lease_until = now + timedelta(seconds=360)
+            job.heartbeat_at = now
+            if job.status is ImportJobStatus.QUEUED:
+                repository.append_transition(
+                    job=job,
+                    target=ImportJobStatus.VALIDATING,
+                    reason_code="WORKER_STARTED",
+                    request_id=self._worker_request_id(job),
+                    now=now,
+                )
+            return (
+                _WorkerJob(
+                    account_id=job.account_id,
+                    job_id=job.id,
+                    upload_batch_id=job.upload_batch_id,
+                    manifest_json=dict(job.manifest_json),
+                    manifest_semantic_digest=job.manifest_semantic_digest,
+                ),
+                None,
+            )
+
+    def _validated_worker_manifest(self, worker_job: _WorkerJob) -> dict[str, object]:
+        self._schema_version(worker_job.manifest_json)
+        _reject_sensitive_fields(worker_job.manifest_json)
+        try:
+            canonical = canonicalize_manifest(worker_job.manifest_json)
+        except CatalogManifestError as error:
+            raise ImportContractInvalid() from error
+        if canonical.semantic_digest != worker_job.manifest_semantic_digest:
+            raise ImportContractInvalid()
+        with self._session_factory() as session:
+            batch = UploadBatchRepository(session).by_id_for_account(
+                batch_id=worker_job.upload_batch_id,
+                account_id=worker_job.account_id,
+                for_update=False,
+            )
+            if batch is None:
+                raise ImportAccountScopeMismatch()
+            if batch.status is not UploadBatchStatus.CONFIRMED:
+                raise UploadBatchIncomplete()
+            self._ensure_batch_matches_manifest(batch=batch, persisted_manifest=canonical.persisted)
+        return canonical.persisted
+
+    def _mark_splitting(self, *, job_id: UUID, now: datetime) -> None:
+        with self._session_factory.begin() as session:
+            job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
+            if job is None:
+                raise ImportNotFound()
+            if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
+                return
+            if (
+                job.processing_lease_until is None
+                or self._as_utc(job.processing_lease_until) < now
+            ):
+                raise ImportContractInvalid()
+            if job.status is ImportJobStatus.VALIDATING:
+                ImportRepository(session).append_transition(
+                    job=job,
+                    target=ImportJobStatus.SPLITTING_SKUS,
+                    reason_code="WORKER_VALIDATED",
+                    request_id=self._worker_request_id(job),
+                    now=now,
+                )
+            job.heartbeat_at = now
+            job.processing_lease_until = now + timedelta(seconds=360)
+
+    def _run_catalog(
+        self, *, worker_job: _WorkerJob, manifest: dict[str, object]
+    ) -> SnapshotResult:
+        source = manifest.get("source")
+        if not isinstance(source, Mapping):
+            raise ImportContractInvalid()
+        captured_at = source.get("captured_at")
+        if not isinstance(captured_at, str):
+            raise ImportContractInvalid()
+        try:
+            parsed_captured_at = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ImportContractInvalid() from error
+        if parsed_captured_at.tzinfo is None:
+            raise ImportContractInvalid()
+        platform = source.get("platform")
+        supplier_product_id = source.get("supplier_product_id")
+        product_url = source.get("product_url")
+        collector_version = source.get("collector_version", "import-worker-v1")
+        if (
+            not isinstance(platform, str)
+            or not isinstance(supplier_product_id, str)
+            or not isinstance(product_url, str)
+            or not isinstance(collector_version, str)
+        ):
+            raise ImportContractInvalid()
+        command = BeginCapture(
+            source_platform=platform,
+            supplier_product_id=supplier_product_id,
+            canonical_product_url=product_url,
+            captured_at=parsed_captured_at,
+            collector_version=collector_version,
+            submitted_manifest_digest=worker_job.manifest_semantic_digest,
+            upload_batch_id=worker_job.upload_batch_id,
+        )
+        attempt_id = self.catalog_service.get_or_begin_attempt(
+            account_id=worker_job.account_id, command=command
+        )
+        try:
+            result = self.catalog_service.persist_or_reuse_snapshot(
+                account_id=worker_job.account_id,
+                attempt_id=attempt_id,
+                manifest=manifest,
+            )
+        except CatalogServiceError as error:
+            if error.code is not CatalogErrorCode.VERSION_CONFLICT:
+                raise
+            result = self._completed_catalog_result(
+                account_id=worker_job.account_id, attempt_id=attempt_id
+            )
+        outcome = (
+            CaptureOutcome.REUSED_SNAPSHOT if result.reused else CaptureOutcome.CREATED_SNAPSHOT
+        )
+        self.catalog_service.finish_attempt_idempotently(
+            account_id=worker_job.account_id,
+            attempt_id=attempt_id,
+            outcome=outcome,
+            snapshot_id=result.snapshot_id,
+            failure_code=None,
+        )
+        return result
+
+    def _completed_catalog_result(self, *, account_id: UUID, attempt_id: UUID) -> SnapshotResult:
+        with self._session_factory() as session:
+            attempt = session.scalar(
+                select(CaptureAttempt).where(
+                    CaptureAttempt.id == attempt_id,
+                    CaptureAttempt.account_id == account_id,
+                )
+            )
+            if (
+                attempt is None
+                or attempt.snapshot_id is None
+                or attempt.outcome
+                not in (CaptureOutcome.CREATED_SNAPSHOT, CaptureOutcome.REUSED_SNAPSHOT)
+            ):
+                raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
+            return SnapshotResult(
+                attempt_id=attempt.id,
+                snapshot_id=attempt.snapshot_id,
+                reused=attempt.outcome is CaptureOutcome.REUSED_SNAPSHOT,
+            )
+
+    def _complete_worker_job(
+        self, *, job_id: UUID, now: datetime, result: SnapshotResult
+    ) -> ImportJobView:
+        with self._session_factory.begin() as session:
+            job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
+            if job is None:
+                raise ImportNotFound()
+            if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
+                return self._view(job)
+            if job.status is not ImportJobStatus.SPLITTING_SKUS:
+                raise ImportContractInvalid()
+            repository = ImportRepository(session)
+            job.snapshot_id = result.snapshot_id
+            job.snapshot_reused = result.reused
+            job.completed_at = now
+            job.last_error_code = None
+            job.next_retry_at = None
+            job.processing_lease_until = None
+            job.heartbeat_at = None
+            repository.append_transition(
+                job=job,
+                target=ImportJobStatus.SUCCEEDED,
+                reason_code="WORKER_SUCCEEDED",
+                request_id=self._worker_request_id(job),
+                now=now,
+            )
+            self._audit.append(
+                session,
+                AuditEventDraft(
+                    actor_id=None,
+                    action="imports.job.succeeded",
+                    entity_type="import_job",
+                    entity_id=str(job.id),
+                    request_id=self._worker_request_id(job),
+                    before={"status": ImportJobStatus.SPLITTING_SKUS.value},
+                    after={"status": ImportJobStatus.SUCCEEDED.value},
+                    context={"import_job_id": str(job.id), "snapshot_reused": result.reused},
+                ),
+            )
+            return self._view(job)
+
+    def _record_worker_failure(
+        self, *, job_id: UUID, now: datetime, error: Exception
+    ) -> ImportJobView:
+        failure = classify_import_error(error)
+        with self._session_factory.begin() as session:
+            job = session.scalar(select(ImportJob).where(ImportJob.id == job_id).with_for_update())
+            if job is None:
+                raise ImportNotFound()
+            if job.status in (ImportJobStatus.SUCCEEDED, ImportJobStatus.FAILED_BLOCKED):
+                return self._view(job)
+            repository = ImportRepository(session)
+            job.processing_lease_until = None
+            job.heartbeat_at = None
+            if failure.retryable and job.attempt_count < 3:
+                delay = retry_delay(job.attempt_count)
+                assert delay is not None
+                job.last_error_code = failure.code.value
+                job.next_retry_at = now + delay
+                repository.append_transition(
+                    job=job,
+                    target=ImportJobStatus.FAILED_RETRYABLE,
+                    reason_code="WORKER_RETRY_SCHEDULED",
+                    request_id=self._worker_request_id(job),
+                    now=now,
+                )
+                dispatch_generation = int(
+                    session.scalar(
+                        select(func.max(ImportDispatchOutbox.dispatch_generation)).where(
+                            ImportDispatchOutbox.import_job_id == job.id
+                        )
+                    )
+                    or 0
+                ) + 1
+                dispatch = repository.add_dispatch(
+                    job=job,
+                    generation=dispatch_generation,
+                    task_id=(
+                        f"import:{job.id}:{job.manifest_semantic_digest}:{dispatch_generation}"
+                    ),
+                    now=now,
+                )
+                dispatch.next_attempt_at = job.next_retry_at
+                return self._view(job)
+            return self._block_job(
+                job=job,
+                repository=repository,
+                now=now,
+                error_code=(
+                    ImportErrorCode.IMPORT_RETRY_EXHAUSTED
+                    if failure.retryable
+                    else failure.code
+                ),
+            )
+
+    def _block_exhausted(
+        self, *, job: ImportJob, repository: ImportRepository, now: datetime
+    ) -> ImportJobView:
+        return self._block_job(
+            job=job,
+            repository=repository,
+            now=now,
+            error_code=ImportErrorCode.IMPORT_RETRY_EXHAUSTED,
+        )
+
+    def _block_job(
+        self,
+        *,
+        job: ImportJob,
+        repository: ImportRepository,
+        now: datetime,
+        error_code: ImportErrorCode,
+    ) -> ImportJobView:
+        job.last_error_code = error_code.value
+        job.next_retry_at = None
+        job.completed_at = now
+        job.processing_lease_until = None
+        job.heartbeat_at = None
+        repository.append_transition(
+            job=job,
+            target=ImportJobStatus.FAILED_BLOCKED,
+            reason_code=(
+                "IMPORT_RETRY_EXHAUSTED"
+                if error_code is ImportErrorCode.IMPORT_RETRY_EXHAUSTED
+                else "WORKER_BLOCKED"
+            ),
+            request_id=self._worker_request_id(job),
+            now=now,
+        )
+        return self._view(job)
+
+    @staticmethod
+    def _worker_request_id(job: ImportJob) -> str:
+        return f"worker:{job.id}:{job.attempt_count}"
 
     def _schema_version(self, manifest: Mapping[str, object]) -> str:
         value = manifest.get("schema_version")
