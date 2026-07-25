@@ -17,6 +17,7 @@ from tests.postgresql_safety import (
 )
 
 from app.modules.accounts.models import Account
+from app.modules.catalog.models import CaptureSnapshot, SourceProduct, SnapshotStatus
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
@@ -91,6 +92,33 @@ def succeeded_job(import_database: sessionmaker[Session], import_job: ImportJob)
     with import_database.begin() as session:
         stored = session.get(ImportJob, import_job.id)
         assert stored is not None
+        batch = session.get(UploadBatch, stored.upload_batch_id)
+        assert batch is not None
+        source_product_id = uuid4()
+        session.add(
+            SourceProduct(
+                id=source_product_id,
+                account_id=stored.account_id,
+                source_platform="1688",
+                supplier_product_id=f"imports-{source_product_id}",
+                canonical_product_url="https://example.test/imports",
+            )
+        )
+        session.add(
+            CaptureSnapshot(
+                id=batch.snapshot_id,
+                account_id=stored.account_id,
+                source_product_id=source_product_id,
+                schema_version="1.1",
+                semantic_digest="d" * 64,
+                manifest_json={"schema_version": "1.1"},
+                status=SnapshotStatus.DRAFT,
+                first_captured_at=datetime.now(UTC),
+            )
+        )
+        stored.snapshot_id = batch.snapshot_id
+        stored.snapshot_reused = False
+        stored.completed_at = datetime.now(UTC)
         stored.status = ImportJobStatus.SUCCEEDED
     return import_job
 
@@ -104,6 +132,8 @@ def transition(import_database: sessionmaker[Session], import_job: ImportJob) ->
         from_status=ImportJobStatus.READY_TO_CONFIRM,
         to_status=ImportJobStatus.QUEUED,
         reason_code="IMPORT_CONFIRMED",
+        attempt_number=0,
+        request_id=f"transition-{uuid4()}",
     )
     with import_database.begin() as session:
         session.add(event)
