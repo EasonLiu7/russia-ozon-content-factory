@@ -704,6 +704,7 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
         renewed_lease = renewed.processing_lease_until
         renewed_fence = renewed.row_version
         renewed_attempt_count = renewed.attempt_count
+        renewed_status = renewed.status
 
     monkeypatch.setattr(_FixedTaskDatetime, "value", NOW + timedelta(seconds=401))
     with pytest.raises(ImportRecoveryExhausted):
@@ -717,6 +718,7 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
     with client.app.state.container.session_factory() as session:
         stored = session.get(ImportJob, queued_job.id)
         assert stored is not None
+        assert stored.status is renewed_status
         assert stored.heartbeat_at == renewed_heartbeat
         assert stored.processing_lease_until == renewed_lease
         assert stored.row_version == renewed_fence
