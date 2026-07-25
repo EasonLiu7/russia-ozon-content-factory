@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 7,
+  "revision": 8,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T05",
+  "current_main_task_id": "P0-S01-T06",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -87,6 +87,17 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-20T15:44:29Z", "evidence": "git:7632bbf; full Fix B independent re-review PASS; local 427 passed/63 conditional skips; real PostgreSQL remains unverified" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-20T16:41:02Z", "evidence": "git:abad90d; isolated PostgreSQL 16.9 verification 54 passed; local backend 428 passed/63 conditional skips; Ruff, mypy, offline Alembic passed" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-20T16:41:03Z", "evidence": "user:验收通过; technical gate completed by isolated PostgreSQL 16.9 verification after approved Alembic revision correction" }
+      ]
+    },
+    {
+      "id": "P0-S01-T06",
+      "parent_id": "P0-S01",
+      "plan_path": "docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md",
+      "status": "待批准",
+      "status_updated_at": "2026-07-25T15:43:50Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T06 scope" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-25T15:43:50Z", "evidence": "user:批准 T06 书面规格; implementation plan created for separate approval" }
       ]
     }
   ]
