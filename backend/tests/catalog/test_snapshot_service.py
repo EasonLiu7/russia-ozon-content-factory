@@ -118,7 +118,7 @@ def _manifest(
 def _confirmed_batch(
     factory: sessionmaker[Session], account_id: UUID, *, object_suffix: str
 ) -> UploadBatch:
-    now = datetime(2026, 7, 20, tzinfo=UTC)
+    now = datetime.now(UTC)
     batch = UploadBatch(
         id=uuid4(), snapshot_id=uuid4(), account_id=account_id,
         source_platform="1688", supplier_product_id="123456",
@@ -158,8 +158,11 @@ def test_service_commits_three_short_transactions_and_preserves_missing_sku_name
     manifest = _manifest()
     original = deepcopy(manifest)
     batch = _confirmed_batch(factory, account_id, object_suffix="first")
+    snapshot_time = batch.confirmed_at + timedelta(minutes=1)
+
     def clock() -> datetime:
-        return datetime(2026, 7, 20, 1, tzinfo=UTC)
+        return snapshot_time
+
     service = CatalogSnapshotService(factory, clock=clock)
 
     attempt_id = service.begin_attempt(
