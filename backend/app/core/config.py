@@ -1,7 +1,7 @@
 from enum import StrEnum
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
-from pydantic import AnyHttpUrl, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     s3_access_key_id: str = "example-minio-user"
     s3_secret_access_key: str = "example-only-not-a-real-password"
     s3_presign_seconds: int = 900
+    import_task_soft_time_limit_seconds: int = Field(default=240, gt=0)
+    import_task_time_limit_seconds: int = Field(default=300, gt=0)
+    import_processing_lease_seconds: int = Field(default=360, gt=0)
+    import_outbox_lease_seconds: int = Field(default=60, gt=0)
+    import_outbox_batch_size: int = Field(default=50, gt=0, le=1000)
 
     @field_validator("session_ttl_seconds")
     @classmethod
@@ -95,6 +100,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
+        if self.import_task_time_limit_seconds <= self.import_task_soft_time_limit_seconds:
+            raise ValueError("import task hard time limit must exceed soft time limit")
+        if self.import_processing_lease_seconds <= self.import_task_time_limit_seconds:
+            raise ValueError("import processing lease must exceed hard time limit")
         if self.app_env is AppEnv.PRODUCTION:
             if not self.session_cookie_secure:
                 raise ValueError("production session cookie must use Secure")

@@ -1,0 +1,272 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.celery_app import celery_app
+from app.core.config import Settings
+from app.core.database import Base
+from app.modules.accounts.models import Account
+from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
+from app.modules.imports.models import ImportDispatchOutbox, ImportJob
+from app.modules.imports.repository import ImportRepository
+from app.modules.storage.models import UploadBatch, UploadBatchStatus
+
+
+def test_celery_uses_json_utc_and_at_least_once_delivery() -> None:
+    assert celery_app.conf.task_serializer == "json"
+    assert celery_app.conf.result_serializer == "json"
+    assert celery_app.conf.accept_content == ["json"]
+    assert celery_app.conf.enable_utc is True
+    assert celery_app.conf.timezone == "UTC"
+    assert celery_app.conf.task_acks_late is True
+    assert celery_app.conf.task_reject_on_worker_lost is True
+    assert celery_app.conf.worker_prefetch_multiplier == 1
+
+
+def test_celery_limits_and_routes_only_import_tasks() -> None:
+    assert celery_app.conf.task_soft_time_limit == 240
+    assert celery_app.conf.task_time_limit == 300
+    assert celery_app.conf.task_routes == {
+        "imports.run_job": {"queue": "imports"},
+        "imports.dispatch_outbox": {"queue": "imports"},
+    }
+
+
+def test_beat_dispatches_outbox_every_fifteen_seconds() -> None:
+    schedule = celery_app.conf.beat_schedule["dispatch-import-outbox"]
+    assert schedule["task"] == "imports.dispatch_outbox"
+    assert schedule["schedule"] == 15.0
+
+
+def test_celery_explicitly_loads_both_import_tasks() -> None:
+    celery_app.loader.import_default_modules()
+
+    assert "imports.run_job" in celery_app.tasks
+    assert "imports.dispatch_outbox" in celery_app.tasks
+
+
+def test_import_runtime_settings_have_bounded_defaults() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.import_task_soft_time_limit_seconds == 240
+    assert settings.import_task_time_limit_seconds == 300
+    assert settings.import_processing_lease_seconds == 360
+    assert settings.import_outbox_lease_seconds == 60
+    assert settings.import_outbox_batch_size == 50
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("import_task_soft_time_limit_seconds", 0),
+        ("import_task_time_limit_seconds", 0),
+        ("import_processing_lease_seconds", 0),
+        ("import_outbox_lease_seconds", 0),
+        ("import_outbox_batch_size", 0),
+        ("import_outbox_batch_size", 1001),
+    ],
+)
+def test_import_runtime_settings_reject_non_positive_or_unbounded_values(
+    field: str, value: int
+) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{field: value})
+
+
+def test_import_runtime_settings_require_ordered_time_boundaries() -> None:
+    with pytest.raises(ValidationError, match="hard time limit"):
+        Settings(
+            _env_file=None,
+            import_task_soft_time_limit_seconds=300,
+            import_task_time_limit_seconds=300,
+        )
+
+    with pytest.raises(ValidationError, match="processing lease"):
+        Settings(
+            _env_file=None,
+            import_task_time_limit_seconds=300,
+            import_processing_lease_seconds=300,
+        )
+
+
+def test_dispatch_task_has_stable_celery_name() -> None:
+    from app.modules.imports.tasks import dispatch_import_outbox
+
+    assert dispatch_import_outbox.name == "imports.dispatch_outbox"
+
+
+def test_dispatcher_sends_one_string_argument_and_marks_claim_sent() -> None:
+    from app.modules.imports.tasks import _dispatch_import_outbox
+
+    factory, rows = _factory_with_pending_dispatches(1)
+    sender = RecordingSender()
+    now = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+
+    _dispatch_import_outbox(
+        session_factory=factory,
+        sender=sender,
+        settings=Settings(_env_file=None),
+        now=now,
+    )
+
+    job_id, dispatch_id, task_id = rows[0]
+    assert sender.calls == [((str(job_id),), task_id)]
+    with factory() as session:
+        dispatch = session.get(ImportDispatchOutbox, dispatch_id)
+        assert dispatch is not None
+        assert dispatch.status is OutboxStatus.SENT
+        assert dispatch.sent_at is not None
+        assert dispatch.sent_at.replace(tzinfo=UTC) == now
+        assert dispatch.claim_token is None
+        assert dispatch.lease_until is None
+
+
+def test_broker_failure_is_released_and_does_not_stop_later_dispatch() -> None:
+    from app.modules.imports.tasks import _dispatch_import_outbox
+
+    factory, rows = _factory_with_pending_dispatches(2)
+    first_job_id, first_dispatch_id, first_task_id = rows[0]
+    second_job_id, second_dispatch_id, second_task_id = rows[1]
+    sender = RecordingSender(failing_task_ids={first_task_id})
+    now = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+
+    _dispatch_import_outbox(
+        session_factory=factory,
+        sender=sender,
+        settings=Settings(_env_file=None),
+        now=now,
+    )
+
+    assert sender.calls == [
+        ((str(first_job_id),), first_task_id),
+        ((str(second_job_id),), second_task_id),
+    ]
+    with factory.begin() as session:
+        first = session.get(ImportDispatchOutbox, first_dispatch_id)
+        second = session.get(ImportDispatchOutbox, second_dispatch_id)
+        assert first is not None
+        assert second is not None
+        assert first.status is OutboxStatus.PENDING
+        assert first.last_error_code == ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE.value
+        assert first.claim_token is None
+        assert first.lease_until is None
+        assert second.status is OutboxStatus.SENT
+
+        reclaimed = ImportRepository(session).claim_due_dispatches(
+            now=now,
+            lease_duration=timedelta(seconds=60),
+            limit=10,
+        )
+        assert [item.id for item in reclaimed] == [first_dispatch_id]
+
+
+def test_dispatcher_never_claims_more_than_configured_batch_size() -> None:
+    from app.modules.imports.tasks import _dispatch_import_outbox
+
+    factory, rows = _factory_with_pending_dispatches(2)
+    sender = RecordingSender()
+    now = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+
+    _dispatch_import_outbox(
+        session_factory=factory,
+        sender=sender,
+        settings=Settings(_env_file=None, import_outbox_batch_size=1),
+        now=now,
+    )
+
+    assert len(sender.calls) == 1
+    with factory() as session:
+        statuses = list(
+            session.scalars(
+                select(ImportDispatchOutbox.status).order_by(
+                    ImportDispatchOutbox.created_at,
+                    ImportDispatchOutbox.id,
+                )
+            )
+        )
+        assert statuses.count(OutboxStatus.SENT) == 1
+        assert statuses.count(OutboxStatus.PENDING) == 1
+
+
+class RecordingSender:
+    def __init__(self, *, failing_task_ids: set[str] | None = None) -> None:
+        self.failing_task_ids = failing_task_ids or set()
+        self.calls: list[tuple[tuple[str, ...], str]] = []
+
+    def apply_async(self, *, args: tuple[str, ...], task_id: str) -> None:
+        self.calls.append((args, task_id))
+        if task_id in self.failing_task_ids:
+            raise ConnectionError("synthetic broker outage")
+
+
+def _factory_with_pending_dispatches(
+    count: int,
+) -> tuple[sessionmaker[Session], list[tuple[UUID, UUID, str]]]:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    account_id = uuid4()
+    now = datetime(2026, 7, 26, 7, 59, tzinfo=UTC)
+    rows: list[tuple[UUID, UUID, str]] = []
+    with factory.begin() as session:
+        session.add(
+            Account(
+                id=account_id,
+                email_normalized=f"celery-{account_id}@example.test",
+                password_hash="test-only-password-hash",
+            )
+        )
+        for generation in range(1, count + 1):
+            batch_id = uuid4()
+            job_id = uuid4()
+            dispatch_id = uuid4()
+            digest = f"{generation:064d}"
+            task_id = f"import:{job_id}:{digest}:{generation}"
+            session.add(
+                UploadBatch(
+                    id=batch_id,
+                    snapshot_id=uuid4(),
+                    account_id=account_id,
+                    source_platform="1688",
+                    supplier_product_id=f"celery-product-{generation}",
+                    idempotency_key=f"batch-{batch_id}",
+                    request_digest=f"{generation:064x}",
+                    status=UploadBatchStatus.CONFIRMED,
+                    item_count=1,
+                    total_byte_size=1,
+                    cleanup_after=now + timedelta(days=7),
+                )
+            )
+            session.add(
+                ImportJob(
+                    id=job_id,
+                    account_id=account_id,
+                    upload_batch_id=batch_id,
+                    idempotency_key=f"job-{job_id}",
+                    request_digest=f"{generation:064x}",
+                    manifest_schema_version="1.1",
+                    manifest_semantic_digest=digest,
+                    manifest_json={"schema_version": "1.1"},
+                    status=ImportJobStatus.QUEUED,
+                    created_at=now + timedelta(microseconds=generation),
+                )
+            )
+            session.add(
+                ImportDispatchOutbox(
+                    id=dispatch_id,
+                    account_id=account_id,
+                    import_job_id=job_id,
+                    dispatch_generation=generation,
+                    task_id=task_id,
+                    created_at=now + timedelta(microseconds=generation),
+                    next_attempt_at=now,
+                )
+            )
+            rows.append((job_id, dispatch_id, task_id))
+    return factory, rows

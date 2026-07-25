@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from datetime import timedelta
 from math import ceil
+from typing import Protocol
 from uuid import UUID
 
 from celery import Task, shared_task  # type: ignore[import-untyped]
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.container import build_container
+from app.core.database import create_engine_from_settings, create_session_factory
 from app.modules.audit.service import AuditService
 from app.modules.catalog.service import CatalogSnapshotService
+from app.modules.imports.enums import ImportErrorCode
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.service import (
     ImportLeaseHeld,
@@ -29,6 +34,18 @@ _LEASE_RECOVERY_RETRY_HEADER = "x-import-lease-recovery-retries"
 _PRECLAIM_RETRY_LIMIT = 2
 _LEASE_RECOVERY_RETRY_LIMIT = 3
 _TASK_RETRY_LIMIT = _PRECLAIM_RETRY_LIMIT + _LEASE_RECOVERY_RETRY_LIMIT
+
+
+class _TaskSender(Protocol):
+    def apply_async(self, *, args: tuple[str, ...], task_id: str) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _ClaimedDispatch:
+    dispatch_id: UUID
+    import_job_id: UUID
+    task_id: str
+    claim_token: UUID
 
 
 def _retry_preclaim(task: Task, error: ImportPreclaimDatabaseUnavailable) -> None:
@@ -121,6 +138,71 @@ def _close_service_session(service: ImportService) -> None:
     session = getattr(service, "_session", None)
     if isinstance(session, Session):
         session.close()
+
+
+def _dispatch_import_outbox(
+    *,
+    session_factory: sessionmaker[Session],
+    sender: _TaskSender,
+    settings: Settings,
+    now: datetime,
+) -> None:
+    claimed: list[_ClaimedDispatch] = []
+    with session_factory.begin() as session:
+        dispatches = ImportRepository(session).claim_due_dispatches(
+            now=now,
+            lease_duration=timedelta(seconds=settings.import_outbox_lease_seconds),
+            limit=settings.import_outbox_batch_size,
+        )
+        for model in dispatches:
+            claim_token = model.claim_token
+            if claim_token is None:
+                raise RuntimeError("claimed import dispatch is missing its fencing token")
+            claimed.append(
+                _ClaimedDispatch(
+                    dispatch_id=model.id,
+                    import_job_id=model.import_job_id,
+                    task_id=model.task_id,
+                    claim_token=claim_token,
+                )
+            )
+
+    for claim in claimed:
+        try:
+            sender.apply_async(
+                args=(str(claim.import_job_id),),
+                task_id=claim.task_id,
+            )
+        except Exception:
+            with session_factory.begin() as session:
+                ImportRepository(session).release_dispatch(
+                    dispatch_id=claim.dispatch_id,
+                    claim_token=claim.claim_token,
+                    now=now,
+                    error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
+                )
+            continue
+        with session_factory.begin() as session:
+            ImportRepository(session).mark_dispatch_sent(
+                dispatch_id=claim.dispatch_id,
+                claim_token=claim.claim_token,
+                now=now,
+            )
+
+
+@shared_task(name="imports.dispatch_outbox")  # type: ignore[misc]
+def dispatch_import_outbox() -> None:
+    settings = get_settings()
+    engine = create_engine_from_settings(settings)
+    try:
+        _dispatch_import_outbox(
+            session_factory=create_session_factory(engine),
+            sender=run_import_job,
+            settings=settings,
+            now=datetime.now(UTC),
+        )
+    finally:
+        engine.dispose()
 
 
 @shared_task(bind=True, name="imports.run_job", autoretry_for=())  # type: ignore[misc]
