@@ -1,18 +1,23 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from math import ceil
 from uuid import UUID
 
 from celery import Task, shared_task  # type: ignore[import-untyped]
-from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutError
 
 from app.core.config import get_settings
 from app.core.container import build_container
 from app.modules.audit.service import AuditService
 from app.modules.catalog.service import CatalogSnapshotService
 from app.modules.imports.repository import ImportRepository
-from app.modules.imports.service import ImportNotFound, ImportService
-from app.modules.imports.state_machine import classify_import_error
+from app.modules.imports.service import (
+    ImportLeaseHeld,
+    ImportLeaseLost,
+    ImportNotFound,
+    ImportPreclaimDatabaseUnavailable,
+    ImportService,
+)
 from app.modules.storage.repository import UploadBatchRepository
 
 
@@ -38,8 +43,12 @@ def run_import_job(task: Task, import_job_id: str) -> None:
             service.run_job(job_id=job_id, now=datetime.now(UTC))
     except ImportNotFound:
         return
-    except (OperationalError, SQLAlchemyTimeoutError) as error:
-        failure = classify_import_error(error)
-        if failure.retryable and task.request.retries < 2:
+    except ImportPreclaimDatabaseUnavailable as error:
+        if task.request.retries < 2:
             raise task.retry(exc=error, countdown=5, max_retries=2) from error
         raise
+    except ImportLeaseHeld as error:
+        delay = max(1, ceil((error.retry_at - datetime.now(UTC)).total_seconds()))
+        raise task.retry(exc=error, countdown=delay) from error
+    except ImportLeaseLost as error:
+        raise task.retry(exc=error, countdown=1) from error
