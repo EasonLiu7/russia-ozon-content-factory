@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.imports.enums import ImportJobStatus, OutboxStatus
+from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.imports.state_machine import ensure_transition_allowed
 
@@ -93,6 +93,7 @@ class ImportRepository:
         statement = (
             select(ImportDispatchOutbox)
             .where(
+                ImportDispatchOutbox.attempt_count < 3,
                 or_(
                     and_(
                         ImportDispatchOutbox.status == OutboxStatus.PENDING,
@@ -110,6 +111,7 @@ class ImportRepository:
         )
         dispatches = list(self._session.scalars(statement))
         for dispatch in dispatches:
+            dispatch.attempt_count += 1
             dispatch.status = OutboxStatus.CLAIMED
             dispatch.claim_token = uuid4()
             dispatch.claimed_at = now
@@ -120,7 +122,7 @@ class ImportRepository:
         self, *, dispatch_id: UUID, claim_token: UUID, now: datetime
     ) -> bool:
         dispatch = self._claimed_dispatch_for_update(
-            dispatch_id=dispatch_id, claim_token=claim_token
+            dispatch_id=dispatch_id, claim_token=claim_token, now=now
         )
         if dispatch is None:
             return False
@@ -136,23 +138,25 @@ class ImportRepository:
         dispatch_id: UUID,
         claim_token: UUID,
         now: datetime,
-        error_code: str,
+        error_code: ImportErrorCode,
         next_attempt_at: datetime | None = None,
     ) -> bool:
+        if not isinstance(error_code, ImportErrorCode):
+            raise ValueError("error_code must be an ImportErrorCode")
         dispatch = self._claimed_dispatch_for_update(
-            dispatch_id=dispatch_id, claim_token=claim_token
+            dispatch_id=dispatch_id, claim_token=claim_token, now=now
         )
         if dispatch is None:
             return False
         dispatch.status = OutboxStatus.PENDING
         dispatch.claim_token = None
         dispatch.lease_until = None
-        dispatch.last_error_code = error_code
+        dispatch.last_error_code = error_code.value
         dispatch.next_attempt_at = next_attempt_at or now
         return True
 
     def _claimed_dispatch_for_update(
-        self, *, dispatch_id: UUID, claim_token: UUID
+        self, *, dispatch_id: UUID, claim_token: UUID, now: datetime
     ) -> ImportDispatchOutbox | None:
         statement = (
             select(ImportDispatchOutbox)
@@ -160,6 +164,7 @@ class ImportRepository:
                 ImportDispatchOutbox.id == dispatch_id,
                 ImportDispatchOutbox.status == OutboxStatus.CLAIMED,
                 ImportDispatchOutbox.claim_token == claim_token,
+                ImportDispatchOutbox.lease_until >= now,
             )
             .with_for_update()
         )

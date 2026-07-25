@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 import pytest
@@ -10,9 +10,10 @@ from sqlalchemy import func, select
 from app.core.security import AuthenticatedPrincipal
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import AuditService
+from app.modules.catalog.models import CaptureSnapshot, SnapshotStatus, SourceProduct
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
-from app.modules.storage.models import UploadBatch, UploadBatchStatus
+from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem
 from tests.imports.test_create_import import _request_with_seeded_batch
 
 
@@ -79,9 +80,16 @@ def test_confirm_returns_202_and_creates_one_dispatch(
         assert transitions[-1].to_status == ImportJobStatus.QUEUED
         assert transitions[-1].reason_code == "IMPORT_CONFIRMED"
         assert transitions[-1].request_id == "import-create-trace"
-        assert session.scalar(
-            select(AuditEvent).where(AuditEvent.entity_id == str(job_id))
-        ) is not None
+        events = list(
+            session.scalars(select(AuditEvent).where(AuditEvent.entity_id == str(job_id)))
+        )
+        confirmed = [event for event in events if event.action == "imports.job.confirmed"]
+        assert len(confirmed) == 1
+        assert confirmed[0].context == {
+            "import_job_id": str(job_id),
+            "status": "QUEUED",
+            "dispatch_generation": 1,
+        }
 
 
 def test_repeated_confirm_does_not_add_second_generation(
@@ -135,6 +143,27 @@ def test_confirm_rejects_product_scope_mismatch_without_writing_dispatch(
 
     assert response.status_code == 409
     assert response.json()["code"] == "IMPORT_ACCOUNT_SCOPE_MISMATCH"
+    assert _dispatch_count(client, job_id) == 0
+
+
+def test_confirm_rejects_material_mismatch_without_writing_dispatch(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    job_id = _create_ready_import(client, auth_headers, valid_request)
+    with client.app.state.container.session_factory.begin() as session:
+        job = session.get(ImportJob, job_id)
+        assert job is not None
+        item = session.scalar(select(UploadItem).where(UploadItem.batch_id == job.upload_batch_id))
+        assert item is not None
+        item.sha256_hex = "b" * 64
+
+    response = client.post(
+        f"/api/v1/imports/{job_id}/confirm",
+        headers={**auth_headers, "Idempotency-Key": "confirm-material-mismatch"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "IMPORT_ASSET_MISMATCH"
     assert _dispatch_count(client, job_id) == 0
 
 
@@ -213,4 +242,82 @@ def test_cross_account_confirm_is_indistinguishable_from_missing_job(
 
     assert cross_account.status_code == missing.status_code == 404
     assert cross_account.json() == missing.json()
+    assert _dispatch_count(client, job_id) == 0
+
+
+def test_confirm_requires_import_confirm_capability(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    job_id = _create_ready_import(client, auth_headers, valid_request)
+    original_principal = client.app.state.test_principal
+    client.app.state.test_principal = AuthenticatedPrincipal(
+        account_id=original_principal.account_id,
+        email_normalized=original_principal.email_normalized,
+        roles=original_principal.roles,
+        capabilities=frozenset({"import:create"}),
+    )
+    try:
+        response = client.post(
+            f"/api/v1/imports/{job_id}/confirm",
+            headers={**auth_headers, "Idempotency-Key": "confirm-denied"},
+        )
+    finally:
+        client.app.state.test_principal = original_principal
+
+    assert response.status_code == 403
+    assert _dispatch_count(client, job_id) == 0
+
+
+@pytest.mark.parametrize(
+    "status",
+    [ImportJobStatus.FAILED_RETRYABLE, ImportJobStatus.SUCCEEDED],
+)
+def test_repeated_confirm_returns_existing_nonblocked_job(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    valid_request: dict[str, object],
+    status: ImportJobStatus,
+) -> None:
+    job_id = _create_ready_import(client, auth_headers, valid_request)
+    with client.app.state.container.session_factory.begin() as session:
+        job = session.get(ImportJob, job_id)
+        assert job is not None
+        if status is ImportJobStatus.FAILED_RETRYABLE:
+            job.last_error_code = "DATABASE_TEMPORARILY_UNAVAILABLE"
+            job.next_retry_at = datetime.now(UTC)
+        else:
+            batch = session.get(UploadBatch, job.upload_batch_id)
+            assert batch is not None
+            source_product = SourceProduct(
+                id=uuid4(),
+                account_id=job.account_id,
+                source_platform="1688",
+                supplier_product_id="123456",
+                canonical_product_url="https://detail.1688.com/offer/123456.html",
+            )
+            session.add(source_product)
+            session.add(
+                CaptureSnapshot(
+                    id=batch.snapshot_id,
+                    account_id=job.account_id,
+                    source_product_id=source_product.id,
+                    schema_version="1.1",
+                    semantic_digest="d" * 64,
+                    manifest_json={"schema_version": "1.1"},
+                    status=SnapshotStatus.DRAFT,
+                    first_captured_at=datetime.now(UTC),
+                )
+            )
+            job.snapshot_id = batch.snapshot_id
+            job.snapshot_reused = False
+            job.completed_at = datetime.now(UTC)
+        job.status = status
+
+    response = client.post(
+        f"/api/v1/imports/{job_id}/confirm",
+        headers={**auth_headers, "Idempotency-Key": "confirm-existing"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["status"] == status.value
     assert _dispatch_count(client, job_id) == 0

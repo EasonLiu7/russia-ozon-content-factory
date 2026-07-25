@@ -3,12 +3,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database import Base
 from app.modules.accounts.models import Account
-from app.modules.imports.enums import ImportJobStatus, OutboxStatus
+from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
@@ -26,6 +27,7 @@ def test_claim_due_dispatches_sets_a_fenced_lease() -> None:
         assert claimed[0].status is OutboxStatus.CLAIMED
         assert claimed[0].claim_token is not None
         assert claimed[0].lease_until == now + timedelta(seconds=60)
+        assert claimed[0].attempt_count == 1
 
 
 def test_expired_lease_is_claimed_with_a_new_token_and_stale_claimant_is_fenced() -> None:
@@ -37,14 +39,9 @@ def test_expired_lease_is_claimed_with_a_new_token_and_stale_claimant_is_fenced(
         )
         first_token = first[0].claim_token
         assert first_token is not None
+        assert first[0].attempt_count == 1
 
     with factory.begin() as session:
-        second = ImportRepository(session).claim_due_dispatches(
-            now=first_now + timedelta(seconds=2), lease_duration=timedelta(seconds=60), limit=1
-        )
-        second_token = second[0].claim_token
-        assert second_token is not None
-        assert second_token != first_token
         repository = ImportRepository(session)
         assert not repository.mark_dispatch_sent(
             dispatch_id=dispatch_id, claim_token=first_token, now=first_now + timedelta(seconds=2)
@@ -53,7 +50,26 @@ def test_expired_lease_is_claimed_with_a_new_token_and_stale_claimant_is_fenced(
             dispatch_id=dispatch_id,
             claim_token=first_token,
             now=first_now + timedelta(seconds=2),
-            error_code="BROKER_TEMPORARILY_UNAVAILABLE",
+            error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
+        )
+
+    with factory.begin() as session:
+        second = ImportRepository(session).claim_due_dispatches(
+            now=first_now + timedelta(seconds=2), lease_duration=timedelta(seconds=60), limit=1
+        )
+        second_token = second[0].claim_token
+        assert second_token is not None
+        assert second_token != first_token
+        assert second[0].attempt_count == 2
+        repository = ImportRepository(session)
+        assert not repository.mark_dispatch_sent(
+            dispatch_id=dispatch_id, claim_token=first_token, now=first_now + timedelta(seconds=2)
+        )
+        assert not repository.release_dispatch(
+            dispatch_id=dispatch_id,
+            claim_token=first_token,
+            now=first_now + timedelta(seconds=2),
+            error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
         )
         assert repository.mark_dispatch_sent(
             dispatch_id=dispatch_id, claim_token=second_token, now=first_now + timedelta(seconds=2)
@@ -65,6 +81,59 @@ def test_expired_lease_is_claimed_with_a_new_token_and_stale_claimant_is_fenced(
         assert dispatch.status is OutboxStatus.SENT
         assert dispatch.claim_token is None
         assert dispatch.lease_until is None
+
+
+def test_future_pending_and_unexpired_claimed_dispatches_are_not_claimed() -> None:
+    factory, dispatch_id = _factory_with_pending_dispatch()
+    now = datetime.now(UTC)
+    with factory.begin() as session:
+        dispatch = session.get(ImportDispatchOutbox, dispatch_id)
+        assert dispatch is not None
+        dispatch.next_attempt_at = now + timedelta(seconds=1)
+        assert ImportRepository(session).claim_due_dispatches(
+            now=now, lease_duration=timedelta(seconds=60), limit=1
+        ) == []
+        dispatch.status = OutboxStatus.CLAIMED
+        dispatch.claim_token = uuid4()
+        dispatch.lease_until = now + timedelta(seconds=60)
+        assert ImportRepository(session).claim_due_dispatches(
+            now=now, lease_duration=timedelta(seconds=60), limit=1
+        ) == []
+
+
+def test_release_requires_stable_error_code_and_respects_next_attempt_time() -> None:
+    factory, dispatch_id = _factory_with_pending_dispatch()
+    now = datetime.now(UTC)
+    retry_at = now + timedelta(seconds=30)
+    with factory.begin() as session:
+        repository = ImportRepository(session)
+        claimed = repository.claim_due_dispatches(
+            now=now, lease_duration=timedelta(seconds=60), limit=1
+        )
+        token = claimed[0].claim_token
+        assert token is not None
+        assert repository.release_dispatch(
+            dispatch_id=dispatch_id,
+            claim_token=token,
+            now=now,
+            error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
+            next_attempt_at=retry_at,
+        )
+        dispatch = session.get(ImportDispatchOutbox, dispatch_id)
+        assert dispatch is not None
+        assert dispatch.status is OutboxStatus.PENDING
+        assert dispatch.attempt_count == 1
+        assert dispatch.claim_token is None
+        assert dispatch.lease_until is None
+        assert dispatch.next_attempt_at == retry_at
+        assert dispatch.last_error_code == ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE.value
+        with pytest.raises(ValueError):
+            repository.release_dispatch(
+                dispatch_id=dispatch_id,
+                claim_token=uuid4(),
+                now=now,
+                error_code="raw exception message",  # type: ignore[arg-type]
+            )
 
 
 def _factory_with_pending_dispatch() -> tuple[sessionmaker[Session], UUID]:
