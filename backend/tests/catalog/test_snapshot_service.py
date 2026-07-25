@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -418,6 +420,36 @@ def test_preupload_attempt_can_only_reuse_and_duplicate_finish_is_version_confli
             failure_code=CatalogErrorCode.UPLOAD_NOT_CONFIRMED.value,
         )
     assert raised.value.code is CatalogErrorCode.VERSION_CONFLICT
+
+
+@pytest.mark.parametrize(
+    "changed_command",
+    [
+        lambda command: replace(command, captured_at=command.captured_at + timedelta(seconds=1)),
+        lambda command: replace(command, collector_version="collector-2"),
+        lambda command: replace(command, submitted_manifest_digest="b" * 64),
+    ],
+    ids=["captured-at", "collector-version", "submitted-digest"],
+)
+def test_recovery_attempt_refuses_reuse_when_command_identity_differs(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+    changed_command: Callable[[BeginCapture], BeginCapture],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id, object_suffix="recovery-identity")
+    service = CatalogSnapshotService(factory)
+    command = _command(manifest, batch.id)
+
+    service.get_or_begin_attempt(account_id=account_id, command=command)
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.get_or_begin_attempt(
+            account_id=account_id,
+            command=changed_command(command),
+        )
+
+    assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
 
 
 @pytest.mark.parametrize("item_status", [UploadItemStatus.UPLOADED, UploadItemStatus.PENDING])
