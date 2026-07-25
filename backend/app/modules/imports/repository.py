@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime
-from uuid import UUID
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.imports.enums import ImportJobStatus
+from app.modules.imports.enums import ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.imports.state_machine import ensure_transition_allowed
 
@@ -81,3 +81,86 @@ class ImportRepository:
         )
         self._session.add(dispatch)
         return dispatch
+
+    def claim_due_dispatches(
+        self, *, now: datetime, lease_duration: timedelta, limit: int
+    ) -> list[ImportDispatchOutbox]:
+        if limit < 1:
+            return []
+        if lease_duration <= timedelta(0):
+            raise ValueError("lease_duration must be positive")
+
+        statement = (
+            select(ImportDispatchOutbox)
+            .where(
+                or_(
+                    and_(
+                        ImportDispatchOutbox.status == OutboxStatus.PENDING,
+                        ImportDispatchOutbox.next_attempt_at <= now,
+                    ),
+                    and_(
+                        ImportDispatchOutbox.status == OutboxStatus.CLAIMED,
+                        ImportDispatchOutbox.lease_until < now,
+                    ),
+                )
+            )
+            .order_by(ImportDispatchOutbox.created_at, ImportDispatchOutbox.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        dispatches = list(self._session.scalars(statement))
+        for dispatch in dispatches:
+            dispatch.status = OutboxStatus.CLAIMED
+            dispatch.claim_token = uuid4()
+            dispatch.claimed_at = now
+            dispatch.lease_until = now + lease_duration
+        return dispatches
+
+    def mark_dispatch_sent(
+        self, *, dispatch_id: UUID, claim_token: UUID, now: datetime
+    ) -> bool:
+        dispatch = self._claimed_dispatch_for_update(
+            dispatch_id=dispatch_id, claim_token=claim_token
+        )
+        if dispatch is None:
+            return False
+        dispatch.status = OutboxStatus.SENT
+        dispatch.claim_token = None
+        dispatch.lease_until = None
+        dispatch.sent_at = now
+        return True
+
+    def release_dispatch(
+        self,
+        *,
+        dispatch_id: UUID,
+        claim_token: UUID,
+        now: datetime,
+        error_code: str,
+        next_attempt_at: datetime | None = None,
+    ) -> bool:
+        dispatch = self._claimed_dispatch_for_update(
+            dispatch_id=dispatch_id, claim_token=claim_token
+        )
+        if dispatch is None:
+            return False
+        dispatch.status = OutboxStatus.PENDING
+        dispatch.claim_token = None
+        dispatch.lease_until = None
+        dispatch.last_error_code = error_code
+        dispatch.next_attempt_at = next_attempt_at or now
+        return True
+
+    def _claimed_dispatch_for_update(
+        self, *, dispatch_id: UUID, claim_token: UUID
+    ) -> ImportDispatchOutbox | None:
+        statement = (
+            select(ImportDispatchOutbox)
+            .where(
+                ImportDispatchOutbox.id == dispatch_id,
+                ImportDispatchOutbox.status == OutboxStatus.CLAIMED,
+                ImportDispatchOutbox.claim_token == claim_token,
+            )
+            .with_for_update()
+        )
+        return self._session.scalar(statement)

@@ -17,6 +17,7 @@ from app.modules.imports.service import (
     ImportAssetMismatch,
     ImportContractInvalid,
     ImportNotFound,
+    ImportNotConfirmable,
     ImportSecretFieldDetected,
     ImportService,
     ImportServiceError,
@@ -48,6 +49,8 @@ def _raise_api_error(error: Exception) -> NoReturn:
         ) from error
     if isinstance(error, ImportNotFound):
         raise ApiError(status_code=404, code=error.code, message="导入任务不存在") from error
+    if isinstance(error, ImportNotConfirmable):
+        raise ApiError(status_code=409, code=error.code, message="导入任务当前不可确认") from error
     if isinstance(error, ImportSecretFieldDetected):
         raise ApiError(
             status_code=422,
@@ -113,5 +116,40 @@ def get_import(
 ) -> ImportJobView:
     try:
         return service.get(account_id=principal.account_id, job_id=job_id)
+    except Exception as error:
+        _raise_api_error(error)
+
+
+@imports_router.post(
+    "/{job_id}/confirm",
+    response_model=ImportJobView,
+    response_model_exclude_none=True,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def confirm_import(
+    job_id: UUID,
+    request: Request,
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_capability("import:confirm"))
+    ],
+    service: Annotated[ImportService, Depends(get_import_service)],
+    confirmation_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=1,
+            max_length=128,
+            pattern=r"^[A-Za-z0-9._:-]+$",
+        ),
+    ],
+) -> ImportJobView:
+    try:
+        return service.confirm(
+            account_id=principal.account_id,
+            actor_id=principal.account_id,
+            job_id=job_id,
+            confirmation_key=confirmation_key,
+            request_id=request.state.request_id,
+        )
     except Exception as error:
         _raise_api_error(error)

@@ -50,6 +50,10 @@ class ImportAssetMismatch(ImportServiceError):
     code = "IMPORT_ASSET_MISMATCH"
 
 
+class ImportNotConfirmable(ImportServiceError):
+    code = "IMPORT_NOT_CONFIRMABLE"
+
+
 class UploadBatchIncomplete(ImportServiceError):
     code = "UPLOAD_BATCH_INCOMPLETE"
 
@@ -220,6 +224,83 @@ class ImportService:
         )
         if job is None:
             raise ImportNotFound()
+        return self._view(job)
+
+    def confirm(
+        self,
+        *,
+        account_id: UUID,
+        actor_id: UUID,
+        job_id: UUID,
+        confirmation_key: str,
+        request_id: str,
+    ) -> ImportJobView:
+        if not confirmation_key:
+            raise ImportContractInvalid()
+
+        job = self._repository.job_by_id(
+            account_id=account_id,
+            job_id=job_id,
+            for_update=True,
+        )
+        if job is None:
+            raise ImportNotFound()
+        if job.status is ImportJobStatus.FAILED_BLOCKED:
+            raise ImportNotConfirmable()
+        if job.status not in (ImportJobStatus.UPLOADING, ImportJobStatus.READY_TO_CONFIRM):
+            return self._view(job)
+
+        batch = self._upload_batches.by_id_for_account(
+            batch_id=job.upload_batch_id,
+            account_id=account_id,
+            for_update=True,
+        )
+        if batch is None:
+            raise ImportAccountScopeMismatch()
+        if batch.status is not UploadBatchStatus.CONFIRMED:
+            raise UploadBatchIncomplete()
+        self._ensure_batch_matches_manifest(batch=batch, persisted_manifest=job.manifest_json)
+
+        now = datetime.now(UTC)
+        if job.status is ImportJobStatus.UPLOADING:
+            self._repository.append_transition(
+                job=job,
+                target=ImportJobStatus.READY_TO_CONFIRM,
+                reason_code="UPLOAD_BATCH_CONFIRMED",
+                request_id=request_id,
+                now=now,
+            )
+        self._repository.append_transition(
+            job=job,
+            target=ImportJobStatus.QUEUED,
+            reason_code="IMPORT_CONFIRMED",
+            request_id=request_id,
+            now=now,
+        )
+        self._repository.add_dispatch(
+            job=job,
+            generation=1,
+            task_id=f"import:{job.id}:{job.manifest_semantic_digest}:1",
+            now=now,
+        )
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=actor_id,
+                action="imports.job.confirmed",
+                entity_type="import_job",
+                entity_id=str(job.id),
+                request_id=request_id,
+                before={"status": ImportJobStatus.READY_TO_CONFIRM.value},
+                after={"status": ImportJobStatus.QUEUED.value},
+                context={
+                    "import_job_id": str(job.id),
+                    "status": ImportJobStatus.QUEUED.value,
+                    "dispatch_generation": 1,
+                },
+            ),
+        )
+        self._session.flush()
         return self._view(job)
 
     def _schema_version(self, manifest: Mapping[str, object]) -> str:
