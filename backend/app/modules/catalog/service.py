@@ -162,7 +162,7 @@ class CatalogSnapshotService:
                 account_id=account_id,
                 source_product_id=source.id,
                 upload_batch_id=command.upload_batch_id,
-                captured_at=command.captured_at,
+                captured_at=_as_utc(command.captured_at),
                 collector_version=command.collector_version,
                 submitted_manifest_digest=command.submitted_manifest_digest,
                 outcome=CaptureOutcome.PENDING,
@@ -443,7 +443,7 @@ class CatalogSnapshotService:
             account_id=account_id,
             source_product_id=source_product_id,
             upload_batch_id=command.upload_batch_id,
-            captured_at=command.captured_at,
+            captured_at=_as_utc(command.captured_at),
             collector_version=command.collector_version,
             submitted_manifest_digest=command.submitted_manifest_digest,
             outcome=CaptureOutcome.PENDING,
@@ -1812,9 +1812,11 @@ def _constraint_name(error: IntegrityError) -> str | None:
 
 
 def _same_utc_instant(left: datetime, right: datetime) -> bool:
-    normalized_left = left.replace(tzinfo=UTC) if left.tzinfo is None else left.astimezone(UTC)
-    normalized_right = right.replace(tzinfo=UTC) if right.tzinfo is None else right.astimezone(UTC)
-    return normalized_left == normalized_right
+    return _as_utc(left) == _as_utc(right)
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _optional_str(value: object) -> str | None:

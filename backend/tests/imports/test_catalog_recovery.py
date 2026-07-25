@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 from app.modules.accounts.models import Account
 from app.modules.catalog.canonicalization import canonicalize_manifest
+from app.modules.catalog.models import CaptureAttempt
 from app.modules.catalog.service import (
     BeginCapture,
     CatalogServiceError,
@@ -101,7 +103,7 @@ def _confirmed_batch(factory: sessionmaker[Session], account_id: UUID) -> Upload
         UploadItem(
             id=uuid4(),
             client_id="image-1",
-            object_key="object/recovery",
+            object_key=f"object/recovery/{batch.id}",
             original_filename="one.jpg",
             content_type="image/jpeg",
             byte_size=1,
@@ -128,25 +130,22 @@ def _command(manifest: dict[str, object], upload_batch_id: UUID) -> BeginCapture
     )
 
 
-def test_get_or_begin_attempt_reuses_upload_batch_attempt(
-    catalog_database: tuple[sessionmaker[Session], UUID],
-) -> None:
-    factory, account_id = catalog_database
-    manifest = _manifest()
-    batch = _confirmed_batch(factory, account_id)
-    catalog_service = CatalogSnapshotService(factory)
-    command = _command(manifest, batch.id)
-
-    first = catalog_service.get_or_begin_attempt(account_id=account_id, command=command)
-    second = catalog_service.get_or_begin_attempt(account_id=account_id, command=command)
-
-    assert second == first
+def _add_account(factory: sessionmaker[Session]) -> UUID:
+    account_id = uuid4()
+    with factory.begin() as session:
+        session.add(
+            Account(
+                id=account_id,
+                email_normalized=f"recovery-{account_id}@example.test",
+                password_hash="test-only-hash",
+            )
+        )
+    return account_id
 
 
-def test_idempotent_finish_accepts_same_result_but_rejects_different_snapshot(
-    catalog_database: tuple[sessionmaker[Session], UUID],
-) -> None:
-    factory, account_id = catalog_database
+def _completed_success(
+    factory: sessionmaker[Session], account_id: UUID
+) -> tuple[CatalogSnapshotService, UUID, UUID]:
     manifest = _manifest()
     batch = _confirmed_batch(factory, account_id)
     catalog_service = CatalogSnapshotService(factory)
@@ -166,20 +165,225 @@ def test_idempotent_finish_accepts_same_result_but_rejects_different_snapshot(
         snapshot_id=result.snapshot_id,
         failure_code=None,
     )
+    return catalog_service, attempt_id, result.snapshot_id
+
+
+def _completed_failure(
+    factory: sessionmaker[Session], account_id: UUID
+) -> tuple[CatalogSnapshotService, UUID]:
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id)
+    catalog_service = CatalogSnapshotService(factory)
+    attempt_id = catalog_service.begin_attempt(
+        account_id=account_id,
+        command=_command(manifest, batch.id),
+    )
+    catalog_service.finish_attempt(
+        account_id=account_id,
+        attempt_id=attempt_id,
+        outcome=CaptureOutcome.FAILED,
+        snapshot_id=None,
+        failure_code=CatalogErrorCode.CONTRACT_INVALID.value,
+    )
+    return catalog_service, attempt_id
+
+
+def _assert_version_conflict(call: Callable[[], None]) -> None:
+    with pytest.raises(CatalogServiceError) as error:
+        call()
+    assert error.value.code is CatalogErrorCode.VERSION_CONFLICT
+
+
+def test_get_or_begin_attempt_persists_utc_and_reuses_same_instant(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id)
+    catalog_service = CatalogSnapshotService(factory)
+    utc_command = _command(manifest, batch.id)
+    offset_command = BeginCapture(
+        source_platform=utc_command.source_platform,
+        supplier_product_id=utc_command.supplier_product_id,
+        canonical_product_url=utc_command.canonical_product_url,
+        captured_at=datetime(2026, 7, 20, 8, tzinfo=timezone(timedelta(hours=8))),
+        collector_version=utc_command.collector_version,
+        submitted_manifest_digest=utc_command.submitted_manifest_digest,
+        upload_batch_id=utc_command.upload_batch_id,
+    )
+
+    first = catalog_service.get_or_begin_attempt(account_id=account_id, command=offset_command)
+    second = catalog_service.get_or_begin_attempt(account_id=account_id, command=utc_command)
+
+    assert second == first
+    with factory() as session:
+        attempt = session.scalar(select(CaptureAttempt).where(CaptureAttempt.id == first))
+        assert attempt is not None
+        assert attempt.captured_at.replace(tzinfo=UTC) == utc_command.captured_at
+
+    with pytest.raises(CatalogServiceError) as error:
+        catalog_service.get_or_begin_attempt(
+            account_id=account_id,
+            command=BeginCapture(
+                source_platform=utc_command.source_platform,
+                supplier_product_id=utc_command.supplier_product_id,
+                canonical_product_url=utc_command.canonical_product_url,
+                captured_at=utc_command.captured_at + timedelta(seconds=1),
+                collector_version=utc_command.collector_version,
+                submitted_manifest_digest=utc_command.submitted_manifest_digest,
+                upload_batch_id=utc_command.upload_batch_id,
+            ),
+        )
+    assert error.value.code is CatalogErrorCode.CONTRACT_INVALID
+
+
+def test_idempotent_finish_accepts_identical_success_replay(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id, snapshot_id = _completed_success(factory, account_id)
 
     catalog_service.finish_attempt_idempotently(
         account_id=account_id,
         attempt_id=attempt_id,
         outcome=CaptureOutcome.CREATED_SNAPSHOT,
-        snapshot_id=result.snapshot_id,
+        snapshot_id=snapshot_id,
         failure_code=None,
     )
-    with pytest.raises(CatalogServiceError) as error:
-        catalog_service.finish_attempt_idempotently(
+
+
+def test_idempotent_finish_accepts_identical_failed_replay(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id = _completed_failure(factory, account_id)
+
+    catalog_service.finish_attempt_idempotently(
+        account_id=account_id,
+        attempt_id=attempt_id,
+        outcome=CaptureOutcome.FAILED,
+        snapshot_id=None,
+        failure_code=CatalogErrorCode.CONTRACT_INVALID.value,
+    )
+
+
+def test_idempotent_finish_rejects_outcome_only_difference(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id, snapshot_id = _completed_success(factory, account_id)
+
+    _assert_version_conflict(
+        lambda: catalog_service.finish_attempt_idempotently(
             account_id=account_id,
             attempt_id=attempt_id,
             outcome=CaptureOutcome.REUSED_SNAPSHOT,
+            snapshot_id=snapshot_id,
+            failure_code=None,
+        )
+    )
+
+
+def test_idempotent_finish_rejects_snapshot_only_difference(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id, _ = _completed_success(factory, account_id)
+
+    _assert_version_conflict(
+        lambda: catalog_service.finish_attempt_idempotently(
+            account_id=account_id,
+            attempt_id=attempt_id,
+            outcome=CaptureOutcome.CREATED_SNAPSHOT,
             snapshot_id=uuid4(),
             failure_code=None,
         )
-    assert error.value.code is CatalogErrorCode.VERSION_CONFLICT
+    )
+
+
+def test_idempotent_finish_rejects_failure_code_only_difference(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id = _completed_failure(factory, account_id)
+
+    _assert_version_conflict(
+        lambda: catalog_service.finish_attempt_idempotently(
+            account_id=account_id,
+            attempt_id=attempt_id,
+            outcome=CaptureOutcome.FAILED,
+            snapshot_id=None,
+            failure_code=CatalogErrorCode.UPLOAD_NOT_CONFIRMED.value,
+        )
+    )
+
+
+def test_idempotent_finish_rejects_success_failure_none_combinations(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    success_service, success_attempt_id, success_snapshot_id = _completed_success(factory, account_id)
+    failure_service, failure_attempt_id = _completed_failure(factory, account_id)
+
+    _assert_version_conflict(
+        lambda: success_service.finish_attempt_idempotently(
+            account_id=account_id,
+            attempt_id=success_attempt_id,
+            outcome=CaptureOutcome.CREATED_SNAPSHOT,
+            snapshot_id=success_snapshot_id,
+            failure_code=CatalogErrorCode.CONTRACT_INVALID.value,
+        )
+    )
+    _assert_version_conflict(
+        lambda: failure_service.finish_attempt_idempotently(
+            account_id=account_id,
+            attempt_id=failure_attempt_id,
+            outcome=CaptureOutcome.FAILED,
+            snapshot_id=None,
+            failure_code=None,
+        )
+    )
+
+
+def test_idempotent_finish_rejects_wrong_account(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    catalog_service, attempt_id, snapshot_id = _completed_success(factory, account_id)
+    wrong_account_id = _add_account(factory)
+
+    with pytest.raises(CatalogServiceError) as error:
+        catalog_service.finish_attempt_idempotently(
+            account_id=wrong_account_id,
+            attempt_id=attempt_id,
+            outcome=CaptureOutcome.CREATED_SNAPSHOT,
+            snapshot_id=snapshot_id,
+            failure_code=None,
+        )
+    assert error.value.code is CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH
+
+
+def test_get_or_begin_attempt_rejects_product_identity_mismatch(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id)
+    catalog_service = CatalogSnapshotService(factory)
+    command = _command(manifest, batch.id)
+    catalog_service.get_or_begin_attempt(account_id=account_id, command=command)
+
+    with pytest.raises(CatalogServiceError) as error:
+        catalog_service.get_or_begin_attempt(
+            account_id=account_id,
+            command=BeginCapture(
+                source_platform=command.source_platform,
+                supplier_product_id="654321",
+                canonical_product_url="https://detail.1688.com/offer/654321.html",
+                captured_at=command.captured_at,
+                collector_version=command.collector_version,
+                submitted_manifest_digest=command.submitted_manifest_digest,
+                upload_batch_id=command.upload_batch_id,
+            ),
+        )
+    assert error.value.code is CatalogErrorCode.CONTRACT_INVALID
