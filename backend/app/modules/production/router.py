@@ -12,11 +12,15 @@ from app.modules.audit.service import AuditService
 from app.modules.production.enums import ProductionErrorCode
 from app.modules.production.rules import ProductionTarget
 from app.modules.production.schemas import (
+    BatchConfigureRequest,
+    BatchConfigureResponse,
     ConfigureProductionRequest,
     ProductSkuListResponse,
     ProductionConfigResponse,
 )
 from app.modules.production.service import (
+    BatchConfigureCommand,
+    BatchConfigureItemCommand,
     ConfigureCommand,
     ProductionConfigService,
     ProductionServiceError,
@@ -123,3 +127,52 @@ def configure_production(
             return _conflict_response(error)
         _raise_production_api_error(error)
     return ProductionConfigResponse.from_result(result)
+
+
+@production_router.post(
+    "/skus/batch-production-config",
+    response_model=BatchConfigureResponse,
+)
+def configure_production_batch(
+    payload: BatchConfigureRequest,
+    request: Request,
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_capability("sku:configure"))
+    ],
+    service: Annotated[ProductionConfigService, Depends(get_production_config_service)],
+    idempotency_key: Annotated[
+        str,
+        Header(
+            alias="Idempotency-Key",
+            min_length=1,
+            max_length=128,
+            pattern=r"^[A-Za-z0-9._:-]{1,128}$",
+        ),
+    ],
+) -> BatchConfigureResponse:
+    try:
+        result = service.configure_batch(
+            account_id=principal.account_id,
+            actor_id=principal.account_id,
+            idempotency_key=idempotency_key,
+            request_id=request.state.request_id,
+            command=BatchConfigureCommand(
+                items=tuple(
+                    BatchConfigureItemCommand(
+                        sku_id=item.sku_id,
+                        command=ConfigureCommand(
+                            expected_version=item.expected_version,
+                            target=ProductionTarget(
+                                status=item.selection_status,
+                                quantities=item.quantities.to_domain(),
+                                insufficient_reason=item.insufficient_reason,
+                            ),
+                        ),
+                    )
+                    for item in payload.items
+                )
+            ),
+        )
+    except ProductionServiceError as error:
+        _raise_production_api_error(error)
+    return BatchConfigureResponse.from_result(result)

@@ -33,6 +33,7 @@ _IDEMPOTENCY_KEY_REUSED = "SKU_CONFIG_IDEMPOTENCY_KEY_REUSED"
 _NOT_FOUND = "SKU_CONFIG_NOT_FOUND"
 _DIMENSION_EVIDENCE_STALE = "DIMENSION_EVIDENCE_STALE"
 _COMMAND_OPERATION = "configure_one"
+_BATCH_COMMAND_OPERATION = "configure_batch"
 _IDEMPOTENCY_CONSTRAINT = "uq_production_config_commands_account_key"
 
 
@@ -50,6 +51,17 @@ class ConfigureCommand:
 
 
 @dataclass(frozen=True, slots=True)
+class BatchConfigureItemCommand:
+    sku_id: UUID
+    command: ConfigureCommand
+
+
+@dataclass(frozen=True, slots=True)
+class BatchConfigureCommand:
+    items: tuple[BatchConfigureItemCommand, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ConfigView:
     version: int
     selection_status: ProductionSelectionStatus
@@ -64,6 +76,32 @@ class ConfigView:
 class ConfigureResult:
     config: ConfigView
     quantities_cleared: bool
+
+
+@dataclass(frozen=True, slots=True)
+class BatchItemResult:
+    sku_id: UUID
+    result: ConfigureResult | None
+    error_code: str | None
+    current_version: int | None
+
+    @classmethod
+    def failed(cls, sku_id: UUID, error: ProductionServiceError) -> BatchItemResult:
+        return cls(
+            sku_id=sku_id,
+            result=None,
+            error_code=error.code,
+            current_version=error.current_version,
+        )
+
+    @classmethod
+    def succeeded(cls, sku_id: UUID, result: ConfigureResult) -> BatchItemResult:
+        return cls(sku_id=sku_id, result=result, error_code=None, current_version=None)
+
+
+@dataclass(frozen=True, slots=True)
+class BatchConfigureResult:
+    items: tuple[BatchItemResult, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,50 +182,14 @@ class ProductionConfigService:
                         raise _IdempotencyReservationConflict() from error
                     raise
 
-                context = repository.sku_context(
-                    account_id=account_id,
-                    sku_id=sku_id,
-                    for_update=True,
-                )
-                if context is None:
-                    raise ProductionServiceError(_NOT_FOUND)
-                self._require_expected_version(context.config, command.expected_version)
-                evidence = _current_evidence(context)
-                try:
-                    validated = validate_target(
-                        target=command.target,
-                        eligibility=_eligibility(context),
-                        evidence=evidence,
-                    )
-                except ProductionRuleError as error:
-                    raise ProductionServiceError(error.code) from error
-                before = _audit_projection(context.config)
-                config = self._persist_target(
+                result = self._configure_one_in_current_transaction(
+                    session=session,
                     repository=repository,
-                    context=context,
-                    expected_version=command.expected_version,
-                    validated=validated,
-                )
-                result = ConfigureResult(
-                    config=_config_view(config=config, evidence=evidence),
-                    quantities_cleared=validated.quantities_cleared,
-                )
-                self._audit.append(
-                    session,
-                    AuditEventDraft(
-                        actor_id=actor_id,
-                        action="production.config.updated",
-                        entity_type="sku_production_config",
-                        entity_id=str(sku_id),
-                        request_id=request_id,
-                        before=before,
-                        after=_audit_projection(config),
-                        context=_audit_context(
-                            before=before,
-                            after=_audit_projection(config),
-                            quantities_cleared=validated.quantities_cleared,
-                        ),
-                    ),
+                    account_id=account_id,
+                    actor_id=actor_id,
+                    sku_id=sku_id,
+                    request_id=request_id,
+                    command=command,
                 )
                 repository.finalize_command(
                     account_id=account_id,
@@ -198,6 +200,73 @@ class ProductionConfigService:
                 return result
         except _IdempotencyReservationConflict:
             return self._replay_after_reservation_race(
+                account_id=account_id,
+                idempotency_key=idempotency_key,
+                request_digest=request_digest,
+            )
+
+    def configure_batch(
+        self,
+        *,
+        account_id: UUID,
+        actor_id: UUID,
+        idempotency_key: str,
+        request_id: str,
+        command: BatchConfigureCommand,
+    ) -> BatchConfigureResult:
+        self._validate_batch_command(command)
+        request_digest = _batch_request_digest(command)
+        try:
+            with self._session_factory.begin() as session:
+                repository = ProductionRepository(session)
+                existing = repository.command_by_key(
+                    account_id=account_id,
+                    idempotency_key=idempotency_key,
+                )
+                if existing is not None:
+                    return _replay_batch_command(
+                        existing.request_digest,
+                        existing.response_json,
+                        request_digest,
+                    )
+                try:
+                    reservation = repository.reserve_command(
+                        account_id=account_id,
+                        idempotency_key=idempotency_key,
+                        operation=_BATCH_COMMAND_OPERATION,
+                        request_digest=request_digest,
+                    )
+                    session.flush()
+                except IntegrityError as error:
+                    if _is_idempotency_constraint_violation(error):
+                        raise _IdempotencyReservationConflict() from error
+                    raise
+                results: list[BatchItemResult] = []
+                for item in command.items:
+                    try:
+                        with session.begin_nested():
+                            result = self._configure_one_in_current_transaction(
+                                session=session,
+                                repository=repository,
+                                account_id=account_id,
+                                actor_id=actor_id,
+                                sku_id=item.sku_id,
+                                request_id=request_id,
+                                command=item.command,
+                            )
+                            results.append(BatchItemResult.succeeded(item.sku_id, result))
+                    except ProductionServiceError as error:
+                        results.append(BatchItemResult.failed(item.sku_id, error))
+                batch_result = BatchConfigureResult(items=tuple(results))
+                repository.finalize_command(
+                    account_id=account_id,
+                    command_id=reservation.id,
+                    response_json=_batch_result_payload(batch_result),
+                )
+                session.flush()
+                return batch_result
+        except _IdempotencyReservationConflict:
+            return self._replay_batch_after_reservation_race(
                 account_id=account_id,
                 idempotency_key=idempotency_key,
                 request_digest=request_digest,
@@ -215,6 +284,22 @@ class ProductionConfigService:
                 raise RuntimeError("idempotency command disappeared after unique conflict")
             return _replay_command(existing.request_digest, existing.response_json, request_digest)
 
+    def _replay_batch_after_reservation_race(
+        self, *, account_id: UUID, idempotency_key: str, request_digest: str
+    ) -> BatchConfigureResult:
+        with self._session_factory() as session:
+            existing = ProductionRepository(session).command_by_key(
+                account_id=account_id,
+                idempotency_key=idempotency_key,
+            )
+            if existing is None:
+                raise RuntimeError("idempotency command disappeared after unique conflict")
+            return _replay_batch_command(
+                existing.request_digest,
+                existing.response_json,
+                request_digest,
+            )
+
     @staticmethod
     def _validate_command(command: ConfigureCommand) -> None:
         if (
@@ -223,6 +308,74 @@ class ProductionConfigService:
             or command.expected_version < 0
         ):
             raise ProductionServiceError(ProductionErrorCode.VERSION_REQUIRED)
+
+    @classmethod
+    def _validate_batch_command(cls, command: BatchConfigureCommand) -> None:
+        if not 1 <= len(command.items) <= 100:
+            raise ProductionServiceError(ProductionErrorCode.BATCH_INVALID)
+        sku_ids = [item.sku_id for item in command.items]
+        if len(sku_ids) != len(set(sku_ids)):
+            raise ProductionServiceError(ProductionErrorCode.BATCH_INVALID)
+        for item in command.items:
+            cls._validate_command(item.command)
+
+    def _configure_one_in_current_transaction(
+        self,
+        *,
+        session: Session,
+        repository: ProductionRepository,
+        account_id: UUID,
+        actor_id: UUID,
+        sku_id: UUID,
+        request_id: str,
+        command: ConfigureCommand,
+    ) -> ConfigureResult:
+        context = repository.sku_context(
+            account_id=account_id,
+            sku_id=sku_id,
+            for_update=True,
+        )
+        if context is None:
+            raise ProductionServiceError(_NOT_FOUND)
+        self._require_expected_version(context.config, command.expected_version)
+        evidence = _current_evidence(context)
+        try:
+            validated = validate_target(
+                target=command.target,
+                eligibility=_eligibility(context),
+                evidence=evidence,
+            )
+        except ProductionRuleError as error:
+            raise ProductionServiceError(error.code) from error
+        before = _audit_projection(context.config)
+        config = self._persist_target(
+            repository=repository,
+            context=context,
+            expected_version=command.expected_version,
+            validated=validated,
+        )
+        result = ConfigureResult(
+            config=_config_view(config=config, evidence=evidence),
+            quantities_cleared=validated.quantities_cleared,
+        )
+        self._audit.append(
+            session,
+            AuditEventDraft(
+                actor_id=actor_id,
+                action="production.config.updated",
+                entity_type="sku_production_config",
+                entity_id=str(sku_id),
+                request_id=request_id,
+                before=before,
+                after=_audit_projection(config),
+                context=_audit_context(
+                    before=before,
+                    after=_audit_projection(config),
+                    quantities_cleared=validated.quantities_cleared,
+                ),
+            ),
+        )
+        return result
 
     @staticmethod
     def _require_expected_version(
@@ -304,6 +457,28 @@ def _request_digest(*, sku_id: UUID, command: ConfigureCommand) -> str:
         "sku_id": str(sku_id),
         "expected_version": command.expected_version,
         "target": _target_payload(command.target),
+    }
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _batch_request_digest(command: BatchConfigureCommand) -> str:
+    payload = {
+        "operation": _BATCH_COMMAND_OPERATION,
+        "items": [
+            {
+                "sku_id": str(item.sku_id),
+                "expected_version": item.command.expected_version,
+                "target": _target_payload(item.command.target),
+            }
+            for item in command.items
+        ],
     }
     encoded = json.dumps(
         payload,
@@ -482,11 +657,73 @@ def _result_payload(result: ConfigureResult) -> dict[str, object]:
     }
 
 
+def _batch_result_payload(result: BatchConfigureResult) -> dict[str, object]:
+    return {
+        "items": [
+            {
+                "sku_id": str(item.sku_id),
+                "result": None if item.result is None else _result_payload(item.result),
+                "error_code": item.error_code,
+                "current_version": item.current_version,
+            }
+            for item in result.items
+        ]
+    }
+
+
 def _replay_command(
     stored_digest: str, response_json: Mapping[str, object], request_digest: str
 ) -> ConfigureResult:
     if stored_digest != request_digest:
         raise ProductionServiceError(_IDEMPOTENCY_KEY_REUSED)
+    return _result_from_payload(response_json)
+
+
+def _replay_batch_command(
+    stored_digest: str, response_json: Mapping[str, object], request_digest: str
+) -> BatchConfigureResult:
+    if stored_digest != request_digest:
+        raise ProductionServiceError(_IDEMPOTENCY_KEY_REUSED)
+    raw_items = response_json.get("items")
+    if not isinstance(raw_items, list):
+        raise RuntimeError("stored production command response is invalid")
+    items: list[BatchItemResult] = []
+    for raw_item in raw_items:
+        if not isinstance(raw_item, Mapping):
+            raise RuntimeError("stored production command response is invalid")
+        raw_result = raw_item.get("result")
+        raw_error_code = raw_item.get("error_code")
+        raw_current_version = raw_item.get("current_version")
+        if raw_result is None:
+            if not isinstance(raw_error_code, str):
+                raise RuntimeError("stored production command response is invalid")
+            if raw_current_version is not None and (
+                not isinstance(raw_current_version, int) or isinstance(raw_current_version, bool)
+            ):
+                raise RuntimeError("stored production command response is invalid")
+            items.append(
+                BatchItemResult(
+                    sku_id=UUID(_required_str(raw_item, "sku_id")),
+                    result=None,
+                    error_code=raw_error_code,
+                    current_version=raw_current_version,
+                )
+            )
+            continue
+        if not isinstance(raw_result, Mapping) or raw_error_code is not None or raw_current_version is not None:
+            raise RuntimeError("stored production command response is invalid")
+        items.append(
+            BatchItemResult(
+                sku_id=UUID(_required_str(raw_item, "sku_id")),
+                result=_result_from_payload(raw_result),
+                error_code=None,
+                current_version=None,
+            )
+        )
+    return BatchConfigureResult(items=tuple(items))
+
+
+def _result_from_payload(response_json: Mapping[str, object]) -> ConfigureResult:
     quantities = response_json.get("quantities")
     blockers = response_json.get("blockers")
     if not isinstance(quantities, Mapping) or not isinstance(blockers, list):

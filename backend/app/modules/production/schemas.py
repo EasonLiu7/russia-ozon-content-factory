@@ -4,11 +4,18 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.production.enums import ProductionSelectionStatus
 from app.modules.production.rules import ImageQuantities
-from app.modules.production.service import ConfigView, ConfigureResult, ProductSkuListView, ProductSkuView
+from app.modules.production.service import (
+    BatchConfigureResult,
+    BatchItemResult,
+    ConfigView,
+    ConfigureResult,
+    ProductSkuListView,
+    ProductSkuView,
+)
 
 
 class ImageQuantitiesPayload(BaseModel):
@@ -33,6 +40,23 @@ class ConfigureProductionRequest(BaseModel):
     selection_status: ProductionSelectionStatus
     quantities: ImageQuantitiesPayload
     insufficient_reason: str | None = Field(default=None, max_length=500)
+
+
+class BatchConfigureItemRequest(ConfigureProductionRequest):
+    sku_id: UUID
+
+
+class BatchConfigureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[BatchConfigureItemRequest] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def reject_duplicate_sku_ids(self) -> BatchConfigureRequest:
+        sku_ids = [item.sku_id for item in self.items]
+        if len(sku_ids) != len(set(sku_ids)):
+            raise ValueError("batch items must use distinct sku_id values")
+        return self
 
 
 class SkuAttributeResponse(BaseModel):
@@ -61,6 +85,32 @@ class ProductionConfigResponse(BaseModel):
             dimension_evidence_status=fields.dimension_evidence_status,
             quantities_cleared=result.quantities_cleared,
         )
+
+
+class BatchItemResponse(BaseModel):
+    sku_id: UUID
+    result: ProductionConfigResponse | None
+    error_code: str | None
+    current_version: int | None
+
+    @classmethod
+    def from_result(cls, result: BatchItemResult) -> BatchItemResponse:
+        return cls(
+            sku_id=result.sku_id,
+            result=(
+                None if result.result is None else ProductionConfigResponse.from_result(result.result)
+            ),
+            error_code=result.error_code,
+            current_version=result.current_version,
+        )
+
+
+class BatchConfigureResponse(BaseModel):
+    items: list[BatchItemResponse]
+
+    @classmethod
+    def from_result(cls, result: BatchConfigureResult) -> BatchConfigureResponse:
+        return cls(items=[BatchItemResponse.from_result(item) for item in result.items])
 
 
 class ProductSkuResponse(BaseModel):
