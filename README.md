@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T05` 均已验收；`P0-S01-T06` 已完成实现、真实隔离集成验证和独立复审，当前为“已验证待验收”
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T06` 均已验收；`P0-S01-T07` 尚未批准、未开始
 - 当前分支：`codex/p0-s01-t06`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -46,5 +46,6 @@
 
 1. [x] `P0-S01-T06` 实现与第五次 Hostinger 隔离门禁完成。
 2. [x] 本地全量门禁和独立复审完成，无未解决 Critical/Important。
+3. [x] 用户验收通过，治理状态已迁移为“已验收”。
 
-`P0-S01-T01` 至 `P0-S01-T05` 已全部验收。`P0-S01-T06` 已验证待验收；用户验收前停止，不进入 `P0-S01-T07`，不部署 VPS，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T06` 已全部验收。`P0-S01-T07` 尚未批准；批准前不进入实现，不部署 VPS，也不向 Ozon 写入数据。
