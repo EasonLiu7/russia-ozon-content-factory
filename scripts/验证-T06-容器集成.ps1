@@ -6,6 +6,7 @@ param(
     [switch]$ValidateSafetyOnly,
     [switch]$ValidateNativeTimeoutOnly,
     [switch]$ValidateTerminationFallbackOnly,
+    [switch]$ValidateTerminatorTimeoutOnly,
     [switch]$ValidateRemoteEncodingOnly,
     [string]$SafetyProbeRemoteDirectory = "",
     [string]$SafetyProbeProject = ""
@@ -64,7 +65,9 @@ function Invoke-LoggedNative {
         [Parameter(Mandatory = $true)][string[]]$Arguments,
         [int[]]$AcceptedExitCodes = @(0),
         [ValidateRange(1, 3600)][int]$WallClockTimeoutSeconds = 300,
-        [string]$TerminationExecutable = "taskkill.exe"
+        [string]$TerminationExecutable = "taskkill.exe",
+        [string[]]$TerminationArguments = @(),
+        [ValidateRange(100, 5000)][int]$TerminationTimeoutMilliseconds = 3000
     )
 
     Write-Host "COMMAND_LABEL=$Label"
@@ -88,24 +91,23 @@ function Invoke-LoggedNative {
         $outputTask = $process.StandardOutput.ReadToEndAsync()
         $errorTask = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit($WallClockTimeoutSeconds * 1000)) {
-            $taskkillSucceeded = Invoke-BoundedTaskkill `
-                -ProcessId $process.Id `
-                -Executable $TerminationExecutable `
-                -TimeoutMilliseconds 3000
-            $terminated = $process.WaitForExit(2000)
-            if (-not $taskkillSucceeded -or -not $terminated -or -not $process.HasExited) {
-                try {
-                    if (-not $process.HasExited) {
-                        $process.Kill()
-                    }
-                } catch {
-                    # The bounded verification below decides whether termination succeeded.
-                }
-                $terminated = $process.WaitForExit(2000)
+            $processTreeIds = Get-NativeProcessTreeIds -RootProcessId $process.Id
+            $terminationParameters = @{
+                ProcessId = $process.Id
+                Executable = $TerminationExecutable
+                TimeoutMilliseconds = $TerminationTimeoutMilliseconds
             }
-            if (-not $terminated -or -not $process.HasExited) {
-                throw "NATIVE_PROCESS_TERMINATION_FAILED:$Label"
+            if ($TerminationArguments.Count -gt 0) {
+                $terminationParameters.Arguments = $TerminationArguments
             }
+            $taskkillSucceeded = Invoke-BoundedTaskkill @terminationParameters
+            if (-not $taskkillSucceeded -and -not $process.HasExited) {
+                $processTreeIds = Get-NativeProcessTreeIds -RootProcessId $process.Id
+            }
+            Stop-AndVerifyNativeProcessTree `
+                -ProcessIds $processTreeIds `
+                -Label $Label `
+                -ForceKill (-not $taskkillSucceeded)
             Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
             throw "NATIVE_PROCESS_TIMEOUT:$Label"
         }
@@ -130,10 +132,135 @@ function Invoke-LoggedNative {
     }
 }
 
+function Initialize-NativeProcessSnapshotSupport {
+    if ("OzonNativeProcessSnapshot" -as [type]) {
+        return
+    }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class OzonNativeProcessSnapshot
+{
+    public const uint TH32CS_SNAPPROCESS = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PROCESSENTRY32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public UIntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool Process32First(IntPtr snapshot, ref PROCESSENTRY32 entry);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool Process32Next(IntPtr snapshot, ref PROCESSENTRY32 entry);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr handle);
+}
+'@
+}
+
+function Get-NativeProcessTreeIds {
+    param([Parameter(Mandatory = $true)][int]$RootProcessId)
+
+    Initialize-NativeProcessSnapshotSupport
+    $snapshot = [OzonNativeProcessSnapshot]::CreateToolhelp32Snapshot(
+        [OzonNativeProcessSnapshot]::TH32CS_SNAPPROCESS,
+        0
+    )
+    if ($snapshot -eq [IntPtr](-1)) {
+        throw "NATIVE_PROCESS_SNAPSHOT_FAILED:$RootProcessId"
+    }
+    $parents = @{}
+    try {
+        $entry = New-Object OzonNativeProcessSnapshot+PROCESSENTRY32
+        $entry.dwSize = [Runtime.InteropServices.Marshal]::SizeOf($entry)
+        if ([OzonNativeProcessSnapshot]::Process32First($snapshot, [ref]$entry)) {
+            do {
+                $parents[[int]$entry.th32ProcessID] = [int]$entry.th32ParentProcessID
+                $entry.dwSize = [Runtime.InteropServices.Marshal]::SizeOf($entry)
+            } while ([OzonNativeProcessSnapshot]::Process32Next($snapshot, [ref]$entry))
+        } else {
+            throw "NATIVE_PROCESS_SNAPSHOT_ENUMERATION_FAILED:$([Runtime.InteropServices.Marshal]::GetLastWin32Error()):$($entry.dwSize)"
+        }
+    } finally {
+        [void][OzonNativeProcessSnapshot]::CloseHandle($snapshot)
+    }
+
+    $tree = @(
+        [PSCustomObject]@{ ProcessId = $RootProcessId; Depth = 0 }
+    )
+    foreach ($candidateId in $parents.Keys) {
+        if ($candidateId -eq $RootProcessId) {
+            continue
+        }
+        $currentId = [int]$candidateId
+        $depth = 0
+        $visited = @{}
+        while ($parents.ContainsKey($currentId) -and -not $visited.ContainsKey($currentId)) {
+            $visited[$currentId] = $true
+            $parentId = [int]$parents[$currentId]
+            $depth += 1
+            if ($parentId -eq $RootProcessId) {
+                $tree += [PSCustomObject]@{ ProcessId = [int]$candidateId; Depth = $depth }
+                break
+            }
+            $currentId = $parentId
+        }
+    }
+    return @($tree | Sort-Object Depth -Descending | ForEach-Object { $_.ProcessId })
+}
+
+function Stop-AndVerifyNativeProcessTree {
+    param(
+        [Parameter(Mandatory = $true)][int[]]$ProcessIds,
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][bool]$ForceKill
+    )
+
+    foreach ($processId in $ProcessIds) {
+        $target = $null
+        try {
+            $target = [Diagnostics.Process]::GetProcessById($processId)
+            if ($ForceKill -or -not $target.WaitForExit(250)) {
+                if (-not $target.HasExited) {
+                    $target.Kill()
+                }
+            }
+            $exited = $target.WaitForExit(2000)
+            if (-not $exited -or -not $target.HasExited) {
+                throw "NATIVE_PROCESS_TERMINATION_FAILED:$Label"
+            }
+        } catch [ArgumentException] {
+            # The process already exited before verification.
+        } finally {
+            if ($null -ne $target) {
+                $target.Dispose()
+            }
+        }
+    }
+}
+
 function Invoke-BoundedTaskkill {
     param(
         [Parameter(Mandatory = $true)][int]$ProcessId,
         [Parameter(Mandatory = $true)][string]$Executable,
+        [string[]]$Arguments = @(),
         [ValidateRange(100, 5000)][int]$TimeoutMilliseconds
     )
 
@@ -141,7 +268,14 @@ function Invoke-BoundedTaskkill {
     try {
         $startInfo = New-Object Diagnostics.ProcessStartInfo
         $startInfo.FileName = $Executable
-        $startInfo.Arguments = "/PID $ProcessId /T /F"
+        $actualArguments = if ($Arguments.Count -gt 0) {
+            $Arguments
+        } else {
+            @("/PID", [string]$ProcessId, "/T", "/F")
+        }
+        $startInfo.Arguments = ($actualArguments | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
         $startInfo.UseShellExecute = $false
         $startInfo.CreateNoWindow = $true
         $startInfo.RedirectStandardOutput = $true
@@ -157,9 +291,12 @@ function Invoke-BoundedTaskkill {
             try {
                 $terminator.Kill()
             } catch {
-                # The terminator itself may have exited between checks.
+                # The bounded verification below is authoritative.
             }
-            [void]$terminator.WaitForExit(1000)
+            $terminatorExited = $terminator.WaitForExit(1000)
+            if (-not $terminatorExited -or -not $terminator.HasExited) {
+                throw "NATIVE_PROCESS_TERMINATOR_FAILED:$ProcessId"
+            }
             return $false
         }
         $terminator.WaitForExit()
@@ -167,6 +304,9 @@ function Invoke-BoundedTaskkill {
         [void]$errorTask.Result
         return $terminator.ExitCode -eq 0
     } catch {
+        if ($_.Exception.Message -like "NATIVE_PROCESS_TERMINATOR_FAILED:*") {
+            throw
+        }
         return $false
     } finally {
         if ($null -ne $terminator) {
@@ -377,14 +517,23 @@ Start-Sleep -Seconds 30
     if ($ValidateTerminationFallbackOnly) {
         $probeId = [Guid]::NewGuid().ToString("N")
         $probeScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-timeout-fallback-$probeId.ps1"
-        $targetPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-timeout-fallback-$probeId.pid"
-        $targetPid = $null
+        $parentPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-timeout-fallback-parent-$probeId.pid"
+        $childPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-timeout-fallback-child-$probeId.pid"
+        $parentPid = $null
+        $childPid = $null
         try {
             [IO.File]::WriteAllText(
                 $probeScript,
                 @'
-param([string]$TargetPidPath)
-[IO.File]::WriteAllText($TargetPidPath, [string]$PID)
+param([string]$ParentPidPath, [string]$ChildPidPath)
+[IO.File]::WriteAllText($ParentPidPath, [string]$PID)
+$childStartInfo = New-Object Diagnostics.ProcessStartInfo
+$childStartInfo.FileName = "powershell.exe"
+$childStartInfo.Arguments = '-NoProfile -Command "Start-Sleep -Seconds 30"'
+$childStartInfo.UseShellExecute = $false
+$childStartInfo.CreateNoWindow = $true
+$child = [Diagnostics.Process]::Start($childStartInfo)
+[IO.File]::WriteAllText($ChildPidPath, [string]$child.Id)
 Write-Output "probe-secret-must-not-leak"
 Start-Sleep -Seconds 30
 '@,
@@ -399,33 +548,117 @@ Start-Sleep -Seconds 30
                     "Bypass",
                     "-File",
                     $probeScript,
-                    $targetPidPath
+                    $parentPidPath,
+                    $childPidPath
                 ) `
-                -WallClockTimeoutSeconds 1 `
+                -WallClockTimeoutSeconds 2 `
                 -TerminationExecutable "missing-taskkill-$probeId.exe"
         } catch {
             if ($_.Exception.Message -ne "NATIVE_PROCESS_TIMEOUT:native-fallback-probe") {
                 throw
             }
-            if (-not (Test-Path -LiteralPath $targetPidPath -PathType Leaf)) {
-                throw "FALLBACK_TARGET_PID_MISSING"
+            if (
+                -not (Test-Path -LiteralPath $parentPidPath -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $childPidPath -PathType Leaf)
+            ) {
+                throw "FALLBACK_PROCESS_TREE_PID_MISSING"
             }
-            $targetPid = [int]([IO.File]::ReadAllText($targetPidPath).Trim())
-            if (-not (Wait-ProcessAbsent -TargetProcessId $targetPid -TimeoutMilliseconds 2000)) {
-                throw "NATIVE_PROCESS_TERMINATION_FAILED:native-fallback-probe"
+            $parentPid = [int]([IO.File]::ReadAllText($parentPidPath).Trim())
+            $childPid = [int]([IO.File]::ReadAllText($childPidPath).Trim())
+            $parentAbsent = Wait-ProcessAbsent -TargetProcessId $parentPid -TimeoutMilliseconds 2000
+            $childAbsent = Wait-ProcessAbsent -TargetProcessId $childPid -TimeoutMilliseconds 2000
+            if (
+                -not $parentAbsent -or
+                -not $childAbsent
+            ) {
+                throw "FALLBACK_PROCESS_TREE_TERMINATION_FAILED"
             }
             Write-Host "TASKKILL_FAILURE_SIMULATED"
-            Write-Host "PROCESS_KILL_FALLBACK_VERIFIED"
+            Write-Host "FALLBACK_PARENT_PID=$parentPid"
+            Write-Host "FALLBACK_CHILD_PID=$childPid"
+            Write-Host "FALLBACK_PROCESS_TREE_VERIFIED"
             $succeeded = $true
             return
         } finally {
-            if ($null -ne $targetPid -and -not (Wait-ProcessAbsent -TargetProcessId $targetPid -TimeoutMilliseconds 100)) {
-                Stop-Process -Id $targetPid -Force -ErrorAction SilentlyContinue
+            foreach ($probePid in @($childPid, $parentPid)) {
+                if ($null -ne $probePid -and -not (Wait-ProcessAbsent -TargetProcessId $probePid -TimeoutMilliseconds 100)) {
+                    Stop-Process -Id $probePid -Force -ErrorAction SilentlyContinue
+                }
             }
             Remove-Item -LiteralPath $probeScript -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $targetPidPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $parentPidPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $childPidPath -Force -ErrorAction SilentlyContinue
         }
         throw "native fallback probe unexpectedly completed"
+    }
+
+    if ($ValidateTerminatorTimeoutOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $targetScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-terminator-target-$probeId.ps1"
+        $terminatorScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-terminator-hang-$probeId.ps1"
+        $terminatorPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-terminator-$probeId.pid"
+        $terminatorPid = $null
+        try {
+            [IO.File]::WriteAllText(
+                $targetScript,
+                'Write-Output "probe-secret-must-not-leak"; Start-Sleep -Seconds 30',
+                [Text.UTF8Encoding]::new($false)
+            )
+            [IO.File]::WriteAllText(
+                $terminatorScript,
+                @'
+param([string]$TerminatorPidPath)
+[IO.File]::WriteAllText($TerminatorPidPath, [string]$PID)
+Start-Sleep -Seconds 30
+'@,
+                [Text.UTF8Encoding]::new($false)
+            )
+            Invoke-LoggedNative `
+                -Label "native-terminator-timeout-probe" `
+                -Executable "powershell.exe" `
+                -Arguments @(
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    $targetScript
+                ) `
+                -WallClockTimeoutSeconds 1 `
+                -TerminationExecutable "powershell.exe" `
+                -TerminationArguments @(
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    $terminatorScript,
+                    $terminatorPidPath
+                ) `
+                -TerminationTimeoutMilliseconds 500
+        } catch {
+            if ($_.Exception.Message -ne "NATIVE_PROCESS_TIMEOUT:native-terminator-timeout-probe") {
+                throw
+            }
+            if (-not (Test-Path -LiteralPath $terminatorPidPath -PathType Leaf)) {
+                throw "TERMINATOR_PID_MISSING"
+            }
+            $terminatorPid = [int]([IO.File]::ReadAllText($terminatorPidPath).Trim())
+            if (-not (Wait-ProcessAbsent -TargetProcessId $terminatorPid -TimeoutMilliseconds 2000)) {
+                throw "NATIVE_PROCESS_TERMINATOR_FAILED:native-terminator-timeout-probe"
+            }
+            Write-Host "TASKKILL_TERMINATOR_TIMEOUT_SIMULATED"
+            Write-Host "TERMINATOR_PID=$terminatorPid"
+            Write-Host "TASKKILL_TERMINATOR_EXIT_VERIFIED"
+            $succeeded = $true
+            return
+        } finally {
+            if ($null -ne $terminatorPid -and -not (Wait-ProcessAbsent -TargetProcessId $terminatorPid -TimeoutMilliseconds 100)) {
+                Stop-Process -Id $terminatorPid -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $targetScript -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $terminatorScript -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $terminatorPidPath -Force -ErrorAction SilentlyContinue
+        }
+        throw "native terminator timeout probe unexpectedly completed"
     }
 
     if ($ValidateRemoteEncodingOnly) {

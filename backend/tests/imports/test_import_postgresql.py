@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import inspect
+import re
 import subprocess
 import time
 from types import SimpleNamespace
@@ -42,6 +43,25 @@ from tests.imports import test_worker as worker_test_support
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CONTAINER_SCRIPT = REPOSITORY_ROOT / "scripts" / "验证-T06-容器集成.ps1"
+
+
+def _assert_windows_process_absent(process_id: int) -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            (
+                f"if (Get-Process -Id {process_id} -ErrorAction SilentlyContinue) "
+                "{ exit 1 }"
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert completed.returncode == 0, completed.stderr
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
@@ -159,9 +179,44 @@ def test_taskkill_failure_uses_fallback_and_confirms_target_exit() -> None:
 
     assert completed.returncode == 0, combined
     assert "TASKKILL_FAILURE_SIMULATED" in combined
-    assert "PROCESS_KILL_FALLBACK_VERIFIED" in combined
+    assert "FALLBACK_PROCESS_TREE_VERIFIED" in combined
     assert "NATIVE_PROCESS_TERMINATION_FAILED" not in combined
     assert "probe-secret-must-not-leak" not in combined
+    parent_match = re.search(r"FALLBACK_PARENT_PID=(\d+)", combined)
+    child_match = re.search(r"FALLBACK_CHILD_PID=(\d+)", combined)
+    assert parent_match is not None, combined
+    assert child_match is not None, combined
+    _assert_windows_process_absent(int(parent_match.group(1)))
+    _assert_windows_process_absent(int(child_match.group(1)))
+
+
+def test_taskkill_terminator_timeout_confirms_terminator_exit() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateTerminatorTimeoutOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "TASKKILL_TERMINATOR_TIMEOUT_SIMULATED" in combined
+    assert "TASKKILL_TERMINATOR_EXIT_VERIFIED" in combined
+    assert "NATIVE_PROCESS_TERMINATOR_FAILED" not in combined
+    assert "probe-secret-must-not-leak" not in combined
+    terminator_match = re.search(r"TERMINATOR_PID=(\d+)", combined)
+    assert terminator_match is not None, combined
+    _assert_windows_process_absent(int(terminator_match.group(1)))
 
 
 def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
