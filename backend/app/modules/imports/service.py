@@ -617,7 +617,12 @@ class ImportService:
         except CatalogManifestError as error:
             raise ImportContractInvalid() from error
         if canonical.semantic_digest != worker_job.manifest_semantic_digest:
-            raise ImportContractInvalid()
+            if (
+                not canonical.has_ambiguous_asset_content_identity
+                or canonical.legacy_semantic_digest != worker_job.manifest_semantic_digest
+            ):
+                raise ImportContractInvalid()
+            worker_job.manifest_semantic_digest = canonical.semantic_digest
         with self._session_factory() as session:
             batch = UploadBatchRepository(session).by_id_for_account(
                 batch_id=worker_job.upload_batch_id,

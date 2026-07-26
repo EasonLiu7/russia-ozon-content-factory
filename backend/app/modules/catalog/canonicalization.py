@@ -396,12 +396,14 @@ def _asset_sort_key(asset: dict[str, object]) -> tuple[object, ...]:
     width_key = (0, 0) if asset.get("width_px") is None else (1, asset["width_px"])
     height_key = (0, 0) if asset.get("height_px") is None else (1, asset["height_px"])
     return (
-        asset["kind"], asset["content_type"], asset["byte_size"], width_key,
-        height_key, asset["sha256"], _encoded(asset),
+        asset["sha256"], asset["kind"], asset["content_type"], asset["byte_size"],
+        width_key, height_key, _encoded(asset),
     )
 
 
-def _semantic_projection(persisted: dict[str, object]) -> dict[str, object]:
+def _semantic_projection(
+    persisted: dict[str, object], *, include_ambiguous_content_identities: bool
+) -> dict[str, object]:
     source = persisted["source"]
     product = persisted["product"]
     skus = persisted["skus"]
@@ -413,6 +415,13 @@ def _semantic_projection(persisted: dict[str, object]) -> dict[str, object]:
     asset_content_identity_by_client = {
         asset["client_id"]: (asset["sha256"], asset["content_type"])
         for asset in assets
+    }
+    content_types_by_sha: dict[str, set[str]] = {}
+    for sha256, content_type in asset_content_identity_by_client.values():
+        content_types_by_sha.setdefault(sha256, set()).add(content_type)
+    ambiguous_shas = {
+        sha256 for sha256, content_types in content_types_by_sha.items()
+        if len(content_types) > 1
     }
     semantic_assets = [
         {key: value for key, value in asset.items()
@@ -428,15 +437,23 @@ def _semantic_projection(persisted: dict[str, object]) -> dict[str, object]:
                 if key not in {"attributes", "asset_client_ids"}}
         item["attributes"] = _semantic_attributes(attributes)
         try:
-            item["asset_content_identities"] = [
-                {"sha256": sha256, "content_type": content_type}
-                for sha256, content_type in sorted(
-                    asset_content_identity_by_client[client_id]
-                    for client_id in client_ids
-                )
+            asset_identities = [
+                asset_content_identity_by_client[client_id] for client_id in client_ids
             ]
         except KeyError as error:
             raise CatalogManifestError() from error
+        item["asset_sha256s"] = sorted(sha256 for sha256, _ in asset_identities)
+        if include_ambiguous_content_identities:
+            ambiguous_identities = [
+                (sha256, content_type)
+                for sha256, content_type in asset_identities
+                if sha256 in ambiguous_shas
+            ]
+            if ambiguous_identities:
+                item["asset_content_identities"] = [
+                    {"sha256": sha256, "content_type": content_type}
+                    for sha256, content_type in sorted(ambiguous_identities)
+                ]
         semantic_skus.append(item)
 
     semantic_product = dict(product)
@@ -489,11 +506,18 @@ def canonicalize_manifest(value: Mapping[str, object]) -> CanonicalManifest:
              for item in manifest.video_sources),
             key=_encoded,
         )
-    projection = _semantic_projection(persisted)
+    projection = _semantic_projection(
+        persisted, include_ambiguous_content_identities=True
+    )
+    legacy_projection = _semantic_projection(
+        persisted, include_ambiguous_content_identities=False
+    )
     return CanonicalManifest(
         persisted=persisted,
         semantic_projection=projection,
         semantic_digest=_digest(projection),
+        legacy_semantic_digest=_digest(legacy_projection),
+        has_ambiguous_asset_content_identity=projection != legacy_projection,
     )
 
 

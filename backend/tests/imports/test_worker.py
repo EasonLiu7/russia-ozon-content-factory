@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import time
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -24,8 +25,9 @@ from app.core.config import Settings
 from app.core.container import AppContainer, build_container
 from app.modules.accounts.models import Account
 from app.modules.audit.service import AuditService
+from app.modules.catalog.canonicalization import canonicalize_manifest
 from app.modules.catalog.models import Asset, CaptureSnapshot, SnapshotSku
-from app.modules.catalog.service import CatalogSnapshotService
+from app.modules.catalog.service import CatalogSnapshotService, SnapshotResult
 from app.modules.imports.enums import ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
@@ -126,6 +128,65 @@ def test_worker_creates_snapshot_and_succeeds(
         assert stored is not None
         assert stored.attempt_count == 1
         assert stored.processing_lease_until is None
+
+
+def test_worker_keeps_the_legacy_digest_for_an_unambiguous_persisted_manifest(
+    import_service: ImportService, queued_job: ImportJob
+) -> None:
+    worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert worker_job is not None and terminal is None
+    canonical = canonicalize_manifest(worker_job.manifest_json)
+    worker_job.manifest_semantic_digest = canonical.legacy_semantic_digest
+
+    manifest = import_service._validated_worker_manifest(worker_job)
+
+    assert manifest == canonical.persisted
+    assert worker_job.manifest_semantic_digest == canonical.legacy_semantic_digest
+
+
+def test_worker_upgrades_an_ambiguous_legacy_digest_before_catalog_lookup(
+    import_service: ImportService,
+    queued_job: ImportJob,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    worker_job, terminal = import_service._start_worker_job(job_id=queued_job.id, now=NOW)
+    assert worker_job is not None and terminal is None
+    ambiguous = deepcopy(worker_job.manifest_json)
+    assets = ambiguous["assets"]
+    assert isinstance(assets, list)
+    png_asset = deepcopy(assets[0])
+    png_asset.update(
+        {"client_id": "img-2", "filename": "image.png", "content_type": "image/png"}
+    )
+    assets.append(png_asset)
+    canonical = canonicalize_manifest(ambiguous)
+    worker_job.manifest_json = canonical.persisted
+    worker_job.manifest_semantic_digest = canonical.legacy_semantic_digest
+    seen_digests: list[str] = []
+
+    def begin_capture(*, account_id: UUID, command) -> UUID:
+        assert account_id == worker_job.account_id
+        seen_digests.append(command.submitted_manifest_digest)
+        return uuid4()
+
+    def persist_snapshot(*, account_id: UUID, attempt_id: UUID, manifest: object) -> SnapshotResult:
+        assert account_id == worker_job.account_id
+        assert manifest == canonical.persisted
+        return SnapshotResult(attempt_id=attempt_id, snapshot_id=uuid4(), reused=False)
+
+    monkeypatch.setattr(import_service.catalog_service, "get_or_begin_attempt", begin_capture)
+    monkeypatch.setattr(import_service.catalog_service, "persist_or_reuse_snapshot", persist_snapshot)
+    monkeypatch.setattr(
+        import_service.catalog_service, "finish_attempt_idempotently", lambda **_kwargs: None
+    )
+    monkeypatch.setattr(import_service, "_ensure_batch_matches_manifest", lambda **_kwargs: None)
+
+    manifest = import_service._validated_worker_manifest(worker_job)
+    import_service._mark_splitting(worker_job=worker_job, now=NOW)
+    import_service._run_catalog(worker_job=worker_job, manifest=manifest, now=NOW)
+
+    assert worker_job.manifest_semantic_digest == canonical.semantic_digest
+    assert seen_digests == [canonical.semantic_digest]
 
 
 def test_heartbeat_uses_advancing_clock_and_monotonically_extends_lease(

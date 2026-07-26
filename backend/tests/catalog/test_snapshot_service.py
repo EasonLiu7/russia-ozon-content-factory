@@ -393,6 +393,37 @@ def test_snapshot_failure_keeps_pending_attempt_and_can_finish_failed_without_le
         assert attempt is not None and attempt.outcome is CaptureOutcome.FAILED
 
 
+def test_catalog_rejects_a_legacy_ambiguous_digest_before_snapshot_lookup(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    png_asset = deepcopy(assets[0])
+    assert isinstance(png_asset, dict)
+    png_asset.update(
+        {"client_id": "image-2", "filename": "two.png", "content_type": "image/png"}
+    )
+    assets.append(png_asset)
+    canonical = canonicalize_manifest(manifest)
+    assert canonical.has_ambiguous_asset_content_identity
+
+    command = replace(
+        _command(manifest, None),
+        submitted_manifest_digest=canonical.legacy_semantic_digest,
+    )
+    service = CatalogSnapshotService(factory)
+    attempt_id = service.begin_attempt(account_id=account_id, command=command)
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=attempt_id, manifest=manifest
+        )
+
+    assert raised.value.code is CatalogErrorCode.SEMANTIC_DIGEST_CONFLICT
+
+
 def test_preupload_attempt_can_only_reuse_and_duplicate_finish_is_version_conflict(
     catalog_database: tuple[sessionmaker[Session], UUID],
 ) -> None:

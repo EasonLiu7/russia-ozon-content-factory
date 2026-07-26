@@ -4,6 +4,7 @@ from typing import Callable
 import pytest
 
 from app.modules.catalog.canonicalization import (
+    _asset_sort_key,
     canonicalize_manifest,
     semantic_manifest_digest,
 )
@@ -81,7 +82,7 @@ def test_asset_kind_change_changes_digest() -> None:
 
 def test_semantic_digest_has_a_fixed_cross_runtime_vector() -> None:
     assert semantic_manifest_digest(manifest_fixture()) == (
-        "73546e20b908ecb584c2ec59ee6c60527ccfc4da3c8ba258987cc5271622b397"
+        "42220dea64e496a89894c6a43de801904dff3dac1a8f67661f483c541870902a"
     )
 
 
@@ -130,7 +131,18 @@ def test_explicit_sku_asset_mapping_change_changes_digest() -> None:
     assert semantic_manifest_digest(baseline) != semantic_manifest_digest(changed)
 
 
-def test_sku_mapping_content_type_change_changes_digest() -> None:
+def test_unambiguous_asset_references_keep_the_legacy_semantic_digest() -> None:
+    canonical = canonicalize_manifest(manifest_fixture())
+
+    assert canonical.semantic_digest == canonical.legacy_semantic_digest
+    red_sku = next(
+        item for item in canonical.semantic_projection["skus"]
+        if item["supplier_sku_id"] == "sku-red"
+    )
+    assert red_sku["asset_sha256s"] == ["a" * 64, "b" * 64]
+
+
+def test_ambiguous_sku_mapping_content_type_change_changes_current_digest() -> None:
     baseline = manifest_fixture()
     assets = baseline["assets"]
     assert isinstance(assets, list)
@@ -142,21 +154,30 @@ def test_sku_mapping_content_type_change_changes_digest() -> None:
     changed = deepcopy(baseline)
     changed["skus"][0]["asset_client_ids"] = ["img-blue"]
 
-    assert semantic_manifest_digest(baseline) != semantic_manifest_digest(changed)
+    baseline_canonical = canonicalize_manifest(baseline)
+    changed_canonical = canonicalize_manifest(changed)
+
+    assert baseline_canonical.legacy_semantic_digest == changed_canonical.legacy_semantic_digest
+    assert baseline_canonical.semantic_digest != changed_canonical.semantic_digest
+    red_sku = next(
+        item for item in baseline_canonical.semantic_projection["skus"]
+        if item["supplier_sku_id"] == "sku-red"
+    )
+    assert red_sku["asset_content_identities"] == [
+        {"sha256": "a" * 64, "content_type": "image/jpeg"}
+    ]
 
 
 def test_optional_asset_dimensions_have_a_total_deterministic_sort_order() -> None:
-    manifest = manifest_fixture()
-    second_asset = manifest["assets"][1]
-    first_asset = manifest["assets"][0]
-    for field in ("kind", "content_type", "byte_size"):
-        second_asset[field] = first_asset[field]
-    second_asset["sha256"] = "c" * 64
-    second_asset.pop("width_px")
-    second_asset.pop("height_px")
+    base_asset = {
+        "client_id": "single-test-only-asset",
+        "kind": "product_image",
+        "filename": "image.jpg",
+        "sha256": "a" * 64,
+        "content_type": "image/jpeg",
+        "byte_size": 1,
+    }
+    without_dimensions = dict(base_asset)
+    with_dimensions = {**base_asset, "width_px": 100, "height_px": 100}
 
-    canonical = canonicalize_manifest(manifest)
-    assets = canonical.persisted["assets"]
-    assert isinstance(assets, list)
-
-    assert [asset["client_id"] for asset in assets] == ["img-blue", "img-red"]
+    assert _asset_sort_key(without_dimensions) < _asset_sort_key(with_dimensions)
