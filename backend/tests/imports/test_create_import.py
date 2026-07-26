@@ -249,6 +249,32 @@ def test_replay_rejects_a_different_current_identity_with_the_same_legacy_digest
     assert response.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
 
 
+def test_replay_fails_closed_when_a_legacy_job_manifest_is_not_an_object(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    request = request_with_seeded_batch(client, valid_request)
+    manifest = _ambiguous_manifest(request)
+    request["manifest"] = manifest
+    job_id = _seed_legacy_ambiguous_job(
+        client, request=request, manifest=manifest, idempotency_key="legacy-invalid-manifest"
+    )
+    with client.app.state.container.session_factory.begin() as session:
+        job = session.get(ImportJob, job_id)
+        assert job is not None
+        job.manifest_json = ["history-value-must-not-leak"]  # type: ignore[assignment]
+
+    with TestClient(client.app, raise_server_exceptions=False) as replay_client:
+        response = replay_client.post(
+            "/api/v1/imports",
+            headers={**auth_headers, "Idempotency-Key": "legacy-invalid-manifest"},
+            json=request,
+        )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
+    assert "history-value-must-not-leak" not in response.text
+
+
 @pytest.mark.parametrize(
     "schema_version",
     ["1.0", "9.9", None, 11],

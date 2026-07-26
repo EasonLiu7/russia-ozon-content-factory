@@ -1044,6 +1044,8 @@ class ImportService:
             or job.manifest_schema_version != schema_version
         ):
             return False
+        if not isinstance(job.manifest_json, Mapping):
+            return False
         try:
             canonical = canonicalize_manifest(job.manifest_json)
         except CatalogManifestError:
