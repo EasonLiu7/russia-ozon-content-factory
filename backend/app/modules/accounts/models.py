@@ -18,7 +18,15 @@ class Role(StrEnum):
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[str]] = {
-    Role.OPERATOR: frozenset({"import:create", "import:confirm", "product:read", "sku:configure"}),
+    Role.OPERATOR: frozenset(
+        {
+            "audit:read",
+            "import:create",
+            "import:confirm",
+            "product:read",
+            "sku:configure",
+        }
+    ),
     Role.REVIEWER: frozenset({"content:edit", "content:approve", "version:freeze"}),
     Role.PUBLISHER: frozenset({"export:create", "ozon:publish_confirm"}),
 }
