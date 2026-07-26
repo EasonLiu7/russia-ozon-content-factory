@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import inspect
-import re
 import subprocess
 import time
 from types import SimpleNamespace
@@ -43,25 +42,6 @@ from tests.imports import test_worker as worker_test_support
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CONTAINER_SCRIPT = REPOSITORY_ROOT / "scripts" / "验证-T06-容器集成.ps1"
-
-
-def _assert_windows_process_absent(process_id: int) -> None:
-    completed = subprocess.run(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-Command",
-            (
-                f"if (Get-Process -Id {process_id} -ErrorAction SilentlyContinue) "
-                "{ exit 1 }"
-            ),
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=5,
-    )
-    assert completed.returncode == 0, completed.stderr
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
@@ -129,17 +109,12 @@ def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None
         assert marker in content
 
 
-def test_native_wall_clock_probe_terminates_hung_process_without_leaking_output() -> None:
+def test_native_wall_clock_probe_terminates_held_process_without_leaking_output() -> None:
     started = time.monotonic()
     completed = subprocess.run(
         [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(CONTAINER_SCRIPT),
-            "-ValidateNativeTimeoutOnly",
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(CONTAINER_SCRIPT), "-ValidateNativeTimeoutOnly",
         ],
         cwd=REPOSITORY_ROOT,
         check=False,
@@ -152,22 +127,15 @@ def test_native_wall_clock_probe_terminates_hung_process_without_leaking_output(
 
     assert completed.returncode == 0, combined
     assert elapsed < 8
-    assert "NATIVE_TIMEOUT_PROBE_PASSED" in combined
-    assert "NATIVE_PROCESS_TIMEOUT:native-timeout-probe" in combined
-    assert "PROCESS_TREE_TERMINATION_VERIFIED" in combined
+    assert "NATIVE_HELD_PROCESS_TERMINATED" in combined
     assert "probe-secret-must-not-leak" not in combined
 
 
-def test_taskkill_failure_uses_fallback_and_confirms_target_exit() -> None:
+def test_native_invoker_rejects_every_non_whitelisted_executable_before_start() -> None:
     completed = subprocess.run(
         [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(CONTAINER_SCRIPT),
-            "-ValidateTerminationFallbackOnly",
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(CONTAINER_SCRIPT), "-ValidateExecutableWhitelistOnly",
         ],
         cwd=REPOSITORY_ROOT,
         check=False,
@@ -178,28 +146,16 @@ def test_taskkill_failure_uses_fallback_and_confirms_target_exit() -> None:
     combined = f"{completed.stdout}\n{completed.stderr}"
 
     assert completed.returncode == 0, combined
-    assert "TASKKILL_FAILURE_SIMULATED" in combined
-    assert "FALLBACK_PROCESS_TREE_VERIFIED" in combined
-    assert "NATIVE_PROCESS_TERMINATION_FAILED" not in combined
-    assert "probe-secret-must-not-leak" not in combined
-    parent_match = re.search(r"FALLBACK_PARENT_PID=(\d+)", combined)
-    child_match = re.search(r"FALLBACK_CHILD_PID=(\d+)", combined)
-    assert parent_match is not None, combined
-    assert child_match is not None, combined
-    _assert_windows_process_absent(int(parent_match.group(1)))
-    _assert_windows_process_absent(int(child_match.group(1)))
+    for executable in ("powershell.exe", "cmd.exe", "arbitrary.exe"):
+        assert f"EXECUTABLE_WHITELIST_REJECTED={executable}" in combined
+    assert "forbidden-executable-started" not in combined
 
 
-def test_taskkill_terminator_timeout_confirms_terminator_exit() -> None:
+def test_whitelisted_git_propagates_zero_and_controlled_nonzero_exit_codes() -> None:
     completed = subprocess.run(
         [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(CONTAINER_SCRIPT),
-            "-ValidateTerminatorTimeoutOnly",
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(CONTAINER_SCRIPT), "-ValidateWhitelistExitCodeOnly",
         ],
         cwd=REPOSITORY_ROOT,
         check=False,
@@ -210,82 +166,32 @@ def test_taskkill_terminator_timeout_confirms_terminator_exit() -> None:
     combined = f"{completed.stdout}\n{completed.stderr}"
 
     assert completed.returncode == 0, combined
-    assert "TASKKILL_TERMINATOR_TIMEOUT_SIMULATED" in combined
-    assert "TASKKILL_TERMINATOR_EXIT_VERIFIED" in combined
-    assert "NATIVE_PROCESS_TERMINATOR_FAILED" not in combined
-    assert "probe-secret-must-not-leak" not in combined
-    terminator_match = re.search(r"TERMINATOR_PID=(\d+)", combined)
-    assert terminator_match is not None, combined
-    _assert_windows_process_absent(int(terminator_match.group(1)))
+    assert "WHITELIST_EXIT_CODE_ZERO_VERIFIED" in combined
+    assert "WHITELIST_EXIT_CODE_NONZERO_VERIFIED" in combined
+    assert "COMMAND_EXIT_CODE=0" in combined
+    assert "COMMAND_EXIT_CODE=128" in combined
 
 
-def test_snapshot_failure_still_terminates_held_root_process() -> None:
-    completed = subprocess.run(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(CONTAINER_SCRIPT),
-            "-ValidateSnapshotFailureOnly",
-        ],
-        cwd=REPOSITORY_ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    combined = f"{completed.stdout}\n{completed.stderr}"
-
-    assert completed.returncode == 0, combined
-    assert "SNAPSHOT_FAILURE_RECORDED" in combined
-    assert "SNAPSHOT_FAILURE_ROOT_TERMINATED" in combined
-    root_match = re.search(r"SNAPSHOT_FAILURE_ROOT_PID=(\d+)", combined)
-    assert root_match is not None, combined
-    _assert_windows_process_absent(int(root_match.group(1)))
-
-
-def test_member_failure_does_not_block_remaining_tree_cleanup() -> None:
-    completed = subprocess.run(
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            str(CONTAINER_SCRIPT),
-            "-ValidateMemberFailureOnly",
-        ],
-        cwd=REPOSITORY_ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    combined = f"{completed.stdout}\n{completed.stderr}"
-
-    assert completed.returncode == 0, combined
-    assert "MEMBER_FAILURE_RECORDED" in combined
-    assert "MEMBER_FAILURE_REMAINING_TREE_TERMINATED" in combined
-    parent_match = re.search(r"MEMBER_FAILURE_PARENT_PID=(\d+)", combined)
-    child_match = re.search(r"MEMBER_FAILURE_CHILD_PID=(\d+)", combined)
-    assert parent_match is not None, combined
-    assert child_match is not None, combined
-    _assert_windows_process_absent(int(parent_match.group(1)))
-    _assert_windows_process_absent(int(child_match.group(1)))
-
-
-def test_process_tree_cleanup_uses_pinned_process_handles_not_pid_relookup() -> None:
+def test_native_invoker_has_no_pid_or_tree_termination_mechanism() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
-    cleanup = content.split("function Stop-AndVerifyNativeProcessTree", maxsplit=1)[1]
-    cleanup = cleanup.split("function Invoke-BoundedTaskkill", maxsplit=1)[0]
 
-    assert "GetProcessById" not in cleanup
-    assert "StartTime" in content
-    assert ".Handle" in content
-    assert "OwnsProcess" in content
+    for forbidden in ("taskkill", "Toolhelp", "GetProcessById", "JobObject"):
+        assert forbidden not in content
+    assert '[ValidateSet("git.exe", "ssh.exe", "scp.exe")]' in content
+    assert "$process.Handle" in content
+    assert "$process.Kill()" in content
+    assert "$process.WaitForExit(2000)" in content
 
+
+def test_transport_deadlines_preserve_remote_first_termination_and_bound_scp() -> None:
+    content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
+
+    assert "timeout --signal=TERM --kill-after=30s" in content
+    assert "$localWallClockTimeout = $RemoteTimeoutSeconds + 45" in content
+    scp = content.split("function Invoke-Scp", maxsplit=1)[1]
+    scp = scp.split("function Invoke-Remote", maxsplit=1)[0]
+    assert "Invoke-LoggedNative" in scp
+    assert "WallClockTimeoutSeconds" in scp
 
 def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
     completed = subprocess.run(
