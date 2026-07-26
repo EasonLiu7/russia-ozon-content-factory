@@ -70,6 +70,8 @@ class ConfigureResult:
 class ProductSkuView:
     sku_id: UUID
     supplier_sku_id: str | None
+    supplier_sku_name_zh: str | None
+    attributes: tuple[dict[str, str], ...]
     lifecycle_status: str
     identity_needs_review: bool
     has_confirmed_snapshot: bool
@@ -273,11 +275,27 @@ class ProductionConfigService:
         return ProductSkuView(
             sku_id=context.sku.id,
             supplier_sku_id=context.sku.supplier_sku_id,
+            supplier_sku_name_zh=(
+                None if context.snapshot_sku is None else context.snapshot_sku.supplier_sku_name_zh
+            ),
+            attributes=_sku_attributes(context),
             lifecycle_status=context.sku.lifecycle_status.value,
             identity_needs_review=context.sku.identity_needs_review,
             has_confirmed_snapshot=context.snapshot is not None,
             config=_config_view(config=context.config, evidence=_current_evidence(context)),
         )
+
+
+def _sku_attributes(context: SkuContext) -> tuple[dict[str, str], ...]:
+    if context.snapshot_sku is None:
+        return ()
+    attributes: list[dict[str, str]] = []
+    for attribute in context.snapshot_sku.attributes_json:
+        name = attribute.get("name_zh")
+        value = attribute.get("value_zh")
+        if isinstance(name, str) and isinstance(value, str):
+            attributes.append({"name_zh": name, "value_zh": value})
+    return tuple(attributes)
 
 
 def _request_digest(*, sku_id: UUID, command: ConfigureCommand) -> str:

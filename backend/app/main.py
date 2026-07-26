@@ -13,6 +13,7 @@ from app.core.container import AppContainer, build_container
 from app.core.logging import configure_logging
 from app.modules.accounts.router import ApiError, auth_router
 from app.modules.imports.router import imports_router
+from app.modules.production.router import production_router
 from app.modules.storage.router import storage_router, storage_validation_api_error
 
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -30,6 +31,7 @@ def create_app(
     application.state.settings = resolved_settings
     application.include_router(auth_router, prefix="/api/v1/auth")
     application.include_router(imports_router, prefix="/api/v1/imports")
+    application.include_router(production_router, prefix="/api/v1")
     application.include_router(storage_router, prefix="/api/v1/storage")
 
     @application.exception_handler(ApiError)
