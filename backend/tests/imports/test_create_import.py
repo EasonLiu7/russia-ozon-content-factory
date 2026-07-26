@@ -13,10 +13,11 @@ from sqlalchemy.exc import IntegrityError
 from app.modules.accounts.models import Account
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import AuditService
+from app.modules.catalog.canonicalization import canonicalize_manifest
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportJob, ImportJobTransition
 from app.modules.imports.repository import ImportRepository
-from app.modules.imports.service import ImportService
+from app.modules.imports.service import ImportService, _request_digest
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.repository import UploadBatchRepository
 from tests.imports.fixtures import request_with_seeded_batch
@@ -197,6 +198,55 @@ def test_create_rejects_duplicate_content_identity_without_persistence(
     assert "https://cdn.example.com/sensitive-duplicate.jpg" not in response.text
     assert "a" * 64 not in response.text
     assert _record_counts(client) == before
+
+
+def test_replay_accepts_a_legacy_ambiguous_job_when_current_request_matches(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    request = request_with_seeded_batch(client, valid_request)
+    manifest = _ambiguous_manifest(request)
+    request["manifest"] = manifest
+    job_id = _seed_legacy_ambiguous_job(
+        client, request=request, manifest=manifest, idempotency_key="legacy-ambiguous-replay"
+    )
+
+    response = client.post(
+        "/api/v1/imports",
+        headers={**auth_headers, "Idempotency-Key": "legacy-ambiguous-replay"},
+        json=request,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(job_id)
+
+
+def test_replay_rejects_a_different_current_identity_with_the_same_legacy_digest(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    request = request_with_seeded_batch(client, valid_request)
+    original_manifest = _ambiguous_manifest(request)
+    request["manifest"] = original_manifest
+    _seed_legacy_ambiguous_job(
+        client,
+        request=request,
+        manifest=original_manifest,
+        idempotency_key="legacy-ambiguous-collision",
+    )
+    changed = deepcopy(request)
+    changed_manifest = changed["manifest"]
+    assert isinstance(changed_manifest, dict)
+    skus = changed_manifest["skus"]
+    assert isinstance(skus, list) and isinstance(skus[0], dict)
+    skus[0]["asset_client_ids"] = ["img-legacy-png"]
+
+    response = client.post(
+        "/api/v1/imports",
+        headers={**auth_headers, "Idempotency-Key": "legacy-ambiguous-collision"},
+        json=changed,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "IDEMPOTENCY_KEY_REUSED"
 
 
 @pytest.mark.parametrize(
@@ -400,6 +450,60 @@ def _record_counts(client: TestClient) -> tuple[int, int, int]:
             int(session.scalar(select(func.count(model.id))) or 0)
             for model in (ImportJob, ImportJobTransition, AuditEvent)
         )
+
+
+def _ambiguous_manifest(request: dict[str, object]) -> dict[str, object]:
+    manifest = request["manifest"]
+    assert isinstance(manifest, dict)
+    ambiguous = deepcopy(manifest)
+    assets = ambiguous["assets"]
+    assert isinstance(assets, list) and isinstance(assets[0], dict)
+    png_asset = deepcopy(assets[0])
+    png_asset.update(
+        {
+            "client_id": "img-legacy-png",
+            "filename": "legacy-image.png",
+            "content_type": "image/png",
+        }
+    )
+    assets.append(png_asset)
+    return ambiguous
+
+
+def _seed_legacy_ambiguous_job(
+    client: TestClient,
+    *,
+    request: dict[str, object],
+    manifest: dict[str, object],
+    idempotency_key: str,
+) -> UUID:
+    account_id = client.app.state.test_principal.account_id
+    upload_batch_id = UUID(str(request["upload_batch_id"]))
+    canonical = canonicalize_manifest(manifest)
+    assert canonical.has_ambiguous_asset_content_identity
+    schema_version = "1.1"
+    now = datetime.now(UTC)
+    job = ImportJob(
+        id=uuid4(),
+        account_id=account_id,
+        upload_batch_id=upload_batch_id,
+        idempotency_key=idempotency_key,
+        request_digest=_request_digest(
+            account_id=account_id,
+            upload_batch_id=upload_batch_id,
+            schema_version=schema_version,
+            semantic_digest=canonical.legacy_semantic_digest,
+        ),
+        manifest_schema_version=schema_version,
+        manifest_semantic_digest=canonical.legacy_semantic_digest,
+        manifest_json=canonical.persisted,
+        status=ImportJobStatus.READY_TO_CONFIRM,
+        created_at=now,
+        updated_at=now,
+    )
+    with client.app.state.container.session_factory.begin() as session:
+        session.add(job)
+    return job.id
 
 
 def _seed_other_account_job(client: TestClient) -> tuple[UUID, UUID]:

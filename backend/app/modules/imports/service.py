@@ -210,7 +210,14 @@ class ImportService:
             for_update=False,
         )
         if existing is not None:
-            return self._replay(existing, request_digest), False
+            return self._replay(
+                existing,
+                account_id=account_id,
+                upload_batch_id=upload_batch_id,
+                schema_version=schema_version,
+                semantic_digest=canonical.semantic_digest,
+                request_digest=request_digest,
+            ), False
 
         batch = self._upload_batches.by_id_for_account(
             batch_id=upload_batch_id,
@@ -251,7 +258,14 @@ class ImportService:
             )
             if existing is None:
                 raise
-            return self._replay(existing, request_digest), False
+            return self._replay(
+                existing,
+                account_id=account_id,
+                upload_batch_id=upload_batch_id,
+                schema_version=schema_version,
+                semantic_digest=canonical.semantic_digest,
+                request_digest=request_digest,
+            ), False
         self._session.add(
             ImportJobTransition(
                 id=uuid4(),
@@ -991,10 +1005,70 @@ class ImportService:
         if manifest_assets != batch_assets:
             raise ImportAssetMismatch()
 
-    def _replay(self, job: ImportJob, request_digest: str) -> ImportJobView:
-        if job.request_digest != request_digest:
+    def _replay(
+        self,
+        job: ImportJob,
+        *,
+        account_id: UUID,
+        upload_batch_id: UUID,
+        schema_version: str,
+        semantic_digest: str,
+        request_digest: str,
+    ) -> ImportJobView:
+        if job.request_digest == request_digest:
+            return self._view(job)
+        if not self._matches_legacy_ambiguous_replay(
+            job,
+            account_id=account_id,
+            upload_batch_id=upload_batch_id,
+            schema_version=schema_version,
+            semantic_digest=semantic_digest,
+            request_digest=request_digest,
+        ):
             raise IdempotencyKeyReused()
         return self._view(job)
+
+    @staticmethod
+    def _matches_legacy_ambiguous_replay(
+        job: ImportJob,
+        *,
+        account_id: UUID,
+        upload_batch_id: UUID,
+        schema_version: str,
+        semantic_digest: str,
+        request_digest: str,
+    ) -> bool:
+        if (
+            job.account_id != account_id
+            or job.upload_batch_id != upload_batch_id
+            or job.manifest_schema_version != schema_version
+        ):
+            return False
+        try:
+            canonical = canonicalize_manifest(job.manifest_json)
+        except CatalogManifestError:
+            return False
+        if not canonical.has_ambiguous_asset_content_identity:
+            return False
+        if job.manifest_semantic_digest != canonical.legacy_semantic_digest:
+            return False
+        legacy_request_digest = _request_digest(
+            account_id=job.account_id,
+            upload_batch_id=job.upload_batch_id,
+            schema_version=job.manifest_schema_version,
+            semantic_digest=canonical.legacy_semantic_digest,
+        )
+        current_request_digest = _request_digest(
+            account_id=account_id,
+            upload_batch_id=upload_batch_id,
+            schema_version=schema_version,
+            semantic_digest=semantic_digest,
+        )
+        return (
+            job.request_digest == legacy_request_digest
+            and canonical.semantic_digest == semantic_digest
+            and request_digest == current_request_digest
+        )
 
     @staticmethod
     def _view(job: ImportJob) -> ImportJobView:
