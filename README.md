@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已在独立 worktree 中进入实施中，当前执行 WP01 工具链与测试基线
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已在独立 worktree 中实施中，WP01 正在修复独立审查问题
 - 当前分支：`codex/p0-s01-t08`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
