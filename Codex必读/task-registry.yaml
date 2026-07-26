@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 13,
+  "revision": 14,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T06",
+  "current_main_task_id": "P0-S01-T07",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -104,6 +104,15 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T11:18:00Z", "evidence": "WP01-WP08 implementation complete at git:52bc6a1; fifth isolated Hostinger gate passed with 545 passed and 14 Windows-controller skips; cleanup triple verified" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T11:18:01Z", "evidence": "WP09 local gates passed: backend 599 passed/80 classified skips, frontend audit/lint/test/build passed; independent final review PASS with no open Critical or Important; docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T11:45:27Z", "evidence": "user:验收通过; WP09 evidence committed at git:9356300; T07 remains not started" }
+      ]
+    },
+    {
+      "id": "P0-S01-T07",
+      "parent_id": "P0-S01",
+      "status": "草拟中",
+      "status_updated_at": "2026-07-26T12:12:22Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-26T12:12:22Z", "evidence": "user:批准 T07 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" }
       ]
     }
   ]
