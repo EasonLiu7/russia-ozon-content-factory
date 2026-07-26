@@ -1,0 +1,292 @@
+from __future__ import annotations
+
+import os
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Barrier
+from uuid import UUID, uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.modules.accounts.models import Account
+from app.modules.audit.service import AuditService
+from app.modules.imports.enums import ImportJobStatus
+from app.modules.imports.models import ImportDispatchOutbox, ImportJob
+from app.modules.imports.repository import ImportRepository
+from app.modules.imports.service import ImportService
+from app.modules.storage.models import (
+    UploadBatch,
+    UploadBatchStatus,
+    UploadItem,
+    UploadItemStatus,
+)
+from app.modules.storage.repository import UploadBatchRepository
+from tests.postgresql_safety import (
+    require_destructive_postgresql_test_target,
+    verify_live_postgresql_test_identity,
+)
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+CONTAINER_SCRIPT = REPOSITORY_ROOT / "scripts" / "验证-T06-容器集成.ps1"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
+def test_container_integration_script_exposes_a_no_network_safety_probe() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSafetyOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "SAFETY_VALIDATION_PASSED" in completed.stdout
+    assert "ozon-t06-verify-" in completed.stdout
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
+def test_container_integration_script_rejects_a_production_path_before_network() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSafetyOnly",
+            "-SafetyProbeRemoteDirectory",
+            "/opt/ozon-production",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+
+    assert completed.returncode != 0
+    assert "ISOLATION_GUARD_REJECTED" in f"{completed.stdout}\n{completed.stderr}"
+
+
+@pytest.fixture(scope="module")
+def postgresql_factory() -> sessionmaker[Session]:
+    if os.environ.get("MIGRATION_TEST_DATABASE_URL") is None:
+        pytest.skip("PostgreSQL import concurrency tests require MIGRATION_TEST_DATABASE_URL")
+    target = require_destructive_postgresql_test_target()
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", target.url)
+    engine = create_engine(target.url, isolation_level="READ COMMITTED")
+    setup_complete = False
+    try:
+        with engine.connect() as connection:
+            verify_live_postgresql_test_identity(connection, target)
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
+        setup_complete = True
+        yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    finally:
+        engine.dispose()
+        if setup_complete:
+            command.downgrade(config, "base")
+
+
+def _manifest() -> dict[str, object]:
+    return {
+        "schema_version": "1.1",
+        "source": {
+            "platform": "1688",
+            "product_url": "https://detail.1688.com/offer/123456.html",
+            "supplier_product_id": "123456",
+            "captured_at": "2026-07-25T00:00:00Z",
+        },
+        "product": {"title_zh": "并发导入测试商品"},
+        "skus": [
+            {
+                "supplier_sku_id": "sku-concurrent",
+                "supplier_sku_name_zh": "并发款",
+                "attributes": [{"name_zh": "颜色", "value_zh": "红色"}],
+                "asset_client_ids": ["img-1"],
+            }
+        ],
+        "assets": [
+            {
+                "client_id": "img-1",
+                "kind": "product_image",
+                "filename": "product.jpg",
+                "sha256": "a" * 64,
+                "content_type": "image/jpeg",
+                "byte_size": 123,
+            }
+        ],
+    }
+
+
+def _seed_confirmed_batch(factory: sessionmaker[Session]) -> tuple[UUID, UUID]:
+    account_id, batch_id = uuid4(), uuid4()
+    now = datetime.now(UTC)
+    with factory.begin() as session:
+        session.add(
+            Account(
+                id=account_id,
+                email_normalized=f"import-pg-{account_id}@example.test",
+                password_hash="test-only-password-hash",
+            )
+        )
+        session.flush()
+        session.add(
+            UploadBatch(
+                id=batch_id,
+                snapshot_id=uuid4(),
+                account_id=account_id,
+                source_platform="1688",
+                supplier_product_id="123456",
+                idempotency_key=f"batch-{batch_id}",
+                request_digest="b" * 64,
+                status=UploadBatchStatus.CONFIRMED,
+                item_count=1,
+                total_byte_size=123,
+                cleanup_after=now + timedelta(days=1),
+                confirmed_at=now,
+            )
+        )
+        session.flush()
+        session.add(
+            UploadItem(
+                id=uuid4(),
+                batch_id=batch_id,
+                client_id="img-1",
+                object_key=f"verify/{batch_id}/product.jpg",
+                original_filename="product.jpg",
+                content_type="image/jpeg",
+                byte_size=123,
+                sha256_hex="a" * 64,
+                checksum_sha256_base64="q" * 44,
+                status=UploadItemStatus.CONFIRMED,
+                confirmed_at=now,
+            )
+        )
+    return account_id, batch_id
+
+
+def test_concurrent_create_has_one_job_and_one_request_digest(
+    postgresql_factory: sessionmaker[Session],
+) -> None:
+    factory = postgresql_factory
+    account_id, batch_id = _seed_confirmed_batch(factory)
+    barrier = Barrier(2)
+
+    def create_import() -> tuple[UUID, str]:
+        with factory.begin() as session:
+            service = ImportService(
+                session=session,
+                repository=ImportRepository(session),
+                upload_batch_repository=UploadBatchRepository(session),
+                audit_service=AuditService(),
+                session_factory=factory,
+            )
+            barrier.wait(timeout=5)
+            view, _created = service.create(
+                account_id=account_id,
+                actor_id=account_id,
+                idempotency_key="concurrent-001",
+                request_id=f"concurrent-{uuid4()}",
+                upload_batch_id=batch_id,
+                manifest=_manifest(),
+            )
+            stored = session.get(ImportJob, view.id)
+            assert stored is not None
+            return view.id, stored.request_digest
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = [
+            future.result(timeout=20)
+            for future in (executor.submit(create_import), executor.submit(create_import))
+        ]
+
+    assert len({job_id for job_id, _digest in results}) == 1
+    assert len({digest for _job_id, digest in results}) == 1
+    with factory() as session:
+        assert session.scalar(
+            select(func.count())
+            .select_from(ImportJob)
+            .where(
+                ImportJob.account_id == account_id,
+                ImportJob.idempotency_key == "concurrent-001",
+            )
+        ) == 1
+
+
+def test_two_dispatchers_do_not_claim_same_outbox_row(
+    postgresql_factory: sessionmaker[Session],
+) -> None:
+    factory = postgresql_factory
+    account_id, batch_id = _seed_confirmed_batch(factory)
+    now = datetime.now(UTC)
+    with factory.begin() as session:
+        job = ImportJob(
+            id=uuid4(),
+            account_id=account_id,
+            upload_batch_id=batch_id,
+            idempotency_key=f"claim-{uuid4()}",
+            request_digest="c" * 64,
+            manifest_schema_version="1.1",
+            manifest_semantic_digest="d" * 64,
+            manifest_json=_manifest(),
+            status=ImportJobStatus.QUEUED,
+        )
+        session.add(job)
+        session.flush()
+        for generation in (1, 2):
+            session.add(
+                ImportDispatchOutbox(
+                    id=uuid4(),
+                    account_id=account_id,
+                    import_job_id=job.id,
+                    dispatch_generation=generation,
+                    task_id=f"import:{job.id}:{'d' * 64}:{generation}",
+                    next_attempt_at=now,
+                    created_at=now + timedelta(microseconds=generation),
+                )
+            )
+
+    start = Barrier(2)
+    locked = Barrier(2)
+
+    def claim() -> set[UUID]:
+        with factory.begin() as session:
+            start.wait(timeout=5)
+            rows = ImportRepository(session).claim_due_dispatches(
+                now=now + timedelta(seconds=1),
+                lease_duration=timedelta(seconds=60),
+                limit=1,
+            )
+            locked.wait(timeout=5)
+            return {row.id for row in rows}
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = [
+            future.result(timeout=20)
+            for future in (executor.submit(claim), executor.submit(claim))
+        ]
+
+    assert first
+    assert second
+    assert first.isdisjoint(second)

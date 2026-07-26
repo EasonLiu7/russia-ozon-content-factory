@@ -5,6 +5,7 @@ from io import StringIO
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, inspect, text
 
 
 def test_import_jobs_migration_is_the_registered_head() -> None:
@@ -47,3 +48,30 @@ def test_import_jobs_migration_downgrade_and_reupgrade(alembic_config: Config) -
     command.downgrade(alembic_config, "0005_catalog_correction_order")
     command.upgrade(alembic_config, "head")
     command.downgrade(alembic_config, "base")
+
+
+def test_import_jobs_live_schema_keeps_constraints_and_triggers(
+    migrated_connection: Connection,
+) -> None:
+    unique_constraints = {
+        item["name"]
+        for item in inspect(migrated_connection).get_unique_constraints("import_jobs")
+    }
+    trigger_names = set(
+        migrated_connection.scalars(
+            text(
+                """SELECT tgname
+                FROM pg_trigger
+                WHERE tgrelid IN (
+                    'import_jobs'::regclass,
+                    'import_job_transitions'::regclass
+                )
+                  AND NOT tgisinternal"""
+            )
+        )
+    )
+
+    assert "uq_import_jobs_account_idempotency" in unique_constraints
+    assert "uq_import_jobs_account_upload_batch" in unique_constraints
+    assert "trg_import_jobs_mutation_guard" in trigger_names
+    assert "trg_import_job_transitions_append_only" in trigger_names

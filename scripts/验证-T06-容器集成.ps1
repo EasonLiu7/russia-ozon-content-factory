@@ -1,0 +1,419 @@
+[CmdletBinding()]
+param(
+    [string]$VpsHost = "root@2.25.72.73",
+    [string]$SshPrivateKey = "C:\Users\Administrator\.ssh\ozon_vps_2_25_72_73_ed25519",
+    [switch]$KeepFailedResources,
+    [switch]$ValidateSafetyOnly,
+    [string]$SafetyProbeRemoteDirectory = "",
+    [string]$SafetyProbeProject = ""
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$runId = [Guid]::NewGuid().ToString("N").Substring(0, 12)
+$expectedPrefix = "ozon-t06-verify-"
+$composeProject = if ($SafetyProbeProject) { $SafetyProbeProject } else { "$expectedPrefix$runId" }
+$remoteDirectory = if ($SafetyProbeRemoteDirectory) {
+    $SafetyProbeRemoteDirectory
+} else {
+    "/tmp/$expectedPrefix$runId"
+}
+$databaseName = "ozon_t06_verify_$runId"
+$databaseUser = "ozon_verify_$runId"
+$minioBucket = "ozon-t06-verify-$runId"
+$temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) "$expectedPrefix$runId"
+$archivePath = Join-Path $temporaryRoot "source.tar"
+$environmentPath = Join-Path $temporaryRoot "wp08.env"
+$composePath = Join-Path $temporaryRoot "wp08-compose.yaml"
+$succeeded = $false
+$remoteCreated = $false
+
+function Assert-IsolatedTarget {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][string]$Project,
+        [Parameter(Mandatory = $true)][string]$RunIdentifier
+    )
+
+    $expectedDirectory = "/tmp/ozon-t06-verify-$RunIdentifier"
+    $expectedProject = "ozon-t06-verify-$RunIdentifier"
+    $broadPaths = @("/", "/root", "/opt", "/srv", "/tmp")
+    if (
+        $broadPaths -contains $Directory -or
+        $Directory -ne $expectedDirectory -or
+        $Project -ne $expectedProject -or
+        -not $Directory.StartsWith("/tmp/ozon-t06-verify-", [StringComparison]::Ordinal) -or
+        -not $Project.StartsWith("ozon-t06-verify-", [StringComparison]::Ordinal)
+    ) {
+        throw "ISOLATION_GUARD_REJECTED: target must be the exact randomized WP08 test path and project"
+    }
+}
+
+function Invoke-LoggedNative {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+
+    Write-Host "COMMAND_LABEL=$Label"
+    & $Executable @Arguments
+    $exitCode = $LASTEXITCODE
+    Write-Host "COMMAND_EXIT_CODE=$exitCode"
+    if ($exitCode -ne 0) {
+        throw "$Label failed with exit code $exitCode"
+    }
+}
+
+function Invoke-Remote {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Command
+    )
+
+    Invoke-LoggedNative -Label $Label -Executable "ssh.exe" -Arguments @(
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-i", $SshPrivateKey,
+        $VpsHost,
+        $Command
+    )
+}
+
+function Invoke-Compose {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Arguments
+    )
+
+    $prefix = "cd '$remoteDirectory' && docker compose --env-file .wp08.env " +
+        "-p '$composeProject' -f .wp08-compose.yaml"
+    Invoke-Remote -Label $Label -Command "$prefix $Arguments"
+}
+
+function New-RandomHex {
+    param([Parameter(Mandatory = $true)][int]$ByteCount)
+
+    $bytes = New-Object byte[] $ByteCount
+    $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $generator.GetBytes($bytes)
+    } finally {
+        $generator.Dispose()
+    }
+    return ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
+}
+
+try {
+    Assert-IsolatedTarget `
+        -Directory $remoteDirectory `
+        -Project $composeProject `
+        -RunIdentifier $runId
+
+    if ($ValidateSafetyOnly) {
+        Write-Host "SAFETY_VALIDATION_PASSED"
+        Write-Host "REMOTE_DIRECTORY=$remoteDirectory"
+        Write-Host "COMPOSE_PROJECT=$composeProject"
+        $succeeded = $true
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $SshPrivateKey -PathType Leaf)) {
+        throw "SSH private key file was not found"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot ".git"))) {
+        throw "The script must run from the isolated Git worktree"
+    }
+    if (Test-Path -LiteralPath (Join-Path $repositoryRoot ".env")) {
+        Write-Host "LOCAL_ENV_PRESENT_BUT_NOT_READ=true"
+    }
+
+    New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
+    $postgresPassword = New-RandomHex -ByteCount 24
+    $minioUser = "verify$runId"
+    $minioPassword = New-RandomHex -ByteCount 24
+    $backendImage = "$composeProject-backend:test"
+
+    Push-Location $repositoryRoot
+    try {
+        Invoke-LoggedNative -Label "git-archive-tracked-head" -Executable "git.exe" -Arguments @(
+            "archive",
+            "--format=tar",
+            "--output=$archivePath",
+            "HEAD"
+        )
+    } finally {
+        Pop-Location
+    }
+
+    $environmentLines = @(
+        "POSTGRES_DB=$databaseName",
+        "POSTGRES_USER=$databaseUser",
+        "POSTGRES_PASSWORD=$postgresPassword",
+        "DATABASE_URL=postgresql+psycopg://${databaseUser}:${postgresPassword}@postgres:5432/$databaseName",
+        "MIGRATION_TEST_DATABASE_URL=postgresql+psycopg://${databaseUser}:${postgresPassword}@postgres:5432/$databaseName",
+        "MIGRATION_TEST_DATABASE_IDENTITY=${databaseName}:${databaseUser}",
+        "ALLOW_DESTRUCTIVE_POSTGRES_TESTS=1",
+        "REDIS_URL=redis://redis:6379/0",
+        "APP_ENV=test",
+        "APP_ORIGIN=http://127.0.0.1:5173",
+        "SESSION_TTL_SECONDS=43200",
+        "SESSION_COOKIE_SECURE=false",
+        "TRUSTED_PROXY_CIDRS=",
+        "S3_ENDPOINT_URL=http://minio:9000",
+        "S3_BUCKET=$minioBucket",
+        "S3_REGION=us-east-1",
+        "S3_ACCESS_KEY_ID=$minioUser",
+        "S3_SECRET_ACCESS_KEY=$minioPassword",
+        "RUN_MINIO_CAPABILITY_TEST=true",
+        "IMPORT_TASK_SOFT_TIME_LIMIT_SECONDS=240",
+        "IMPORT_TASK_TIME_LIMIT_SECONDS=300",
+        "IMPORT_PROCESSING_LEASE_SECONDS=360",
+        "IMPORT_OUTBOX_LEASE_SECONDS=60",
+        "IMPORT_OUTBOX_BATCH_SIZE=10",
+        "BACKEND_IMAGE=$backendImage"
+    )
+    [IO.File]::WriteAllLines($environmentPath, $environmentLines, [Text.UTF8Encoding]::new($false))
+
+    $composeDocument = @'
+services:
+  postgres:
+    image: postgres:16.9-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 768m
+    cpus: 0.75
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 256m
+    cpus: 0.40
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    cpus: 0.50
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    build:
+      context: ./backend
+      target: test
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .wp08.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 0.60
+
+  worker:
+    image: ${BACKEND_IMAGE}
+    command: ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues", "imports", "--concurrency", "1"]
+    env_file: .wp08.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 0.60
+
+  scheduler:
+    image: ${BACKEND_IMAGE}
+    command: ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "beat", "--loglevel=INFO"]
+    env_file: .wp08.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 384m
+    cpus: 0.30
+
+  test-runner:
+    image: ${BACKEND_IMAGE}
+    env_file: .wp08.env
+    volumes:
+      - ./.wp08-state:/state
+    profiles: ["tools"]
+    mem_limit: 1024m
+    cpus: 0.75
+'@
+    [IO.File]::WriteAllText($composePath, $composeDocument, [Text.UTF8Encoding]::new($false))
+
+    Invoke-Remote -Label "create-exact-remote-directory" -Command (
+        "test ! -e '$remoteDirectory' && install -d -m 700 '$remoteDirectory'"
+    )
+    $remoteCreated = $true
+    Invoke-LoggedNative -Label "upload-tracked-source" -Executable "scp.exe" -Arguments @(
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-i", $SshPrivateKey,
+        $archivePath,
+        "${VpsHost}:$remoteDirectory/source.tar"
+    )
+    Invoke-LoggedNative -Label "upload-temporary-environment" -Executable "scp.exe" -Arguments @(
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-i", $SshPrivateKey,
+        $environmentPath,
+        "${VpsHost}:$remoteDirectory/.wp08.env"
+    )
+    Invoke-LoggedNative -Label "upload-isolated-compose" -Executable "scp.exe" -Arguments @(
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=accept-new",
+        "-i", $SshPrivateKey,
+        $composePath,
+        "${VpsHost}:$remoteDirectory/.wp08-compose.yaml"
+    )
+    Invoke-Remote -Label "extract-and-lock-test-files" -Command (
+        "cd '$remoteDirectory' && chmod 600 .wp08.env && " +
+        "tar -xf source.tar && rm -f source.tar && install -d -m 700 .wp08-state"
+    )
+
+    Invoke-Remote -Label "docker-versions" -Command "docker version --format '{{.Server.Version}}' && docker compose version"
+    Invoke-Compose -Label "compose-static-validation" -Arguments "config --quiet"
+    Invoke-Compose -Label "build-backend-test-image-serial" -Arguments "build --pull backend"
+    Invoke-Compose -Label "start-isolated-dependencies" -Arguments "up -d --wait postgres redis minio"
+
+    $focusedTests = "run --rm test-runner uv run pytest -q -p no:cacheprovider " +
+        "--import-mode=importlib -rs " +
+        "tests/imports tests/catalog tests/storage tests/migrations"
+    Invoke-Compose -Label "focused-postgresql-minio-test-suite" -Arguments $focusedTests
+    Invoke-Compose -Label "migrate-current-head" -Arguments "run --rm test-runner uv run alembic upgrade head"
+    Invoke-Compose -Label "start-api-worker-scheduler" -Arguments "up -d --wait backend worker scheduler"
+    Invoke-Compose -Label "api-health" -Arguments (
+        "exec -T backend uv run python -c " +
+        "'from urllib.request import urlopen; assert urlopen(""http://127.0.0.1:8000/api/v1/health"", timeout=10).status == 200'"
+    )
+
+    Invoke-Compose -Label "pause-scheduler-before-broker-fault" -Arguments "stop scheduler"
+    Invoke-Compose -Label "seed-broker-recovery-job" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_seed_broker_recovery_job as f; f(""/state/wp08.json"")'"
+    )
+    Invoke-Compose -Label "pause-redis" -Arguments "stop redis"
+    Invoke-Compose -Label "dispatch-while-redis-down" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_dispatch_while_broker_is_down as f; f(""/state/wp08.json"")'"
+    )
+    Invoke-Compose -Label "restore-redis" -Arguments "up -d --wait redis"
+    Invoke-Compose -Label "restore-beat" -Arguments "up -d scheduler"
+    Invoke-Compose -Label "wait-beat-worker-compensation" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_wait_for_broker_recovery as f; f(""/state/wp08.json"", 120)'"
+    )
+
+    Invoke-Compose -Label "pause-scheduler-before-crash-injection" -Arguments "stop scheduler"
+    Invoke-Compose -Label "inject-post-catalog-crash" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_seed_post_catalog_crash as f; f(""/state/wp08.json"")'"
+    )
+    Invoke-Remote -Label "bounded-lease-expiry-wait" -Command "sleep 6"
+    Invoke-Compose -Label "send-same-task-id-twice" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_send_duplicate_crash_messages as f; f(""/state/wp08.json"")'"
+    )
+    Invoke-Compose -Label "wait-crash-recovery" -Arguments (
+        "run --rm test-runner uv run python -c " +
+        "'from tests.imports.test_worker import live_wait_for_crash_recovery as f; f(""/state/wp08.json"", 120)'"
+    )
+    Invoke-Compose -Label "restore-scheduler-after-fault-gates" -Arguments "up -d scheduler"
+
+    Invoke-Compose -Label "postgres-version" -Arguments "exec -T postgres postgres --version"
+    Invoke-Compose -Label "redis-version" -Arguments "exec -T redis redis-server --version"
+    Invoke-Compose -Label "minio-version" -Arguments "exec -T minio minio --version"
+    Invoke-Compose -Label "celery-version" -Arguments "exec -T worker uv run celery --version"
+    $succeeded = $true
+    Write-Host "WP08_CONTAINER_INTEGRATION_PASSED"
+    Write-Host "COMPOSE_PROJECT=$composeProject"
+    Write-Host "DATABASE_NAME=$databaseName"
+    Write-Host "MINIO_BUCKET=$minioBucket"
+} catch {
+    Write-Error $_
+} finally {
+    if (Test-Path -LiteralPath $environmentPath) {
+        Remove-Item -LiteralPath $environmentPath -Force
+    }
+    if (Test-Path -LiteralPath $temporaryRoot) {
+        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
+    }
+
+    if ($remoteCreated) {
+        if (-not $succeeded -and $KeepFailedResources) {
+            Write-Warning "KEEP_FAILED_RESOURCES enabled"
+            Write-Warning "REMOTE_DIRECTORY=$remoteDirectory"
+            Write-Warning "COMPOSE_PROJECT=$composeProject"
+            Write-Warning (
+                "CLEANUP_COMMAND=cd '$remoteDirectory' && docker compose --env-file " +
+                ".wp08.env -p '$composeProject' -f .wp08-compose.yaml down --volumes --remove-orphans"
+            )
+        } else {
+            try {
+                Assert-IsolatedTarget `
+                    -Directory $remoteDirectory `
+                    -Project $composeProject `
+                    -RunIdentifier $runId
+                Invoke-Remote -Label "verify-compose-project-label-before-cleanup" -Command (
+                    "cd '$remoteDirectory' && " +
+                    "docker ps -a --filter 'label=com.docker.compose.project=$composeProject' " +
+                    "--format '{{.Label ""com.docker.compose.project""}}' | " +
+                    "awk 'NF && `$0 != ""$composeProject"" { exit 41 }'"
+                )
+                Invoke-Compose -Label "cleanup-exact-compose-project" -Arguments "down --volumes --remove-orphans"
+                Invoke-Remote -Label "delete-exact-random-directory" -Command (
+                    "test '$remoteDirectory' = '/tmp/$expectedPrefix$runId' && " +
+                    "test `"$(basename '$remoteDirectory')`" = '$expectedPrefix$runId' && " +
+                    "rm -rf -- '$remoteDirectory'"
+                )
+                Write-Host "CLEANUP_VERIFIED=true"
+            } catch {
+                Write-Error "Exact cleanup failed: $_"
+                $succeeded = $false
+            }
+        }
+    }
+}
+
+if (-not $succeeded) {
+    exit 1
+}

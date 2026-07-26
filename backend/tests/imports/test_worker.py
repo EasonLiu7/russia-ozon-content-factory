@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -12,7 +15,8 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutError
 
 from app.core.config import Settings
-from app.core.container import AppContainer
+from app.core.container import AppContainer, build_container
+from app.modules.accounts.models import Account
 from app.modules.audit.service import AuditService
 from app.modules.catalog.models import CaptureSnapshot, SnapshotSku
 from app.modules.catalog.service import CatalogSnapshotService
@@ -29,7 +33,12 @@ from app.modules.imports.service import (
 )
 from app.modules.imports import tasks as import_tasks
 from app.modules.imports.tasks import _retry_lease_recovery, _retry_preclaim
-from app.modules.storage.models import UploadBatch, UploadItem
+from app.modules.storage.models import (
+    UploadBatch,
+    UploadBatchStatus,
+    UploadItem,
+    UploadItemStatus,
+)
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.types import ObjectStorage
 from tests.imports.conftest import MutableWorkerClock
@@ -396,6 +405,10 @@ def test_t05_persisted_then_c_missing_recovers_without_duplicate_snapshot_or_sku
                 SnapshotSku.snapshot_id == persisted.snapshot_id
             )
         ) == 1
+        stored = session.get(ImportJob, queued_job.id)
+        assert stored is not None
+        assert stored.snapshot_id == persisted.snapshot_id
+        assert stored.attempt_count == 1
 
 
 def test_preclaim_database_failure_does_not_increment_business_attempt(
@@ -908,6 +921,11 @@ def test_out_of_order_retry_message_waits_then_terminal_duplicate_is_safe(
                 CaptureSnapshot.id == succeeded.snapshot_id
             )
         ) == 1
+        assert session.scalar(
+            select(func.count()).select_from(SnapshotSku).where(
+                SnapshotSku.snapshot_id == succeeded.snapshot_id
+            )
+        ) == 1
 
 
 def test_worker_reuses_existing_snapshot_for_a_second_confirmed_batch(
@@ -975,6 +993,293 @@ def _clone_confirmed_batch(*, client: TestClient, queued_job: ImportJob) -> UUID
         ]
         session.add(clone)
         return clone.id
+
+
+def live_seed_broker_recovery_job(state_file: str) -> None:
+    """Seed a committed outbox row for the isolated container fault-injection gate."""
+    container = build_container(Settings())
+    try:
+        service, job_id = _live_confirmed_import(container, key_prefix="broker")
+        try:
+            _update_live_state(state_file, broker_job_id=str(job_id))
+        finally:
+            service._session.close()
+    finally:
+        container.close()
+    print("LIVE_BROKER_JOB_SEEDED")
+
+
+def live_dispatch_while_broker_is_down(state_file: str) -> None:
+    """Run the real dispatcher while Redis is stopped and assert durable release."""
+    state = _read_live_state(state_file)
+    job_id = UUID(state["broker_job_id"])
+    container = build_container(Settings())
+    now = datetime.now(UTC)
+    try:
+        import_tasks._dispatch_import_outbox(
+            session_factory=container.session_factory,
+            sender=import_tasks.run_import_job,
+            settings=container.settings,
+            now=now,
+            clock=lambda: datetime.now(UTC),
+        )
+        with container.session_factory() as session:
+            dispatch = session.scalar(
+                select(ImportDispatchOutbox).where(
+                    ImportDispatchOutbox.import_job_id == job_id
+                )
+            )
+            assert dispatch is not None
+            assert dispatch.status is OutboxStatus.PENDING
+            assert dispatch.claim_token is None
+            assert dispatch.lease_until is None
+    finally:
+        container.close()
+    print("LIVE_BROKER_FAILURE_DURABLE")
+
+
+def live_wait_for_broker_recovery(state_file: str, timeout_seconds: int = 120) -> None:
+    """Wait with a finite deadline for Beat and Worker to complete the seeded job."""
+    state = _read_live_state(state_file)
+    job_id = UUID(state["broker_job_id"])
+    container = build_container(Settings())
+    try:
+        _wait_for_live_job_success(
+            container=container,
+            job_id=job_id,
+            timeout_seconds=timeout_seconds,
+        )
+    finally:
+        container.close()
+    print("LIVE_BROKER_RECOVERY_SUCCEEDED")
+
+
+def live_seed_post_catalog_crash(state_file: str) -> None:
+    """Persist T05 output but intentionally omit imports terminal transaction C."""
+    container = build_container(Settings())
+    try:
+        service, job_id = _live_confirmed_import(container, key_prefix="crash")
+        try:
+            short_lease_service = ImportService(
+                session=service._session,
+                repository=service._repository,
+                upload_batch_repository=service._upload_batches,
+                audit_service=service._audit,
+                session_factory=container.session_factory,
+                catalog_service=CatalogSnapshotService(container.session_factory),
+                processing_lease_seconds=5,
+            )
+            worker_job, terminal = short_lease_service._start_worker_job(
+                job_id=job_id, now=datetime.now(UTC)
+            )
+            assert worker_job is not None and terminal is None
+            manifest = short_lease_service._validated_worker_manifest(worker_job)
+            short_lease_service._mark_splitting(worker_job=worker_job, now=datetime.now(UTC))
+            persisted = short_lease_service._run_catalog(
+                worker_job=worker_job,
+                manifest=manifest,
+                now=datetime.now(UTC),
+            )
+            _update_live_state(
+                state_file,
+                crash_job_id=str(job_id),
+                crash_snapshot_id=str(persisted.snapshot_id),
+            )
+        finally:
+            service._session.close()
+    finally:
+        container.close()
+    print("LIVE_POST_CATALOG_CRASH_INJECTED")
+
+
+def live_send_duplicate_crash_messages(state_file: str) -> None:
+    """Send the same deterministic task id twice after the short lease expires."""
+    state = _read_live_state(state_file)
+    job_id = UUID(state["crash_job_id"])
+    container = build_container(Settings())
+    try:
+        with container.session_factory() as session:
+            dispatch = session.scalar(
+                select(ImportDispatchOutbox).where(
+                    ImportDispatchOutbox.import_job_id == job_id,
+                    ImportDispatchOutbox.dispatch_generation == 1,
+                )
+            )
+            assert dispatch is not None
+            task_id = dispatch.task_id
+        for _ in range(2):
+            import_tasks.run_import_job.apply_async(
+                args=(str(job_id),),
+                task_id=task_id,
+            )
+    finally:
+        container.close()
+    print("LIVE_DUPLICATE_TASKS_SENT")
+
+
+def live_wait_for_crash_recovery(state_file: str, timeout_seconds: int = 120) -> None:
+    """Assert crash recovery reuses one snapshot and does not duplicate its SKU."""
+    state = _read_live_state(state_file)
+    job_id = UUID(state["crash_job_id"])
+    expected_snapshot_id = UUID(state["crash_snapshot_id"])
+    container = build_container(Settings())
+    try:
+        snapshot_id = _wait_for_live_job_success(
+            container=container,
+            job_id=job_id,
+            timeout_seconds=timeout_seconds,
+        )
+        assert snapshot_id == expected_snapshot_id
+        with container.session_factory() as session:
+            assert session.scalar(
+                select(func.count()).select_from(CaptureSnapshot).where(
+                    CaptureSnapshot.id == snapshot_id
+                )
+            ) == 1
+            assert session.scalar(
+                select(func.count()).select_from(SnapshotSku).where(
+                    SnapshotSku.snapshot_id == snapshot_id
+                )
+            ) == 1
+    finally:
+        container.close()
+    print("LIVE_CRASH_RECOVERY_SUCCEEDED")
+
+
+def _live_confirmed_import(
+    container: AppContainer, *, key_prefix: str
+) -> tuple[ImportService, UUID]:
+    account_id, batch_id = uuid4(), uuid4()
+    now = datetime.now(UTC)
+    manifest = {
+        "schema_version": "1.1",
+        "source": {
+            "platform": "1688",
+            "product_url": "https://detail.1688.com/offer/123456.html",
+            "supplier_product_id": "123456",
+            "captured_at": now.isoformat().replace("+00:00", "Z"),
+        },
+        "product": {"title_zh": f"容器恢复验证-{key_prefix}"},
+        "skus": [
+            {
+                "supplier_sku_id": f"sku-{key_prefix}",
+                "supplier_sku_name_zh": "验证款",
+                "attributes": [{"name_zh": "颜色", "value_zh": "红色"}],
+                "asset_client_ids": ["img-1"],
+            }
+        ],
+        "assets": [
+            {
+                "client_id": "img-1",
+                "kind": "product_image",
+                "filename": "product.jpg",
+                "sha256": "a" * 64,
+                "content_type": "image/jpeg",
+                "byte_size": 123,
+            }
+        ],
+    }
+    with container.session_factory.begin() as session:
+        session.add(
+            Account(
+                id=account_id,
+                email_normalized=f"live-{key_prefix}-{account_id}@example.test",
+                password_hash="test-only-password-hash",
+            )
+        )
+        session.flush()
+        session.add(
+            UploadBatch(
+                id=batch_id,
+                snapshot_id=uuid4(),
+                account_id=account_id,
+                source_platform="1688",
+                supplier_product_id="123456",
+                idempotency_key=f"batch-{key_prefix}-{uuid4()}",
+                request_digest="b" * 64,
+                status=UploadBatchStatus.CONFIRMED,
+                item_count=1,
+                total_byte_size=123,
+                cleanup_after=now + timedelta(days=1),
+                confirmed_at=now,
+            )
+        )
+        session.flush()
+        session.add(
+            UploadItem(
+                id=uuid4(),
+                batch_id=batch_id,
+                client_id="img-1",
+                object_key=f"verify/{batch_id}/product.jpg",
+                original_filename="product.jpg",
+                content_type="image/jpeg",
+                byte_size=123,
+                sha256_hex="a" * 64,
+                checksum_sha256_base64="q" * 44,
+                status=UploadItemStatus.CONFIRMED,
+                confirmed_at=now,
+            )
+        )
+
+    session = container.session_factory()
+    service = ImportService(
+        session=session,
+        repository=ImportRepository(session),
+        upload_batch_repository=UploadBatchRepository(session),
+        audit_service=AuditService(),
+        session_factory=container.session_factory,
+        catalog_service=CatalogSnapshotService(container.session_factory),
+    )
+    with session.begin():
+        view, _created = service.create(
+            account_id=account_id,
+            actor_id=account_id,
+            idempotency_key=f"import-{key_prefix}-{uuid4()}",
+            request_id=f"create-{uuid4()}",
+            upload_batch_id=batch_id,
+            manifest=manifest,
+        )
+    with session.begin():
+        service.confirm(
+            account_id=account_id,
+            actor_id=account_id,
+            job_id=view.id,
+            confirmation_key=f"confirm-{uuid4()}",
+            request_id=f"confirm-{uuid4()}",
+        )
+    return service, view.id
+
+
+def _wait_for_live_job_success(
+    *, container: AppContainer, job_id: UUID, timeout_seconds: int
+) -> UUID:
+    deadline = time.monotonic() + timeout_seconds
+    last_status = "missing"
+    while time.monotonic() < deadline:
+        with container.session_factory() as session:
+            job = session.get(ImportJob, job_id)
+            if job is not None:
+                last_status = job.status.value
+                if job.status is ImportJobStatus.SUCCEEDED:
+                    assert job.snapshot_id is not None
+                    return job.snapshot_id
+                if job.status is ImportJobStatus.FAILED_BLOCKED:
+                    raise AssertionError(f"live import was blocked: {job.last_error_code}")
+        time.sleep(1)
+    raise AssertionError(f"live import timed out with status {last_status}")
+
+
+def _read_live_state(state_file: str) -> dict[str, str]:
+    raw = json.loads(Path(state_file).read_text(encoding="utf-8"))
+    assert isinstance(raw, dict)
+    return {str(key): str(value) for key, value in raw.items()}
+
+
+def _update_live_state(state_file: str, **values: str) -> None:
+    path = Path(state_file)
+    state = _read_live_state(state_file) if path.exists() else {}
+    state.update(values)
+    path.write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
 
 
 class _TransientDatabaseError(Exception):
