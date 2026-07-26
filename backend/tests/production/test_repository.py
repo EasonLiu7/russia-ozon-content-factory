@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from uuid import UUID
 
+import pytest
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.event import listen, remove
 from sqlalchemy.orm import Session
 
 from app.modules.production.models import ProductionConfigCommand, SkuProductionConfig
@@ -191,6 +194,44 @@ def test_context_and_optional_config_are_hidden_cross_account_without_implicit_w
     assert repository.config_by_sku(account_id=OUTSIDER_ID, sku_id=SKU_A_ID) is None
 
 
+def test_sku_context_locks_only_the_sku_and_get_context_does_not_lock(session: Session) -> None:
+    session.add_all(
+        [
+            make_account(account_id=OWNER_ID, email="owner@example.test"),
+            make_product(
+                account_id=OWNER_ID, product_id=PRODUCT_ID, supplier_product_id="owner-product"
+            ),
+            make_sku(
+                account_id=OWNER_ID,
+                product_id=PRODUCT_ID,
+                sku_id=SKU_A_ID,
+                last_seen_snapshot_id=None,
+            ),
+        ]
+    )
+    session.commit()
+    statements: list[object] = []
+
+    def record_statement(execute_state: object) -> None:
+        statements.append(execute_state.statement)  # type: ignore[attr-defined]
+
+    listen(session, "do_orm_execute", record_statement)
+    try:
+        assert ProductionRepository(session).sku_context(
+            account_id=OWNER_ID, sku_id=SKU_A_ID, for_update=True
+        ) is not None
+        lock_sql = str(statements.pop().compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
+        assert "FOR UPDATE OF skus" in lock_sql
+
+        assert ProductionRepository(session).sku_context(
+            account_id=OWNER_ID, sku_id=SKU_A_ID, for_update=False
+        ) is not None
+        get_sql = str(statements.pop().compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
+        assert "FOR UPDATE" not in get_sql
+    finally:
+        remove(session, "do_orm_execute", record_statement)
+
+
 def test_compare_and_swap_requires_account_sku_and_version_then_increments(session: Session) -> None:
     session.add_all(
         [
@@ -272,8 +313,16 @@ def test_idempotency_commands_are_account_scoped_flushed_and_transaction_owned(
     assert repository.command_by_key(
         account_id=OUTSIDER_ID, idempotency_key="configure-sku-a"
     ) is None
+    with pytest.raises(LookupError):
+        repository.finalize_command(
+            account_id=OUTSIDER_ID,
+            command_id=command.id,
+            response_json={"status": "COMPLETED", "version": 1},
+        )
     finalized = repository.finalize_command(
-        command_id=command.id, response_json={"status": "COMPLETED", "version": 1}
+        account_id=OWNER_ID,
+        command_id=command.id,
+        response_json={"status": "COMPLETED", "version": 1},
     )
     assert finalized.response_json == {"status": "COMPLETED", "version": 1}
     assert session.in_transaction()

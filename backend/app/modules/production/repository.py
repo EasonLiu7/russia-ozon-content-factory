@@ -45,7 +45,7 @@ class ProductionRepository:
     ) -> SkuContext | None:
         statement = self._context_statement(account_id=account_id).where(Sku.id == sku_id)
         if for_update:
-            statement = statement.with_for_update()
+            statement = statement.with_for_update(of=Sku)
         row = self._session.execute(statement).one_or_none()
         return None if row is None else self._context_from_row(row)
 
@@ -125,10 +125,13 @@ class ProductionRepository:
         return command
 
     def finalize_command(
-        self, *, command_id: UUID, response_json: Mapping[str, object]
+        self, *, account_id: UUID, command_id: UUID, response_json: Mapping[str, object]
     ) -> ProductionConfigCommand:
         command = self._session.scalar(
-            select(ProductionConfigCommand).where(ProductionConfigCommand.id == command_id)
+            select(ProductionConfigCommand).where(
+                ProductionConfigCommand.account_id == account_id,
+                ProductionConfigCommand.id == command_id,
+            )
         )
         if command is None:
             raise LookupError("production command does not exist")
