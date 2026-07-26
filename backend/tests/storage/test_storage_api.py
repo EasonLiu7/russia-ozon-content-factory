@@ -16,10 +16,7 @@ from app.modules.audit.models import AuditEvent
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.router import get_upload_batch_service
 from app.modules.storage.types import StoredObjectMetadata
-from tests.accounts.conftest import FakeObjectStorage
-
-
-pytest_plugins = ("tests.accounts.conftest",)
+from tests.accounts.fixtures import FakeObjectStorage
 
 
 ORIGIN = "http://127.0.0.1:5173"

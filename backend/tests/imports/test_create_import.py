@@ -3,171 +3,32 @@ from __future__ import annotations
 import sqlite3
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
-from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.container import AppContainer
-from app.core.security import AuthenticatedPrincipal
-from app.main import create_app
 from app.modules.accounts.models import Account
-from app.modules.accounts.router import get_current_principal
 from app.modules.audit.models import AuditEvent
 from app.modules.audit.service import AuditService
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportJob, ImportJobTransition
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.service import ImportService
-from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem, UploadItemStatus
+from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.repository import UploadBatchRepository
-from tests.accounts.conftest import FakeObjectStorage
-
-
-pytest_plugins = ("tests.accounts.conftest",)
+from tests.imports.fixtures import request_with_seeded_batch
 
 ORIGIN = "http://127.0.0.1:5173"
 SHA256 = "a" * 64
 
 
-@pytest.fixture()
-def owner() -> AuthenticatedPrincipal:
-    return AuthenticatedPrincipal(
-        account_id=uuid4(),
-        email_normalized="owner@example.com",
-        roles=frozenset({"operator"}),
-        capabilities=frozenset({"import:create", "import:confirm"}),
-    )
-
-
-@pytest.fixture()
-def client(
-    test_settings,
-    session: Session,
-    owner: AuthenticatedPrincipal,
-    fake_object_storage: FakeObjectStorage,
-) -> TestClient:
-    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
-    batch_id = uuid4()
-    now = datetime.now(UTC)
-    with factory.begin() as database_session:
-        database_session.add(
-            Account(
-                id=owner.account_id,
-                email_normalized=owner.email_normalized,
-                password_hash="not-a-real-password-hash",
-            )
-        )
-        database_session.add(
-            UploadBatch(
-                id=batch_id,
-                snapshot_id=uuid4(),
-                account_id=owner.account_id,
-                source_platform="1688",
-                supplier_product_id="123456",
-                idempotency_key="batch-001",
-                request_digest="b" * 64,
-                status=UploadBatchStatus.CONFIRMED,
-                item_count=1,
-                total_byte_size=123,
-                cleanup_after=now + timedelta(days=7),
-                confirmed_at=now,
-            )
-        )
-        database_session.add(
-            UploadItem(
-                id=uuid4(),
-                batch_id=batch_id,
-                client_id="img-1",
-                object_key="original/123456/img-1.jpg",
-                original_filename="product.jpg",
-                content_type="image/jpeg",
-                byte_size=123,
-                sha256_hex=SHA256,
-                checksum_sha256_base64="qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=",
-                status=UploadItemStatus.CONFIRMED,
-            )
-        )
-
-    application = create_app(
-        settings=test_settings,
-        container=AppContainer(
-            settings=test_settings,
-            session_factory=factory,
-            redis_client=cast(object, object()),
-            object_storage=fake_object_storage,
-        ),
-    )
-    application.state.test_principal = owner
-    application.dependency_overrides[get_current_principal] = (
-        lambda: application.state.test_principal
-    )
-    return TestClient(application)
-
-
-@pytest.fixture()
-def auth_headers() -> dict[str, str]:
-    return {"Origin": ORIGIN, "X-Request-ID": "import-create-trace"}
-
-
-@pytest.fixture()
-def valid_request(client: TestClient) -> dict[str, object]:
-    del client
-    return {
-        "upload_batch_id": "00000000-0000-0000-0000-000000000000",
-        "manifest": {
-            "schema_version": "1.1",
-            "source": {
-                "platform": "1688",
-                "product_url": "https://detail.1688.com/offer/123456.html",
-                "supplier_product_id": "123456",
-                "captured_at": "2026-07-20T01:00:00Z",
-            },
-            "product": {"title_zh": "测试商品"},
-            "skus": [
-                {
-                    "supplier_sku_id": "sku-1",
-                    "supplier_sku_name_zh": "默认款",
-                    "attributes": [{"name_zh": "颜色", "value_zh": "红色"}],
-                    "asset_client_ids": ["img-1"],
-                }
-            ],
-            "assets": [
-                {
-                    "client_id": "img-1",
-                    "kind": "product_image",
-                    "filename": "product.jpg",
-                    "sha256": SHA256,
-                    "content_type": "image/jpeg",
-                    "byte_size": 123,
-                }
-            ],
-        },
-    }
-
-
-def _request_with_seeded_batch(client: TestClient, valid_request: dict[str, object]) -> dict[str, object]:
-    session_factory = client.app.state.container.session_factory
-    with session_factory() as session:
-        batch_id = session.scalar(
-            select(UploadBatch.id).where(
-                UploadBatch.account_id == client.app.state.test_principal.account_id
-            )
-        )
-        assert batch_id is not None
-    request = deepcopy(valid_request)
-    request["upload_batch_id"] = str(batch_id)
-    return request
-
-
 def test_create_then_get_returns_only_public_job_fields(
     client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     response = client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "import-001"},
@@ -215,7 +76,7 @@ def test_create_then_get_returns_only_public_job_fields(
 def test_same_key_and_digest_returns_same_job(
     client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     first = client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "import-001"},
@@ -235,7 +96,7 @@ def test_same_key_and_digest_returns_same_job(
 def test_same_key_with_different_digest_returns_409(
     client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "import-001"},
@@ -269,7 +130,7 @@ def test_create_rejects_nested_secret_fields_without_echoing_value(
     valid_request: dict[str, object],
     secret_key: str,
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     manifest = request["manifest"]
     assert isinstance(manifest, dict)
     product = manifest["product"]
@@ -290,7 +151,7 @@ def test_create_rejects_nested_secret_fields_without_echoing_value(
 def test_create_rejects_schema_v1_0_fail_closed(
     client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     manifest = request["manifest"]
     assert isinstance(manifest, dict)
     manifest["schema_version"] = "1.0"
@@ -315,7 +176,7 @@ def test_create_rejects_unsupported_missing_or_non_string_schema(
     valid_request: dict[str, object],
     schema_version: object,
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     manifest = request["manifest"]
     assert isinstance(manifest, dict)
     if schema_version is None:
@@ -347,7 +208,7 @@ def test_create_rejects_missing_or_invalid_idempotency_key(
     response = client.post(
         "/api/v1/imports",
         headers=headers,
-        json=_request_with_seeded_batch(client, valid_request),
+        json=request_with_seeded_batch(client, valid_request),
     )
 
     assert response.status_code == 422
@@ -356,7 +217,7 @@ def test_create_rejects_missing_or_invalid_idempotency_key(
 def test_create_rejects_extra_request_fields(
     client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     request["unexpected"] = "must-not-be-accepted"
 
     response = client.post(
@@ -384,7 +245,7 @@ def test_create_rejects_unconfirmed_batch_without_persistence(
     valid_request: dict[str, object],
     batch_status: UploadBatchStatus,
 ) -> None:
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     session_factory = client.app.state.container.session_factory
     with session_factory.begin() as session:
         batch_id = UUID(str(request["upload_batch_id"]))
@@ -410,7 +271,7 @@ def test_public_view_normalizes_next_retry_at_to_utc(
     created = client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "next-retry"},
-        json=_request_with_seeded_batch(client, valid_request),
+        json=request_with_seeded_batch(client, valid_request),
     )
     assert created.status_code == 201
     job_id = UUID(created.json()["id"])
@@ -492,7 +353,9 @@ def test_unrelated_integrity_error_is_not_masked_by_existing_job(
                 actor_id=client.app.state.test_principal.account_id,
                 idempotency_key="unrelated-integrity-error",
                 request_id="integrity-error-trace",
-                upload_batch_id=UUID(str(_request_with_seeded_batch(client, valid_request)["upload_batch_id"])),
+                upload_batch_id=UUID(
+                    str(request_with_seeded_batch(client, valid_request)["upload_batch_id"])
+                ),
                 manifest=valid_request["manifest"],
             )
         monkeypatch.setattr(session, "flush", original_flush)

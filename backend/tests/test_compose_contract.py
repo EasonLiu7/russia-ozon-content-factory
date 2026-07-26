@@ -1,47 +1,74 @@
 from pathlib import Path
 
+import yaml
+
 
 COMPOSE_FILE = Path(__file__).resolve().parents[2] / "compose.yaml"
 CADDY_FILE = Path(__file__).resolve().parents[2] / "infra" / "caddy" / "Caddyfile"
+APPLICATION_SERVICES = frozenset({"backend", "worker", "scheduler"})
 
 
-def test_backend_receives_all_authentication_security_settings() -> None:
-    content = COMPOSE_FILE.read_text(encoding="utf-8")
-    backend = content.split("  backend:", maxsplit=1)[1].split("  worker:", maxsplit=1)[0]
+def _load_compose() -> dict[str, object]:
+    loaded = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+def test_backend_environment_anchor_contains_all_runtime_settings_and_is_shared() -> None:
+    compose = _load_compose()
+    environment = compose["x-backend-environment"]
+    services = compose["services"]
+    assert isinstance(environment, dict)
+    assert isinstance(services, dict)
 
     for name in (
+        "DATABASE_URL",
+        "REDIS_URL",
         "APP_ENV",
         "APP_ORIGIN",
         "SESSION_TTL_SECONDS",
         "SESSION_COOKIE_SECURE",
         "TRUSTED_PROXY_CIDRS",
+        "S3_ENDPOINT_URL",
+        "S3_BUCKET",
         "S3_REGION",
         "S3_ACCESS_KEY_ID",
         "S3_SECRET_ACCESS_KEY",
     ):
-        assert f"{name}: ${{{name}:?set {name} in .env}}" in backend
+        assert environment[name] == f"${{{name}:?set {name} in .env}}"
+
+    for service_name in APPLICATION_SERVICES:
+        assert services[service_name]["environment"] == environment
 
 
-def test_s3_credentials_are_backend_only_and_minio_is_not_host_published() -> None:
-    content = COMPOSE_FILE.read_text(encoding="utf-8")
-    backend = content.split("  backend:", maxsplit=1)[1].split("  worker:", maxsplit=1)[0]
-    worker = content.split("  worker:", maxsplit=1)[1].split("  frontend:", maxsplit=1)[0]
-    minio = content.split("  minio:", maxsplit=1)[1].split("  backend:", maxsplit=1)[0]
+def test_application_environment_is_not_exposed_to_frontend_or_minio() -> None:
+    compose = _load_compose()
+    environment = compose["x-backend-environment"]
+    services = compose["services"]
+    assert isinstance(environment, dict)
+    assert isinstance(services, dict)
 
-    for name in ("S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
-        assert f"{name}: ${{{name}:?set {name} in .env}}" in backend
-        assert name not in worker
-    assert "ports:" not in minio
+    application_environment_keys = set(environment)
+    for service_name, service in services.items():
+        if service_name in APPLICATION_SERVICES:
+            continue
+        service_environment = service.get("environment") or {}
+        assert service_environment != environment
+        assert not application_environment_keys.intersection(service_environment)
+
+    assert "ports" not in services["minio"]
 
 
 def test_compose_assigns_caddy_the_only_trusted_proxy_address() -> None:
-    content = COMPOSE_FILE.read_text(encoding="utf-8")
+    compose = _load_compose()
+    services = compose["services"]
+    networks = compose["networks"]
 
     assert "TRUSTED_PROXY_CIDRS=172.30.0.10/32" in (
         Path(__file__).resolve().parents[2] / ".env.example"
     ).read_text(encoding="utf-8")
-    assert "ipv4_address: 172.30.0.10" in content
-    assert "subnet: 172.30.0.0/24" in content
+    assert services["caddy"]["networks"]["default"]["ipv4_address"] == "172.30.0.10"
+    assert networks["default"]["ipam"]["config"] == [{"subnet": "172.30.0.0/24"}]
     assert "header_up X-Forwarded-For {remote_host}" in CADDY_FILE.read_text(
         encoding="utf-8"
     )

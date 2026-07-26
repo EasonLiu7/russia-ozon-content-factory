@@ -14,13 +14,7 @@ from app.modules.catalog.models import CaptureSnapshot, SnapshotStatus, SourcePr
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.storage.models import UploadBatch, UploadBatchStatus, UploadItem
-from tests.imports.test_create_import import _request_with_seeded_batch
-
-
-pytest_plugins = (
-    "tests.accounts.conftest",
-    "tests.imports.test_create_import",
-)
+from tests.imports.fixtures import request_with_seeded_batch
 
 
 def _create_ready_import(
@@ -29,7 +23,7 @@ def _create_ready_import(
     created = client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "import-to-confirm"},
-        json=_request_with_seeded_batch(client, valid_request),
+        json=request_with_seeded_batch(client, valid_request),
     )
     assert created.status_code == 201
     return UUID(created.json()["id"])

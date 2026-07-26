@@ -3,6 +3,12 @@ import pytest
 from app.core.config import AppEnv, Settings
 
 
+pytest_plugins = (
+    "tests.accounts.fixtures",
+    "tests.imports.fixtures",
+)
+
+
 @pytest.fixture()
 def test_settings() -> Settings:
     return Settings(

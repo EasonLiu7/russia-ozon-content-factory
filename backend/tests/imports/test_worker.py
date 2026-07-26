@@ -48,13 +48,7 @@ from app.modules.storage.models import (
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.types import ObjectStorage, original_object_key
 from tests.imports.conftest import MutableWorkerClock
-from tests.imports.test_create_import import _request_with_seeded_batch
-
-
-pytest_plugins = (
-    "tests.accounts.conftest",
-    "tests.imports.test_create_import",
-)
+from tests.imports.fixtures import request_with_seeded_batch
 
 NOW = datetime(2026, 7, 25, 12, 0, tzinfo=UTC)
 
@@ -89,7 +83,7 @@ def queued_job(
     response = client.post(
         "/api/v1/imports",
         headers={**auth_headers, "Idempotency-Key": "worker-job"},
-        json=_request_with_seeded_batch(client, valid_request),
+        json=request_with_seeded_batch(client, valid_request),
     )
     assert response.status_code == 201
     job_id = UUID(response.json()["id"])
@@ -966,7 +960,7 @@ def test_worker_reuses_existing_snapshot_for_a_second_confirmed_batch(
 ) -> None:
     assert import_service.run_job(job_id=queued_job.id, now=NOW).status is ImportJobStatus.SUCCEEDED
     batch_id = _clone_confirmed_batch(client=client, queued_job=queued_job)
-    request = _request_with_seeded_batch(client, valid_request)
+    request = request_with_seeded_batch(client, valid_request)
     request["upload_batch_id"] = str(batch_id)
     created = client.post(
         "/api/v1/imports",

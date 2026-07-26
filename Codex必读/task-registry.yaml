@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 10,
+  "revision": 12,
   "current_stage_id": "P0-S01",
   "current_main_task_id": "P0-S01-T06",
   "main_tasks": [
@@ -93,13 +93,16 @@
       "id": "P0-S01-T06",
       "parent_id": "P0-S01",
       "plan_path": "docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md",
-      "status": "实施中",
-      "status_updated_at": "2026-07-25T16:09:09Z",
+      "acceptance_path": "docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-26T11:18:01Z",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T06 scope" },
         { "from": "草拟中", "to": "待批准", "at": "2026-07-25T15:43:50Z", "evidence": "user:批准 T06 书面规格; implementation plan created for separate approval" },
         { "from": "待批准", "to": "已批准待实施", "at": "2026-07-25T16:07:52Z", "evidence": "user:批准 T06 实施计划，选择 1" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-25T16:09:09Z", "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01-t06 worktree" }
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-25T16:09:09Z", "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01-t06 worktree" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T11:18:00Z", "evidence": "WP01-WP08 implementation complete at git:52bc6a1; fifth isolated Hostinger gate passed with 545 passed and 14 Windows-controller skips; cleanup triple verified" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T11:18:01Z", "evidence": "WP09 local gates passed: backend 599 passed/80 classified skips, frontend audit/lint/test/build passed; independent final review PASS with no open Critical or Important; docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md" }
       ]
     }
   ]

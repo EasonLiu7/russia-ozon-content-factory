@@ -7,11 +7,11 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T05` 均已验收；`P0-S01-T06` 书面规格已批准，实施计划待批准
-- 当前分支：`codex/p0-s01`
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T05` 均已验收；`P0-S01-T06` 已完成实现、真实隔离集成验证和独立复审，当前为“已验证待验收”
+- 当前分支：`codex/p0-s01-t06`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、React 管理端壳、锁定依赖、七服务 Docker Compose 拓扑和 Caddy 同源入口。尚未实现 T06 导入任务编排、逐 SKU 制作配置和完整业务页面；不会调用 OpenAI 或写入 Ozon。
+当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、React 管理端壳、锁定依赖、八服务 Docker Compose 拓扑和 Caddy 同源入口。逐 SKU 制作配置和完整业务页面属于后续任务；当前不会调用 OpenAI 或写入 Ozon。
 
 ## P0 交付路线
 
@@ -31,6 +31,8 @@
 - 当前实施计划：[`docs/superpowers/plans/2026-07-18-第一阶段子阶段01-资料接收入库与SKU选择.md`](docs/superpowers/plans/2026-07-18-第一阶段子阶段01-资料接收入库与SKU选择.md)
 - 技术选型决策：[`docs/decisions/ADR-0001-首版技术栈与部署边界.md`](docs/decisions/ADR-0001-首版技术栈与部署边界.md)
 - 导入清单契约：[`docs/contracts/import-manifest.schema.json`](docs/contracts/import-manifest.schema.json)
+- T06 实施计划：[`docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md`](docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md)
+- T06 验证记录：[`docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md`](docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md)
 
 ## 安全红线
 
@@ -40,9 +42,9 @@
 - 未选择的 SKU 不进入模型任务，不产生模型调用费用。
 - 第一阶段不向 Ozon 生产账号写入任何数据。
 
-## 开始实施的前置条件
+## 当前验收与停止边界
 
-1. [x] 创建项目独立 GitHub Private 仓库并验证可见性为 `PRIVATE`。
-2. [x] 把 `Codex必读/06-当前阶段实施真源.md` 状态更新为“已批准实施”。
+1. [x] `P0-S01-T06` 实现与第五次 Hostinger 隔离门禁完成。
+2. [x] 本地全量门禁和独立复审完成，无未解决 Critical/Important。
 
-`P0-S01-T01` 至 `P0-S01-T05` 已全部验收。下一主任务是 `P0-S01-T06` 幂等导入 API 与异步 SKU 拆分；书面规格已批准，实施计划再次批准前不进入编码。
+`P0-S01-T01` 至 `P0-S01-T05` 已全部验收。`P0-S01-T06` 已验证待验收；用户验收前停止，不进入 `P0-S01-T07`，不部署 VPS，也不向 Ozon 写入数据。
