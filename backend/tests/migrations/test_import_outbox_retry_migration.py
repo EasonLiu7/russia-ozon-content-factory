@@ -120,16 +120,18 @@ def test_claim_due_dispatches_persists_past_integer_limit_without_batch_rollback
                 )
             assert {item.id for item in claimed} == {first_id, second_id}
 
-        persisted = dict(
-            migrated_connection.execute(
-                text(
-                    """SELECT id, attempt_count
-                    FROM import_dispatch_outbox
-                    WHERE id IN (:first_id, :second_id)"""
-                ),
-                {"first_id": first_id, "second_id": second_id},
-            )
-        )
+        persisted_rows = migrated_connection.execute(
+            text(
+                """SELECT id, attempt_count
+                FROM import_dispatch_outbox
+                WHERE id IN (:first_id, :second_id)"""
+            ),
+            {"first_id": first_id, "second_id": second_id},
+        ).tuples().all()
+        persisted = {
+            dispatch_id: attempt_count
+            for dispatch_id, attempt_count in persisted_rows
+        }
         assert persisted == {
             first_id: 2_147_483_648,
             second_id: 8,
