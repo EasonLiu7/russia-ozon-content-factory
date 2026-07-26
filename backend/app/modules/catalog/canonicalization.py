@@ -396,8 +396,8 @@ def _asset_sort_key(asset: dict[str, object]) -> tuple[object, ...]:
     width_key = (0, 0) if asset.get("width_px") is None else (1, asset["width_px"])
     height_key = (0, 0) if asset.get("height_px") is None else (1, asset["height_px"])
     return (
-        asset["sha256"], asset["kind"], asset["content_type"], asset["byte_size"],
-        width_key, height_key, _encoded(asset),
+        asset["kind"], asset["content_type"], asset["byte_size"], width_key,
+        height_key, asset["sha256"], _encoded(asset),
     )
 
 
@@ -410,7 +410,10 @@ def _semantic_projection(persisted: dict[str, object]) -> dict[str, object]:
     assert isinstance(source, dict) and isinstance(product, dict)
     assert isinstance(skus, list) and isinstance(assets, list) and isinstance(videos, list)
 
-    asset_sha_by_client = {asset["client_id"]: asset["sha256"] for asset in assets}
+    asset_content_identity_by_client = {
+        asset["client_id"]: (asset["sha256"], asset["content_type"])
+        for asset in assets
+    }
     semantic_assets = [
         {key: value for key, value in asset.items()
          if key in {"kind", "sha256", "content_type", "byte_size", "width_px", "height_px"}}
@@ -425,7 +428,13 @@ def _semantic_projection(persisted: dict[str, object]) -> dict[str, object]:
                 if key not in {"attributes", "asset_client_ids"}}
         item["attributes"] = _semantic_attributes(attributes)
         try:
-            item["asset_sha256s"] = sorted(asset_sha_by_client[client_id] for client_id in client_ids)
+            item["asset_content_identities"] = [
+                {"sha256": sha256, "content_type": content_type}
+                for sha256, content_type in sorted(
+                    asset_content_identity_by_client[client_id]
+                    for client_id in client_ids
+                )
+            ]
         except KeyError as error:
             raise CatalogManifestError() from error
         semantic_skus.append(item)

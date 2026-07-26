@@ -236,6 +236,32 @@ def test_storage_request_models_reject_extra_fields(api) -> None:
     assert "raw-credential-must-not-be-echoed" not in create_response.text
 
 
+def test_create_rejects_duplicate_content_identity_without_echoing_item_values(api) -> None:
+    client, _factory = api
+    duplicate = _declaration()
+    duplicate.update(
+        {
+            "client_id": "private-duplicate-client",
+            "filename": "private-duplicate-name.jpg",
+        }
+    )
+
+    response = client.post(
+        "/api/v1/storage/upload-batches",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "duplicate-content-api"},
+        json={"supplier_product_id": "123456", "items": [_declaration(), duplicate]},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "REQUEST_VALIDATION_FAILED",
+        "message": "请求参数无效",
+    }
+    assert "private-duplicate-client" not in response.text
+    assert "private-duplicate-name.jpg" not in response.text
+    assert SHA256 not in response.text
+
+
 @pytest.mark.parametrize(
     ("mutate", "expected_code"),
     [

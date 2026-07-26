@@ -3,7 +3,10 @@ from typing import Callable
 
 import pytest
 
-from app.modules.catalog.canonicalization import semantic_manifest_digest
+from app.modules.catalog.canonicalization import (
+    canonicalize_manifest,
+    semantic_manifest_digest,
+)
 
 
 def manifest_fixture(*, captured_at: str = "2026-07-20T01:00:00Z",
@@ -78,7 +81,7 @@ def test_asset_kind_change_changes_digest() -> None:
 
 def test_semantic_digest_has_a_fixed_cross_runtime_vector() -> None:
     assert semantic_manifest_digest(manifest_fixture()) == (
-        "42220dea64e496a89894c6a43de801904dff3dac1a8f67661f483c541870902a"
+        "73546e20b908ecb584c2ec59ee6c60527ccfc4da3c8ba258987cc5271622b397"
     )
 
 
@@ -127,15 +130,33 @@ def test_explicit_sku_asset_mapping_change_changes_digest() -> None:
     assert semantic_manifest_digest(baseline) != semantic_manifest_digest(changed)
 
 
+def test_sku_mapping_content_type_change_changes_digest() -> None:
+    baseline = manifest_fixture()
+    assets = baseline["assets"]
+    assert isinstance(assets, list)
+    first_asset, second_asset = assets
+    second_asset["sha256"] = first_asset["sha256"]
+    skus = baseline["skus"]
+    assert isinstance(skus, list)
+    skus[0]["asset_client_ids"] = ["img-red"]
+    changed = deepcopy(baseline)
+    changed["skus"][0]["asset_client_ids"] = ["img-blue"]
+
+    assert semantic_manifest_digest(baseline) != semantic_manifest_digest(changed)
+
+
 def test_optional_asset_dimensions_have_a_total_deterministic_sort_order() -> None:
     manifest = manifest_fixture()
     second_asset = manifest["assets"][1]
     first_asset = manifest["assets"][0]
-    for field in ("sha256", "kind", "byte_size"):
+    for field in ("kind", "content_type", "byte_size"):
         second_asset[field] = first_asset[field]
+    second_asset["sha256"] = "c" * 64
     second_asset.pop("width_px")
     second_asset.pop("height_px")
 
-    digest = semantic_manifest_digest(manifest)
+    canonical = canonicalize_manifest(manifest)
+    assets = canonical.persisted["assets"]
+    assert isinstance(assets, list)
 
-    assert len(digest) == 64
+    assert [asset["client_id"] for asset in assets] == ["img-blue", "img-red"]
