@@ -42,9 +42,13 @@ from tests.imports import test_worker as worker_test_support
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CONTAINER_SCRIPT = REPOSITORY_ROOT / "scripts" / "验证-T06-容器集成.ps1"
+controller_only = pytest.mark.skipif(
+    os.name != "nt",
+    reason="Windows controller and PowerShell repository probe",
+)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
+@controller_only
 def test_container_integration_script_exposes_a_no_network_safety_probe() -> None:
     completed = subprocess.run(
         [
@@ -68,7 +72,7 @@ def test_container_integration_script_exposes_a_no_network_safety_probe() -> Non
     assert "ozon-t06-verify-" in completed.stdout
 
 
-@pytest.mark.skipif(os.name != "nt", reason="PowerShell safety probe runs on the controller")
+@controller_only
 def test_container_integration_script_rejects_a_production_path_before_network() -> None:
     completed = subprocess.run(
         [
@@ -93,6 +97,7 @@ def test_container_integration_script_rejects_a_production_path_before_network()
     assert "ISOLATION_GUARD_REJECTED" in f"{completed.stdout}\n{completed.stderr}"
 
 
+@controller_only
 def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
 
@@ -109,6 +114,7 @@ def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None
         assert marker in content
 
 
+@controller_only
 def test_native_wall_clock_probe_terminates_held_process_without_leaking_output() -> None:
     started = time.monotonic()
     completed = subprocess.run(
@@ -131,6 +137,7 @@ def test_native_wall_clock_probe_terminates_held_process_without_leaking_output(
     assert "probe-secret-must-not-leak" not in combined
 
 
+@controller_only
 def test_native_invoker_rejects_every_non_whitelisted_executable_before_start() -> None:
     completed = subprocess.run(
         [
@@ -151,6 +158,7 @@ def test_native_invoker_rejects_every_non_whitelisted_executable_before_start() 
     assert "forbidden-executable-started" not in combined
 
 
+@controller_only
 def test_whitelisted_git_propagates_zero_and_controlled_nonzero_exit_codes() -> None:
     completed = subprocess.run(
         [
@@ -172,6 +180,7 @@ def test_whitelisted_git_propagates_zero_and_controlled_nonzero_exit_codes() -> 
     assert "COMMAND_EXIT_CODE=128" in combined
 
 
+@controller_only
 def test_native_invoker_has_no_pid_or_tree_termination_mechanism() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
 
@@ -190,6 +199,7 @@ def test_native_invoker_has_no_pid_or_tree_termination_mechanism() -> None:
     assert "$process.WaitForExit(2000)" in content
 
 
+@controller_only
 def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
 
@@ -224,6 +234,7 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
         assert f"cat > '$remoteDirectory/{target}'" in content
 
 
+@controller_only
 def test_ssh_upload_guard_allows_only_three_targets_in_the_current_run() -> None:
     completed = subprocess.run(
         [
@@ -254,6 +265,7 @@ def test_ssh_upload_guard_allows_only_three_targets_in_the_current_run() -> None
     assert "SSH_UPLOAD_GUARD_REJECTED_NON_RUN_TARGET" in combined
 
 
+@controller_only
 def test_stdin_remote_command_executes_binary_payload_without_consuming_stdin() -> None:
     completed = subprocess.run(
         [
@@ -279,6 +291,7 @@ def test_stdin_remote_command_executes_binary_payload_without_consuming_stdin() 
     assert "LOCAL_TCP_SSH_CLIENT_WRITE_OBSERVED" in combined
 
 
+@controller_only
 def test_cleanup_command_is_exact_and_has_no_local_command_substitution() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
     assert "$(basename" not in content
@@ -306,6 +319,7 @@ def test_cleanup_command_is_exact_and_has_no_local_command_substitution() -> Non
     assert "CLEANUP_COMMAND_REMOTE_EXECUTION_VERIFIED" in combined
 
 
+@controller_only
 def test_ssh_stdin_probe_preserves_nul_eof_and_exit_code_propagation() -> None:
     completed = subprocess.run(
         [
@@ -332,6 +346,7 @@ def test_ssh_stdin_probe_preserves_nul_eof_and_exit_code_propagation() -> None:
     assert "SSH_STDIN_EXIT_CODE_NONZERO_VERIFIED" in combined
 
 
+@controller_only
 def test_ssh_upload_timeout_terminates_held_local_ssh_without_output_leak() -> None:
     started = time.monotonic()
     completed = subprocess.run(
@@ -362,6 +377,7 @@ def test_ssh_upload_timeout_terminates_held_local_ssh_without_output_leak() -> N
     assert "probe-secret-must-not-leak" not in combined
 
 
+@controller_only
 def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
     completed = subprocess.run(
         [
