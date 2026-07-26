@@ -220,13 +220,19 @@ def test_sku_context_locks_only_the_sku_and_get_context_does_not_lock(session: S
         assert ProductionRepository(session).sku_context(
             account_id=OWNER_ID, sku_id=SKU_A_ID, for_update=True
         ) is not None
-        lock_sql = str(statements.pop().compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
+        assert len(statements) == 2
+        lock_sql = str(statements[0].compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
+        context_sql = str(statements[1].compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
         assert "FOR UPDATE OF skus" in lock_sql
+        assert "LEFT OUTER JOIN sku_production_configs" not in lock_sql
+        assert "FOR UPDATE" not in context_sql
+        statements.clear()
 
         assert ProductionRepository(session).sku_context(
             account_id=OWNER_ID, sku_id=SKU_A_ID, for_update=False
         ) is not None
-        get_sql = str(statements.pop().compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
+        assert len(statements) == 1
+        get_sql = str(statements[0].compile(dialect=postgresql.dialect()))  # type: ignore[attr-defined]
         assert "FOR UPDATE" not in get_sql
     finally:
         remove(session, "do_orm_execute", record_statement)

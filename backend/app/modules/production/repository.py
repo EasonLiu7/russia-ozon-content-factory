@@ -43,9 +43,18 @@ class ProductionRepository:
     def sku_context(
         self, *, account_id: UUID, sku_id: UUID, for_update: bool
     ) -> SkuContext | None:
-        statement = self._context_statement(account_id=account_id).where(Sku.id == sku_id)
         if for_update:
-            statement = statement.with_for_update(of=Sku)
+            locked_sku_id = self._session.scalar(
+                select(Sku.id)
+                .where(
+                    Sku.account_id == account_id,
+                    Sku.id == sku_id,
+                )
+                .with_for_update(of=Sku)
+            )
+            if locked_sku_id is None:
+                return None
+        statement = self._context_statement(account_id=account_id).where(Sku.id == sku_id)
         row = self._session.execute(statement).one_or_none()
         return None if row is None else self._context_from_row(row)
 
