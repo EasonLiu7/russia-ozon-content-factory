@@ -203,9 +203,14 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
     assert "$process.StandardInput.Close()" in upload
     assert "Stop-HeldProcessAtDeadline -Process $process" in upload
     assert "$copyTask = $null" in upload
+    assert "$outputTask = $null" in upload
+    assert "$errorTask = $null" in upload
     assert "Complete-SshUploadCopyTask" in upload
+    assert "Complete-SshUploadReadTask" in upload
     assert "$CopyTask.Wait(2000)" in content
     assert "SSH_UPLOAD_COPY_TERMINATION_FAILED" in content
+    assert "SSH_UPLOAD_READ_TASK_TERMINATION_FAILED" in content
+    assert "$deferredError" in upload
     assert "$Process.WaitForExit(2000)" in content
     assert "Get-SshUploadRemoteCommand -Label $Label" in upload
     assert "-Directory $remoteDirectory" in content
@@ -244,6 +249,7 @@ def test_ssh_upload_guard_allows_only_three_targets_in_the_current_run() -> None
         "upload-isolated-compose",
     ):
         assert f"SSH_UPLOAD_GUARD_ALLOWED={label}" in combined
+        assert f"SSH_UPLOAD_GUARD_COMMAND_VERIFIED={label}" in combined
     assert "SSH_UPLOAD_GUARD_REJECTED_NON_RUN_TARGET" in combined
 
 
@@ -298,6 +304,8 @@ def test_ssh_upload_timeout_terminates_held_local_ssh_without_output_leak() -> N
     assert elapsed < 8
     assert "SSH_UPLOAD_HELD_PROCESS_TERMINATED" in combined
     assert "COPY_TASK_TERMINATION_VERIFIED" in combined
+    assert "READ_TASK_TERMINATION_VERIFIED" in combined
+    assert "SSH_UPLOAD_PRIMARY_TIMEOUT_PRESERVED" in combined
     assert "probe-secret-must-not-leak" not in combined
 
 

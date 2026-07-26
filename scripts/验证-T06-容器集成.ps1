@@ -277,6 +277,39 @@ function Complete-SshUploadCopyTask {
     return "completed"
 }
 
+function Complete-SshUploadReadTask {
+    param(
+        [Parameter(Mandatory = $true)][Threading.Tasks.Task]$ReadTask,
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)]
+        [ValidateSet("stdout", "stderr")]
+        [string]$StreamName
+    )
+
+    $completed = $false
+    try {
+        $completed = $ReadTask.Wait(2000)
+    } catch {
+        [void]$ReadTask.Exception
+        $completed = $ReadTask.IsCompleted
+    }
+    if (-not $completed -or -not $ReadTask.IsCompleted) {
+        throw "SSH_UPLOAD_READ_TASK_TERMINATION_FAILED:${Label}:${StreamName}"
+    }
+    try {
+        [void]$ReadTask.GetAwaiter().GetResult()
+    } catch {
+        [void]$ReadTask.Exception
+    }
+    if ($ReadTask.IsFaulted) {
+        return "faulted"
+    }
+    if ($ReadTask.IsCanceled) {
+        return "canceled"
+    }
+    return "completed"
+}
+
 function Get-SshUploadRemoteCommand {
     param(
         [Parameter(Mandatory = $true)]
@@ -303,6 +336,7 @@ function Get-SshUploadRemoteCommand {
             "umask 077; cat > '$remoteDirectory/.wp08-compose.yaml'"
         }
     }
+    return $remoteCommand
 }
 
 function Invoke-SshUpload {
@@ -339,7 +373,12 @@ function Invoke-SshUpload {
     $processStarted = $false
     $sourceStream = $null
     $copyTask = $null
+    $outputTask = $null
+    $errorTask = $null
     $standardInputClosed = $false
+    $deferredError = $null
+    $cleanupErrors = New-Object Collections.ArrayList
+    $finalizationErrors = New-Object Collections.ArrayList
     $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
     try {
         $startInfo = New-Object Diagnostics.ProcessStartInfo
@@ -399,8 +438,7 @@ function Invoke-SshUpload {
             throw "$Label failed with exit code $($process.ExitCode)"
         }
     } catch {
-        $caughtError = $_
-        $cleanupErrors = New-Object Collections.ArrayList
+        $deferredError = $_
         if ($processStarted) {
             try {
                 Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
@@ -418,19 +456,31 @@ function Invoke-SshUpload {
                 [void]$cleanupErrors.Add($_.Exception.Message)
             }
         }
-        if ($cleanupErrors.Count -gt 0) {
-            throw (
-                "SSH_UPLOAD_CLEANUP_FAILED:${Label}:" +
-                ($cleanupErrors -join "|")
+        foreach (
+            $readTaskDescriptor in @(
+                [PSCustomObject]@{
+                    Task = $outputTask
+                    Name = "stdout"
+                },
+                [PSCustomObject]@{
+                    Task = $errorTask
+                    Name = "stderr"
+                }
             )
+        ) {
+            if ($null -ne $readTaskDescriptor.Task) {
+                try {
+                    $readTerminationStatus = Complete-SshUploadReadTask `
+                        -ReadTask $readTaskDescriptor.Task `
+                        -Label $Label `
+                        -StreamName $readTaskDescriptor.Name
+                    [void]$readTerminationStatus
+                } catch {
+                    [void]$cleanupErrors.Add($_.Exception.Message)
+                }
+            }
         }
-        if ($caughtError.Exception.Message -eq "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label") {
-            Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
-            throw "NATIVE_PROCESS_TIMEOUT:$Label"
-        }
-        throw $caughtError
     } finally {
-        $finalizationErrors = New-Object Collections.ArrayList
         if ($processStarted -and -not $standardInputClosed) {
             try {
                 $process.StandardInput.Close()
@@ -458,12 +508,38 @@ function Invoke-SshUpload {
                 )
             }
         }
-        if ($finalizationErrors.Count -gt 0) {
+    }
+
+    if ($null -ne $deferredError) {
+        $isTimeout = (
+            $deferredError.Exception.Message -eq
+            "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label"
+        )
+        $primaryMessage = if ($isTimeout) {
+            "NATIVE_PROCESS_TIMEOUT:$Label"
+        } else {
+            $deferredError.Exception.Message
+        }
+        $allClosureErrors = @($cleanupErrors) + @($finalizationErrors)
+        if ($allClosureErrors.Count -gt 0) {
             throw (
-                "SSH_UPLOAD_FINALIZATION_FAILED:${Label}:" +
-                ($finalizationErrors -join "|")
+                "$primaryMessage|PRIMARY_ERROR_ID=" +
+                "$($deferredError.FullyQualifiedErrorId)|" +
+                "SSH_UPLOAD_CLOSURE_ERRORS=" +
+                ($allClosureErrors -join "|")
             )
         }
+        if ($isTimeout) {
+            Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
+            throw $primaryMessage
+        }
+        throw $deferredError
+    }
+    if ($finalizationErrors.Count -gt 0) {
+        throw (
+            "SSH_UPLOAD_FINALIZATION_FAILED:${Label}:" +
+            ($finalizationErrors -join "|")
+        )
     }
 }
 
@@ -649,6 +725,9 @@ function Invoke-InternalHeldSshTimeoutProbe {
     $sourceStream = $null
     $copyTask = $null
     $copyWasPendingAtDeadline = $false
+    $outputTask = $null
+    $errorTask = $null
+    $readTasksWerePendingAtDeadline = $false
     $standardInputClosed = $false
     $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
     try {
@@ -722,6 +801,12 @@ function Invoke-InternalHeldSshTimeoutProbe {
     } catch {
         $caughtError = $_
         $cleanupErrors = New-Object Collections.ArrayList
+        if ($null -ne $outputTask -and $null -ne $errorTask) {
+            $readTasksWerePendingAtDeadline = (
+                -not $outputTask.IsCompleted -and
+                -not $errorTask.IsCompleted
+            )
+        }
         if ($processStarted) {
             try {
                 Stop-HeldProcessAtDeadline `
@@ -741,6 +826,30 @@ function Invoke-InternalHeldSshTimeoutProbe {
                 [void]$cleanupErrors.Add($_.Exception.Message)
             }
         }
+        foreach (
+            $readTaskDescriptor in @(
+                [PSCustomObject]@{
+                    Task = $outputTask
+                    Name = "stdout"
+                },
+                [PSCustomObject]@{
+                    Task = $errorTask
+                    Name = "stderr"
+                }
+            )
+        ) {
+            if ($null -ne $readTaskDescriptor.Task) {
+                try {
+                    $readTerminationStatus = Complete-SshUploadReadTask `
+                        -ReadTask $readTaskDescriptor.Task `
+                        -Label "internal-ssh-timeout-probe" `
+                        -StreamName $readTaskDescriptor.Name
+                    [void]$readTerminationStatus
+                } catch {
+                    [void]$cleanupErrors.Add($_.Exception.Message)
+                }
+            }
+        }
         if ($cleanupErrors.Count -gt 0) {
             throw (
                 "INTERNAL_SSH_PROBE_CLEANUP_FAILED:" +
@@ -754,7 +863,12 @@ function Invoke-InternalHeldSshTimeoutProbe {
             if (-not $copyWasPendingAtDeadline) {
                 throw "INTERNAL_SSH_COPY_COMPLETED_BEFORE_DEADLINE"
             }
+            if (-not $readTasksWerePendingAtDeadline) {
+                throw "INTERNAL_SSH_READ_TASK_COMPLETED_BEFORE_DEADLINE"
+            }
             Write-Host "COPY_TASK_TERMINATION_VERIFIED"
+            Write-Host "READ_TASK_TERMINATION_VERIFIED"
+            Write-Host "SSH_UPLOAD_PRIMARY_TIMEOUT_PRESERVED"
             return
         }
         throw $caughtError
@@ -887,8 +1001,35 @@ try {
                 "upload-isolated-compose"
             )
         ) {
-            [void](Get-SshUploadRemoteCommand -Label $uploadLabel)
+            $expectedTarget = switch ($uploadLabel) {
+                "upload-tracked-source" { "source.tar" }
+                "upload-temporary-environment" { ".wp08.env" }
+                "upload-isolated-compose" { ".wp08-compose.yaml" }
+            }
+            $expectedCommand = (
+                "umask 077; cat > '$remoteDirectory/$expectedTarget'"
+            )
+            $resolvedCommand = Get-SshUploadRemoteCommand -Label $uploadLabel
+            if (
+                [string]::IsNullOrWhiteSpace($resolvedCommand) -or
+                $resolvedCommand -ne $expectedCommand
+            ) {
+                throw "SSH_UPLOAD_GUARD_COMMAND_INVALID:$uploadLabel"
+            }
+            $boundedCommand = New-BoundedRemoteCommand `
+                -Command $resolvedCommand `
+                -RemoteTimeoutSeconds 17
+            if ($boundedCommand -notmatch '^printf %s ([A-Za-z0-9+/=]+) \|') {
+                throw "SSH_UPLOAD_BOUNDED_COMMAND_INVALID:$uploadLabel"
+            }
+            $decodedCommand = [Text.Encoding]::UTF8.GetString(
+                [Convert]::FromBase64String($Matches[1])
+            )
+            if ($decodedCommand -ne $expectedCommand) {
+                throw "SSH_UPLOAD_BOUNDED_TARGET_INVALID:$uploadLabel"
+            }
             Write-Host "SSH_UPLOAD_GUARD_ALLOWED=$uploadLabel"
+            Write-Host "SSH_UPLOAD_GUARD_COMMAND_VERIFIED=$uploadLabel"
         }
         $originalRemoteDirectory = $remoteDirectory
         try {
