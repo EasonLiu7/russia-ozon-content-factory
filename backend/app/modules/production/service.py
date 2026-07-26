@@ -5,7 +5,7 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -70,6 +70,7 @@ class ConfigView:
     dimension_evidence_digest: str | None
     requires_revalidation: bool
     blockers: tuple[str, ...]
+    insufficient_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +85,10 @@ class BatchItemResult:
     result: ConfigureResult | None
     error_code: str | None
     current_version: int | None
+
+    @property
+    def status(self) -> Literal["SUCCEEDED", "FAILED"]:
+        return "SUCCEEDED" if self.result is not None else "FAILED"
 
     @classmethod
     def failed(cls, sku_id: UUID, error: ProductionServiceError) -> BatchItemResult:
@@ -561,6 +566,7 @@ def _config_view(
             dimension_evidence_digest=None,
             requires_revalidation=False,
             blockers=(),
+            insufficient_reason=None,
         )
     quantities = ImageQuantities(
         main=config.main_count,
@@ -593,6 +599,7 @@ def _config_view(
         dimension_evidence_digest=config.dimension_evidence_digest,
         requires_revalidation=requires_revalidation,
         blockers=(_DIMENSION_EVIDENCE_STALE,) if requires_revalidation else (),
+        insufficient_reason=config.insufficient_reason,
     )
 
 
@@ -645,6 +652,7 @@ def _result_payload(result: ConfigureResult) -> dict[str, object]:
         "version": config.version,
         "selection_status": config.selection_status.value,
         "quantities": _quantities_payload(config.quantities),
+        "insufficient_reason": config.insufficient_reason,
         "dimension_evidence_snapshot_id": (
             None
             if config.dimension_evidence_snapshot_id is None
@@ -662,6 +670,7 @@ def _batch_result_payload(result: BatchConfigureResult) -> dict[str, object]:
         "items": [
             {
                 "sku_id": str(item.sku_id),
+                "status": item.status,
                 "result": None if item.result is None else _result_payload(item.result),
                 "error_code": item.error_code,
                 "current_version": item.current_version,
@@ -692,10 +701,11 @@ def _replay_batch_command(
         if not isinstance(raw_item, Mapping):
             raise RuntimeError("stored production command response is invalid")
         raw_result = raw_item.get("result")
+        raw_status = raw_item.get("status")
         raw_error_code = raw_item.get("error_code")
         raw_current_version = raw_item.get("current_version")
         if raw_result is None:
-            if not isinstance(raw_error_code, str):
+            if raw_status != "FAILED" or not isinstance(raw_error_code, str):
                 raise RuntimeError("stored production command response is invalid")
             if raw_current_version is not None and (
                 not isinstance(raw_current_version, int) or isinstance(raw_current_version, bool)
@@ -710,7 +720,12 @@ def _replay_batch_command(
                 )
             )
             continue
-        if not isinstance(raw_result, Mapping) or raw_error_code is not None or raw_current_version is not None:
+        if (
+            raw_status != "SUCCEEDED"
+            or not isinstance(raw_result, Mapping)
+            or raw_error_code is not None
+            or raw_current_version is not None
+        ):
             raise RuntimeError("stored production command response is invalid")
         items.append(
             BatchItemResult(
@@ -744,6 +759,7 @@ def _result_from_payload(response_json: Mapping[str, object]) -> ConfigureResult
                 package=_required_int(quantities, "package"),
                 comparison=_required_int(quantities, "comparison"),
             ),
+            insufficient_reason=_optional_str(response_json, "insufficient_reason"),
             dimension_evidence_snapshot_id=(
                 None if snapshot_id is None else UUID(_required_str(response_json, "dimension_evidence_snapshot_id"))
             ),

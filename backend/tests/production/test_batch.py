@@ -113,9 +113,12 @@ def test_configure_batch_keeps_order_and_isolates_expected_item_failures(engine:
 
     assert [item.sku_id for item in result.items] == list(SKU_IDS)
     assert result.items[0].error_code == ProductionErrorCode.VERSION_CONFLICT.value
+    assert result.items[0].status == "FAILED"
     assert result.items[0].current_version == 1
     assert result.items[1].error_code == ProductionErrorCode.DIMENSION_EVIDENCE_REQUIRED.value
+    assert result.items[1].status == "FAILED"
     assert result.items[2].result is not None
+    assert result.items[2].status == "SUCCEEDED"
     with sessionmaker(bind=engine, expire_on_commit=False)() as inspect:
         assert inspect.scalars(select(SkuProductionConfig)).all()[0].sku_id == SKU_IDS[0]
         assert [config.sku_id for config in inspect.scalars(select(SkuProductionConfig)).all()] == [
@@ -247,18 +250,36 @@ def test_batch_api_returns_ordered_partial_success(engine: object, test_settings
         capabilities=frozenset({"sku:configure"}),
     )
 
+    request_items = [_request_item(sku_id) for sku_id in SKU_IDS]
+    request_items[1]["quantities"] = {
+        "main": 10,
+        "scene": 10,
+        "benefit": 10,
+        "dimension": 0,
+        "usage": 1,
+        "package": 0,
+        "comparison": 0,
+    }
+
     with TestClient(application, raise_server_exceptions=True) as client:
         response = client.post(
             "/api/v1/skus/batch-production-config",
             headers={"Origin": "http://127.0.0.1:5173", "Idempotency-Key": "batch-api"},
-            json={"items": [_request_item(sku_id) for sku_id in SKU_IDS]},
+            json={"items": request_items},
         )
 
     assert response.status_code == 200
     assert [item["sku_id"] for item in response.json()["items"]] == [
         str(sku_id) for sku_id in SKU_IDS
     ]
-    assert all(item["result"]["version"] == 1 for item in response.json()["items"])
+    items = response.json()["items"]
+    assert [item["status"] for item in items] == ["SUCCEEDED", "FAILED", "SUCCEEDED"]
+    assert items[0]["result"]["version"] == 1
+    assert items[0]["error_code"] is None
+    assert items[1]["result"] is None
+    assert items[1]["error_code"] == "SKU_CONFIG_TOTAL_LIMIT_EXCEEDED"
+    assert items[2]["result"]["version"] == 1
+    assert items[2]["error_code"] is None
 
 
 def test_configure_batch_rolls_back_all_writes_when_outer_flush_fails(engine: object) -> None:

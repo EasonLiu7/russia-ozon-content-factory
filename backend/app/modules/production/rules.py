@@ -109,8 +109,10 @@ def validate_target(
             raise ProductionRuleError(ProductionErrorCode.DIMENSION_EVIDENCE_REQUIRED)
         return ValidatedProductionTarget(target.status, target.quantities, None, evidence, False)
     if target.status is ProductionSelectionStatus.INSUFFICIENT_DATA:
-        if reason is None or not 1 <= len(reason) <= 500:
+        if reason is None:
             raise ProductionRuleError(ProductionErrorCode.INSUFFICIENT_REASON_REQUIRED)
+        if len(reason) > 500:
+            raise ProductionRuleError(ProductionErrorCode.SELECTION_INVALID)
         return ValidatedProductionTarget(
             target.status, ImageQuantities(), reason, None, target.quantities.total > 0
         )

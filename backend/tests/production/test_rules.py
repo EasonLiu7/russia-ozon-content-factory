@@ -107,6 +107,20 @@ def test_insufficient_data_requires_a_reason() -> None:
     assert result.value.code is ProductionErrorCode.INSUFFICIENT_REASON_REQUIRED
 
 
+def test_insufficient_data_rejects_normalized_reason_over_five_hundred() -> None:
+    with pytest.raises(ProductionRuleError) as result:
+        validate_target(
+            target=ProductionTarget(
+                ProductionSelectionStatus.INSUFFICIENT_DATA,
+                ImageQuantities(),
+                insufficient_reason=f"  {'x' * 501}  ",
+            ),
+            eligibility=SkuEligibility.available(),
+            evidence=None,
+        )
+    assert result.value.code is ProductionErrorCode.SELECTION_INVALID
+
+
 @pytest.mark.parametrize(
     "status",
     [ProductionSelectionStatus.PENDING, ProductionSelectionStatus.SELECTED],

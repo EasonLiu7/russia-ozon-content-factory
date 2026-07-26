@@ -3,7 +3,7 @@ type: acceptance-record
 stage_id: P0-S01
 main_task_id: P0-S01-T07
 status: 已验证待验收
-verified_at: 2026-07-26T17:27:54Z
+verified_at: 2026-07-26T17:52:52Z
 risk_level: L3
 executor: Codex
 ---
@@ -12,7 +12,7 @@ executor: Codex
 
 ## 结论
 
-`P0-S01-T07` 已完成 final fix round 1 的实现与新鲜本地验证，状态按 `blocked_from` 恢复为“已验证待验收”。整分支最终审查曾发现规格第 13 节错误码契约 P1；本轮已修正并补齐 RED→GREEN 证据，但尚待新的整分支复审，本文不声称最终审查通过。
+`P0-S01-T07` 已完成 final fix round 2 的实现与新鲜本地验证，状态按 `blocked_from` 恢复为“已验证待验收”。本轮修正严格整数请求、完整资料不足原因响应与 batch item status，并补齐 RED→GREEN 证据；尚待新的整分支复审，本文不声称最终审查通过。
 
 本任务只实现后端领域、数据库与 API。T08 中文页面未开始；未创建 Celery 任务，未调用 OpenAI、1688 或 Ozon，未执行正式 VPS 发布或生产数据迁移。
 
@@ -25,7 +25,7 @@ executor: Codex
 | `uv lock --check` | 0 | 解析并核对 67 个包 |
 | `uv run ruff check .` | 0 | All checks passed |
 | `uv run mypy app` | 0 | 58 个源码文件无问题 |
-| `uv run pytest -q -p no:cacheprovider -rs` | 0 | 699 passed，0 failed，90 skipped |
+| `uv run pytest -q -p no:cacheprovider -rs` | 0 | 750 passed，0 failed，90 skipped |
 | `uv run alembic upgrade head --sql` | 0 | 生成至 `0008_sku_production_configs` 的离线 PostgreSQL DDL |
 | `npm.cmd audit --audit-level=low` | 0 | 0 vulnerabilities |
 | `npm.cmd run lint` | 0 | TypeScript 无错误 |
@@ -65,9 +65,16 @@ executor: Codex
 
 单类非整数或不在 `0..10` 返回 `SKU_CONFIG_QUANTITY_INVALID`；`SELECTED` 总数不在 `1..30` 返回 `SKU_CONFIG_TOTAL_LIMIT_EXCEEDED`；非 `INSUFFICIENT_DATA` 状态携带原因返回 `SKU_CONFIG_SELECTION_INVALID`。单项 API 将领域错误映射为 `422`，`NOT_FOUND` 映射为 `404`，版本与幂等冲突映射为 `409`；batch 保留逐项错误码。首轮聚焦 RED 为 `6 failed, 33 passed`；补充 `SELECTED` 原因组合 RED 为 `1 failed, 14 passed`。最终 rules/service/API/batch/eligibility 回归 `61 passed`，完整 production 回归 `97 passed, 9 skipped`。
 
+### Final fix round 2 公开 API 契约
+
+- 七类数量和单项/batch 的 `expected_version` 对 `true`、字符串 `"1"`、浮点 `1.0` 严格返回通用 `422 detail`，不泄漏 `SKU_CONFIG_*` 或内部 `_PRODUCTION_*` 码；领域层严格校验继续保留。
+- `insufficient_reason` 在请求边界先 trim；规范化后 500 字符接受，501 字符返回 `422 SKU_CONFIG_SELECTION_INVALID`。PATCH、GET 和幂等重放返回规范化后的当前原因，其他状态返回 `null`。
+- batch 每项返回规格字段 `status: SUCCEEDED | FAILED`；成功项有 `result`、失败项有 `error_code`，顺序、部分成功和 total31 逐项失败保持不变。
+- 有效 RED 为 `55 failed, 36 passed`；首轮 GREEN 修正测试自身版本冲突设置后，最终聚焦 `91 passed`。production `148 passed, 9 skipped`，backend 全量 `750 passed, 90 skipped`；前端 lint、1 项测试和构建通过。
+
 ## 独立代码复审
 
-WP08 修复后复审曾通过；其后的整分支最终审查发现规格第 13 节错误码契约 P1，本轮已修复并完成上述新鲜验证。修复后的整分支仍需再次独立复审，复审结论尚未产生。
+round 2 前的整分支复审发现两个公开 API 契约 P1，本轮已修复并完成上述新鲜验证。修复后的整分支仍需再次独立复审，复审结论尚未产生。
 
 ## 已知限制、回滚与停止边界
 

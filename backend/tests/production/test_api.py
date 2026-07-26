@@ -35,6 +35,15 @@ SKU_ID = UUID(int=301)
 OTHER_SKU_ID = UUID(int=302)
 SNAPSHOT_ID = UUID(int=401)
 OTHER_SNAPSHOT_ID = UUID(int=402)
+QUANTITY_FIELDS = (
+    "main",
+    "scene",
+    "benefit",
+    "dimension",
+    "usage",
+    "package",
+    "comparison",
+)
 
 
 @pytest.fixture()
@@ -85,6 +94,7 @@ def test_get_product_skus_returns_minimal_current_configuration(api_client: Test
             "version": 0,
             "selection_status": "PENDING",
             "quantities": _quantities(),
+            "insufficient_reason": None,
             "requires_revalidation": False,
             "blockers": [],
             "dimension_evidence_status": "NOT_REQUIRED",
@@ -152,6 +162,7 @@ def test_patch_production_config_creates_config_and_returns_version_one(
         "version": 1,
         "selection_status": "SELECTED",
         "quantities": _quantities(main=1),
+        "insufficient_reason": None,
         "requires_revalidation": False,
         "blockers": [],
         "dimension_evidence_status": "NOT_REQUIRED",
@@ -160,6 +171,134 @@ def test_patch_production_config_creates_config_and_returns_version_one(
     serialized = response.text
     for forbidden in ("manifest", "object_key", "request_digest", str(OTHER_ACCOUNT_ID)):
         assert forbidden not in serialized
+
+
+@pytest.mark.parametrize("field", QUANTITY_FIELDS)
+@pytest.mark.parametrize("invalid_value", [True, "1", 1.0])
+def test_patch_rejects_non_strict_quantity_types(
+    api_client: TestClient,
+    field: str,
+    invalid_value: object,
+) -> None:
+    body = _configure_request()
+    quantities = dict(_quantities(main=1))
+    quantities[field] = invalid_value
+    body["quantities"] = quantities
+
+    response = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers={"Origin": ORIGIN, "Idempotency-Key": f"strict-quantity-{field}"},
+        json=body,
+    )
+
+    _assert_request_validation_error(response)
+
+
+@pytest.mark.parametrize("invalid_value", [True, "1", 1.0])
+@pytest.mark.parametrize("batch", [False, True])
+def test_single_and_batch_reject_non_strict_expected_version(
+    api_client: TestClient,
+    invalid_value: object,
+    batch: bool,
+) -> None:
+    body = _configure_request()
+    body["expected_version"] = invalid_value
+    if batch:
+        body["sku_id"] = str(SKU_ID)
+        response = api_client.post(
+            "/api/v1/skus/batch-production-config",
+            headers={"Origin": ORIGIN, "Idempotency-Key": "strict-batch-version"},
+            json={"items": [body]},
+        )
+    else:
+        response = api_client.patch(
+            f"/api/v1/skus/{SKU_ID}/production-config",
+            headers={"Origin": ORIGIN, "Idempotency-Key": "strict-single-version"},
+            json=body,
+        )
+
+    _assert_request_validation_error(response)
+
+
+@pytest.mark.parametrize("field", QUANTITY_FIELDS)
+@pytest.mark.parametrize("invalid_value", [True, "1", 1.0])
+def test_batch_rejects_non_strict_quantity_types(
+    api_client: TestClient,
+    field: str,
+    invalid_value: object,
+) -> None:
+    body = _configure_request()
+    quantities = dict(_quantities(main=1))
+    quantities[field] = invalid_value
+    body["quantities"] = quantities
+    body["sku_id"] = str(SKU_ID)
+
+    response = api_client.post(
+        "/api/v1/skus/batch-production-config",
+        headers={"Origin": ORIGIN, "Idempotency-Key": f"strict-batch-quantity-{field}"},
+        json={"items": [body]},
+    )
+
+    _assert_request_validation_error(response)
+
+
+def test_insufficient_reason_is_normalized_and_returned_by_patch_replay_and_get(
+    api_client: TestClient,
+) -> None:
+    body = {
+        **_configure_request(),
+        "selection_status": "INSUFFICIENT_DATA",
+        "quantities": _quantities(),
+        "insufficient_reason": "  missing dimensions  ",
+    }
+    headers = {"Origin": ORIGIN, "Idempotency-Key": "insufficient-reason"}
+
+    first = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers=headers,
+        json=body,
+    )
+    replay = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers=headers,
+        json=body,
+    )
+    current = api_client.get(f"/api/v1/products/{PRODUCT_ID}/skus")
+
+    assert first.status_code == replay.status_code == current.status_code == 200
+    assert first.json()["insufficient_reason"] == "missing dimensions"
+    assert replay.json()["insufficient_reason"] == "missing dimensions"
+    assert current.json()["skus"][0]["insufficient_reason"] == "missing dimensions"
+
+
+def test_insufficient_reason_is_trimmed_before_max_length_validation(
+    api_client: TestClient,
+) -> None:
+    rejected = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "reason-five-oh-one"},
+        json={
+            **_configure_request(),
+            "selection_status": "INSUFFICIENT_DATA",
+            "quantities": _quantities(),
+            "insufficient_reason": f"  {'x' * 501}  ",
+        },
+    )
+    accepted = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "reason-five-hundred"},
+        json={
+            **_configure_request(),
+            "selection_status": "INSUFFICIENT_DATA",
+            "quantities": _quantities(),
+            "insufficient_reason": f"  {'x' * 500}  ",
+        },
+    )
+
+    assert accepted.status_code == 200
+    assert accepted.json()["insufficient_reason"] == "x" * 500
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "SKU_CONFIG_SELECTION_INVALID"
 
 
 def test_patch_production_config_maps_total_above_thirty_to_422(
@@ -362,3 +501,12 @@ def _configure_request() -> dict[str, object]:
         "quantities": _quantities(main=1),
         "insufficient_reason": None,
     }
+
+
+def _assert_request_validation_error(response: object) -> None:
+    assert getattr(response, "status_code") == 422
+    payload = response.json()
+    assert set(payload) == {"detail"}
+    serialized = response.text
+    assert "SKU_CONFIG_" not in serialized
+    assert "_PRODUCTION_" not in serialized

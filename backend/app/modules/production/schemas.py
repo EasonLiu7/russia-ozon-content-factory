@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.production.enums import ProductionSelectionStatus
 from app.modules.production.rules import ImageQuantities
@@ -21,13 +21,13 @@ from app.modules.production.service import (
 class ImageQuantitiesPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    main: int = Field(ge=0, le=10)
-    scene: int = Field(ge=0, le=10)
-    benefit: int = Field(ge=0, le=10)
-    dimension: int = Field(ge=0, le=10)
-    usage: int = Field(ge=0, le=10)
-    package: int = Field(ge=0, le=10)
-    comparison: int = Field(ge=0, le=10)
+    main: int = Field(strict=True, ge=0, le=10)
+    scene: int = Field(strict=True, ge=0, le=10)
+    benefit: int = Field(strict=True, ge=0, le=10)
+    dimension: int = Field(strict=True, ge=0, le=10)
+    usage: int = Field(strict=True, ge=0, le=10)
+    package: int = Field(strict=True, ge=0, le=10)
+    comparison: int = Field(strict=True, ge=0, le=10)
 
     def to_domain(self) -> ImageQuantities:
         return ImageQuantities(**self.model_dump())
@@ -36,10 +36,19 @@ class ImageQuantitiesPayload(BaseModel):
 class ConfigureProductionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    expected_version: int = Field(ge=0)
+    expected_version: int = Field(strict=True, ge=0)
     selection_status: ProductionSelectionStatus
     quantities: ImageQuantitiesPayload
-    insufficient_reason: str | None = Field(default=None, max_length=500)
+    insufficient_reason: str | None = None
+
+    @field_validator("insufficient_reason", mode="before")
+    @classmethod
+    def normalize_insufficient_reason(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("insufficient_reason must be a string")
+        return value.strip()
 
 
 class BatchConfigureItemRequest(ConfigureProductionRequest):
@@ -68,6 +77,7 @@ class ProductionConfigResponse(BaseModel):
     version: int
     selection_status: ProductionSelectionStatus
     quantities: ImageQuantitiesPayload
+    insufficient_reason: str | None
     requires_revalidation: bool
     blockers: list[str]
     dimension_evidence_status: Literal["CURRENT", "NOT_REQUIRED", "REVALIDATION_REQUIRED"]
@@ -80,6 +90,7 @@ class ProductionConfigResponse(BaseModel):
             version=fields.version,
             selection_status=fields.selection_status,
             quantities=fields.quantities,
+            insufficient_reason=fields.insufficient_reason,
             requires_revalidation=fields.requires_revalidation,
             blockers=fields.blockers,
             dimension_evidence_status=fields.dimension_evidence_status,
@@ -89,6 +100,7 @@ class ProductionConfigResponse(BaseModel):
 
 class BatchItemResponse(BaseModel):
     sku_id: UUID
+    status: Literal["SUCCEEDED", "FAILED"]
     result: ProductionConfigResponse | None
     error_code: str | None
     current_version: int | None
@@ -97,6 +109,7 @@ class BatchItemResponse(BaseModel):
     def from_result(cls, result: BatchItemResult) -> BatchItemResponse:
         return cls(
             sku_id=result.sku_id,
+            status=result.status,
             result=(
                 None if result.result is None else ProductionConfigResponse.from_result(result.result)
             ),
@@ -124,6 +137,7 @@ class ProductSkuResponse(BaseModel):
     version: int
     selection_status: ProductionSelectionStatus
     quantities: ImageQuantitiesPayload
+    insufficient_reason: str | None
     requires_revalidation: bool
     blockers: list[str]
     dimension_evidence_status: Literal["CURRENT", "NOT_REQUIRED", "REVALIDATION_REQUIRED"]
@@ -146,6 +160,7 @@ class _ConfigResponseFields:
     version: int
     selection_status: ProductionSelectionStatus
     quantities: ImageQuantitiesPayload
+    insufficient_reason: str | None
     requires_revalidation: bool
     blockers: list[str]
     dimension_evidence_status: Literal["CURRENT", "NOT_REQUIRED", "REVALIDATION_REQUIRED"]
@@ -164,6 +179,7 @@ def _product_sku_response(sku: ProductSkuView) -> ProductSkuResponse:
         version=fields.version,
         selection_status=fields.selection_status,
         quantities=fields.quantities,
+        insufficient_reason=fields.insufficient_reason,
         requires_revalidation=fields.requires_revalidation,
         blockers=fields.blockers,
         dimension_evidence_status=fields.dimension_evidence_status,
@@ -191,6 +207,7 @@ def _config_response_fields(config: ConfigView) -> _ConfigResponseFields:
             package=config.quantities.package,
             comparison=config.quantities.comparison,
         ),
+        insufficient_reason=config.insufficient_reason,
         requires_revalidation=config.requires_revalidation,
         blockers=list(config.blockers),
         dimension_evidence_status=evidence_status,
