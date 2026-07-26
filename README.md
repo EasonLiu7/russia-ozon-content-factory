@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 书面规格已批准，独立实施计划待批准，实施尚未开始
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 书面规格与独立实施计划均已批准，用户选择方案 1，当前等待创建独立执行 worktree
 - 当前分支：`codex/p0-s01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -38,7 +38,7 @@
 - T07 验证记录：[`docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md`](docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md)
 - T08 书面规格：[`docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md`](docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md)
 - T08 架构决策：[`docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md`](docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md)
-- T08 待批准实施计划：[`docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md`](docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md)
+- T08 实施计划：[`docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md`](docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md)
 
 ## 安全红线
 
@@ -53,6 +53,6 @@
 1. [x] `P0-S01-T07` final fix round 2 已补齐严格整数输入、完整资料不足原因响应和 batch item status；后端全量 `750 passed, 90 skipped`。
 2. [x] 修复后的整分支最终复审为规格符合性 PASS、代码质量 PASS，阻塞项和非阻塞项均为零。
 3. [x] 用户已于 2026-07-27 书面验收 T07，并批准 T08 书面规格与 ADR-0004。
-4. [ ] T08 独立实施计划仍待批准；在批准前不安装依赖、不创建执行工作树、不修改业务代码。
+4. [x] T08 独立实施计划已批准并选择方案 1；仍须先创建独立执行 worktree，再安装依赖或修改业务代码。
 
 `P0-S01-T01` 至 `P0-S01-T07` 已全部验收。T08 书面规格已批准，但实施尚未开始；当前不部署 VPS，也不向 Ozon 写入数据。
