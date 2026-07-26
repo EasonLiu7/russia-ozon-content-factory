@@ -10,6 +10,7 @@ project="ozon-t07-verify-${run_id}"
 remote_dir="/tmp/${project}"
 database_name="ozon_t07_verify_${run_id}"
 database_user="ozon_verify_${run_id}"
+test_runner_image="${project}-test-runner:verify"
 temporary_root="$(mktemp -d)"
 archive_path="${temporary_root}/source.tar"
 environment_path="${temporary_root}/verify.env"
@@ -21,10 +22,13 @@ cleanup() {
   rm -rf -- "$temporary_root"
   if [[ "$cleanup_required" == "1" ]]; then
     ssh -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=20 "$vps_host" \
-      "test '${remote_dir}' = '/tmp/${project}' && cd '${remote_dir}' && docker compose --env-file verify.env -p '${project}' -f compose.yaml down --volumes --remove-orphans" \
+      "test '${remote_dir}' = '/tmp/${project}' && cd '${remote_dir}' && docker compose --env-file verify.env -p '${project}' -f compose.yaml down --volumes --remove-orphans --rmi local" \
       >/dev/null 2>&1 || exit_code=1
     ssh -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=20 "$vps_host" \
-      "test -z \"\$(docker ps -aq --filter 'label=com.docker.compose.project=${project}')\" && test -z \"\$(docker network ls -q --filter 'label=com.docker.compose.project=${project}')\" && rm -rf -- '${remote_dir}' && test ! -e '${remote_dir}'" \
+      "if docker image inspect '${test_runner_image}' >/dev/null 2>&1; then docker image rm --force '${test_runner_image}' >/dev/null; fi" \
+      >/dev/null 2>&1 || exit_code=1
+    ssh -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=20 "$vps_host" \
+      "test -z \"\$(docker ps -aq --filter 'label=com.docker.compose.project=${project}')\" && test -z \"\$(docker network ls -q --filter 'label=com.docker.compose.project=${project}')\" && ! docker image inspect '${test_runner_image}' >/dev/null 2>&1 && rm -rf -- '${remote_dir}' && test ! -e '${remote_dir}'" \
       >/dev/null 2>&1 || exit_code=1
   fi
   exit "$exit_code"
@@ -48,6 +52,7 @@ DATABASE_URL=postgresql+psycopg://${database_user}:${postgres_password}@postgres
 APP_ENV=test
 APP_ORIGIN=http://127.0.0.1:5173
 SESSION_COOKIE_SECURE=false
+TEST_RUNNER_IMAGE=${test_runner_image}
 EOF
 
 cat >"$compose_path" <<'EOF'
@@ -67,6 +72,7 @@ services:
       retries: 30
     networks: [verification]
   test-runner:
+    image: ${TEST_RUNNER_IMAGE}
     build:
       context: ./backend
       target: test
@@ -83,7 +89,17 @@ EOF
 
 pushd "$repository_root" >/dev/null
 git diff --check
-git ls-files -co --exclude-standard | tar -cf "$archive_path" -T -
+git archive --format=tar --output="$archive_path" HEAD backend
+while IFS= read -r archive_entry; do
+  case "$archive_entry" in
+    backend/*) ;;
+    *) echo "T07 archive guard rejected non-backend path" >&2; exit 3 ;;
+  esac
+  case "$archive_entry" in
+    /*|../*|*'/../'*|.env|*/.env|*/.env.*|*.pem|*.key|*private_key*|*cookie*)
+      echo "T07 archive guard rejected sensitive path" >&2; exit 3 ;;
+  esac
+done < <(tar -tf "$archive_path")
 popd >/dev/null
 
 ssh -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=20 "$vps_host" \

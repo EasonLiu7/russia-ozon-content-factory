@@ -159,6 +159,18 @@ def test_postgresql_concurrent_idempotency_creates_one_command_and_replays(
         """INSERT INTO sku_production_configs
            (sku_id, account_id, source_product_id, selection_status, main_count, scene_count,
             benefit_count, dimension_count, usage_count, package_count, comparison_count,
+            dimension_evidence_snapshot_id, dimension_evidence_digest, row_version)
+           VALUES (:sku_id, :account_id, :product_id, 'SELECTED', 0, 0, 0, 1, 0, 0, 0,
+                   :snapshot_id, NULL, 1)""",
+        """INSERT INTO sku_production_configs
+           (sku_id, account_id, source_product_id, selection_status, main_count, scene_count,
+            benefit_count, dimension_count, usage_count, package_count, comparison_count,
+            dimension_evidence_snapshot_id, dimension_evidence_digest, row_version)
+           VALUES (:sku_id, :account_id, :product_id, 'SELECTED', 0, 0, 0, 1, 0, 0, 0,
+                   NULL, :digest, 1)""",
+        """INSERT INTO sku_production_configs
+           (sku_id, account_id, source_product_id, selection_status, main_count, scene_count,
+            benefit_count, dimension_count, usage_count, package_count, comparison_count,
             row_version)
            VALUES (:sku_id, :other_account_id, :other_product_id, 'SELECTED', 1, 0, 0, 0, 0, 0, 0, 1)""",
     ),
@@ -177,6 +189,8 @@ def test_postgresql_rejects_invalid_status_quantity_evidence_and_cross_account_f
                     "product_id": PRODUCT_ID,
                     "other_account_id": OTHER_ACCOUNT_ID,
                     "other_product_id": OTHER_PRODUCT_ID,
+                    "snapshot_id": SNAPSHOT_ID,
+                    "digest": "a" * 64,
                 },
             )
 
