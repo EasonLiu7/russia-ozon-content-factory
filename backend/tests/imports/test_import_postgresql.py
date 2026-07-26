@@ -198,6 +198,7 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
     upload = content.split("function Invoke-SshUpload", maxsplit=1)[1]
     upload = upload.split("function New-BoundedRemoteCommand", maxsplit=1)[0]
     assert '$startInfo.FileName = "ssh.exe"' in upload
+    assert "New-BoundedStdinRemoteCommand" in upload
     assert "$startInfo.RedirectStandardInput = $true" in upload
     assert "$sourceStream.CopyToAsync($process.StandardInput.BaseStream)" in upload
     assert "$process.StandardInput.Close()" in upload
@@ -251,6 +252,58 @@ def test_ssh_upload_guard_allows_only_three_targets_in_the_current_run() -> None
         assert f"SSH_UPLOAD_GUARD_ALLOWED={label}" in combined
         assert f"SSH_UPLOAD_GUARD_COMMAND_VERIFIED={label}" in combined
     assert "SSH_UPLOAD_GUARD_REJECTED_NON_RUN_TARGET" in combined
+
+
+def test_stdin_remote_command_executes_binary_payload_without_consuming_stdin() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSshStdinRemoteCommandOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "SSH_STDIN_REMOTE_ARGV_BASE64_VERIFIED" in combined
+    assert "SSH_STDIN_REMOTE_BINARY_READ_VERIFIED" in combined
+    assert "LOCAL_TCP_SSH_CLIENT_WRITE_OBSERVED" in combined
+
+
+def test_cleanup_command_is_exact_and_has_no_local_command_substitution() -> None:
+    content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
+    assert "$(basename" not in content
+
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateCleanupCommandOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "EXACT_CLEANUP_COMMAND_VERIFIED" in combined
+    assert "CLEANUP_COMMAND_REMOTE_EXECUTION_VERIFIED" in combined
 
 
 def test_ssh_stdin_probe_preserves_nul_eof_and_exit_code_propagation() -> None:

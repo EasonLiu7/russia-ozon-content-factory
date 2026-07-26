@@ -8,6 +8,8 @@ param(
     [switch]$ValidateExecutableWhitelistOnly,
     [switch]$ValidateWhitelistExitCodeOnly,
     [switch]$ValidateSshUploadGuardOnly,
+    [switch]$ValidateSshStdinRemoteCommandOnly,
+    [switch]$ValidateCleanupCommandOnly,
     [switch]$ValidateSshUploadStreamOnly,
     [switch]$ValidateSshUploadTimeoutOnly,
     [switch]$ValidateRemoteEncodingOnly,
@@ -353,7 +355,7 @@ function Invoke-SshUpload {
     )
 
     $remoteCommand = Get-SshUploadRemoteCommand -Label $Label
-    $boundedCommand = New-BoundedRemoteCommand `
+    $boundedCommand = New-BoundedStdinRemoteCommand `
         -Command $remoteCommand `
         -RemoteTimeoutSeconds ($WallClockTimeoutSeconds - 45)
     $sshArguments = @(
@@ -556,6 +558,34 @@ function New-BoundedRemoteCommand {
     )
 }
 
+function New-BoundedStdinRemoteCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$Command,
+        [ValidateRange(1, 1800)][int]$RemoteTimeoutSeconds
+    )
+
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Command))
+    return (
+        "exec timeout --signal=TERM --kill-after=30s " +
+        "${RemoteTimeoutSeconds}s sh -c " +
+        '"$(printf %s ' + $payload + ' | base64 -d)"'
+    )
+}
+
+function New-ExactRemoteDirectoryCleanupCommand {
+    Assert-IsolatedTarget `
+        -Directory $remoteDirectory `
+        -Project $composeProject `
+        -RunIdentifier $runId
+    $expectedDirectory = "/tmp/$expectedPrefix$runId"
+    return (
+        "test '$remoteDirectory' = '$expectedDirectory' && " +
+        "case '$remoteDirectory' in " +
+        "'$expectedDirectory') rm -rf -- '$remoteDirectory' ;; " +
+        "*) exit 64 ;; esac"
+    )
+}
+
 function Invoke-Remote {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
@@ -581,6 +611,94 @@ function Invoke-Remote {
     ) `
         -AcceptedExitCodes $AcceptedExitCodes `
         -WallClockTimeoutSeconds $localWallClockTimeout
+}
+
+function Invoke-InternalGitShProbe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Command,
+        [byte[]]$InputBytes = @(),
+        [ValidateRange(1, 10)][int]$WallClockTimeoutSeconds = 5
+    )
+
+    $gitExecutable = (Get-Command git.exe -ErrorAction Stop).Source
+    $gitParent = Split-Path $gitExecutable -Parent
+    $gitRootCandidates = @(
+        (Split-Path $gitParent -Parent),
+        (Split-Path (Split-Path $gitParent -Parent) -Parent)
+    )
+    $shellExecutable = $null
+    foreach ($gitRootCandidate in $gitRootCandidates) {
+        $candidate = Join-Path $gitRootCandidate "usr\bin\sh.exe"
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $shellExecutable = $candidate
+            break
+        }
+    }
+    if ($null -eq $shellExecutable) {
+        throw "INTERNAL_GIT_SH_NOT_FOUND"
+    }
+    $shellDirectory = (Split-Path $shellExecutable -Parent) -replace '\\', '/'
+    if ($shellDirectory -match '^([A-Za-z]):(.*)$') {
+        $shellDirectory = (
+            "/" + $Matches[1].ToLowerInvariant() + $Matches[2]
+        )
+    }
+    $validationFunctions = (
+        'base64() { if test "$1" = "-d"; then ' +
+        'basenc --base64 -d; else basenc --base64 "$@"; fi; }; ' +
+        'timeout() { shift 3; "$@"; }; '
+    )
+    $commandWithPath = (
+        "PATH='$shellDirectory':`$PATH; export PATH; " +
+        $validationFunctions +
+        $Command
+    )
+
+    $process = $null
+    try {
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = $shellExecutable
+        $startInfo.Arguments = (@("-c", $commandWithPath) | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "INTERNAL_GIT_SH_START_FAILED"
+        }
+        [void]$process.Handle
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        if ($InputBytes.Length -gt 0) {
+            $process.StandardInput.BaseStream.Write(
+                $InputBytes,
+                0,
+                $InputBytes.Length
+            )
+        }
+        $process.StandardInput.Close()
+        if (-not $process.WaitForExit($WallClockTimeoutSeconds * 1000)) {
+            Stop-HeldProcessAtDeadline `
+                -Process $process `
+                -FailureLabel "internal-git-sh-probe"
+            throw "INTERNAL_GIT_SH_TIMEOUT"
+        }
+        $process.WaitForExit()
+        return [PSCustomObject]@{
+            ExitCode = $process.ExitCode
+            StandardOutput = $outputTask.Result
+            StandardError = $errorTask.Result
+        }
+    } finally {
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+    }
 }
 
 function Invoke-InternalBinaryStdinProbe {
@@ -728,6 +846,7 @@ function Invoke-InternalHeldSshTimeoutProbe {
     $outputTask = $null
     $errorTask = $null
     $readTasksWerePendingAtDeadline = $false
+    $peerObservedClientWrite = $false
     $standardInputClosed = $false
     $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
     try {
@@ -776,6 +895,26 @@ function Invoke-InternalHeldSshTimeoutProbe {
             throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
         }
         $client = $acceptTask.GetAwaiter().GetResult()
+        $peerBuffer = New-Object byte[] 1024
+        $peerReadTask = $client.GetStream().ReadAsync(
+            $peerBuffer,
+            0,
+            $peerBuffer.Length
+        )
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        $peerWaitTasks = [Threading.Tasks.Task[]]@(
+            $peerReadTask,
+            [Threading.Tasks.Task]::Delay($remaining)
+        )
+        $completedPeerTask = [Threading.Tasks.Task]::WhenAny(
+            $peerWaitTasks
+        ).GetAwaiter().GetResult()
+        if (-not [Object]::ReferenceEquals($completedPeerTask, $peerReadTask)) {
+            throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
+        }
+        $peerObservedClientWrite = (
+            $peerReadTask.GetAwaiter().GetResult() -gt 0
+        )
 
         $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
         $copyWaitTasks = [Threading.Tasks.Task[]]@(
@@ -866,9 +1005,13 @@ function Invoke-InternalHeldSshTimeoutProbe {
             if (-not $readTasksWerePendingAtDeadline) {
                 throw "INTERNAL_SSH_READ_TASK_COMPLETED_BEFORE_DEADLINE"
             }
+            if (-not $peerObservedClientWrite) {
+                throw "INTERNAL_SSH_TCP_CLIENT_WRITE_NOT_OBSERVED"
+            }
             Write-Host "COPY_TASK_TERMINATION_VERIFIED"
             Write-Host "READ_TASK_TERMINATION_VERIFIED"
             Write-Host "SSH_UPLOAD_PRIMARY_TIMEOUT_PRESERVED"
+            Write-Host "LOCAL_TCP_SSH_CLIENT_WRITE_OBSERVED"
             return
         }
         throw $caughtError
@@ -991,6 +1134,128 @@ try {
         Write-Host "WHITELIST_EXIT_CODE_NONZERO_VERIFIED"
         $succeeded = $true
         return
+    }
+
+    if ($ValidateSshStdinRemoteCommandOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $remoteProbePath = "/tmp/ozon-ssh-stdin-command-$probeId.bin"
+        $sourcePath = Join-Path (
+            [IO.Path]::GetTempPath()
+        ) "ozon-ssh-stdin-command-$probeId.bin"
+        $probeSourceStream = $null
+        try {
+            [byte[]]$payload = 0..255
+            $remoteCommand = "umask 077; cat > '$remoteProbePath'"
+            $boundedCommand = New-BoundedStdinRemoteCommand `
+                -Command $remoteCommand `
+                -RemoteTimeoutSeconds 5
+            $commandPayload = [Convert]::ToBase64String(
+                [Text.Encoding]::UTF8.GetBytes($remoteCommand)
+            )
+            if (
+                $boundedCommand -notlike "*sh -c*${commandPayload}*" -or
+                [Text.Encoding]::UTF8.GetString(
+                    [Convert]::FromBase64String($commandPayload)
+                ) -ne $remoteCommand
+            ) {
+                throw "SSH_STDIN_REMOTE_ARGV_BASE64_FAILED"
+            }
+            $probeExecutionCommand = (
+                $boundedCommand -replace '^exec timeout ', 'timeout '
+            )
+            $writeResult = Invoke-InternalGitShProbe `
+                -Command $probeExecutionCommand `
+                -InputBytes $payload
+            if ($writeResult.ExitCode -ne 0) {
+                throw "SSH_STDIN_REMOTE_WRITE_FAILED:$($writeResult.StandardError)"
+            }
+            $readResult = Invoke-InternalGitShProbe -Command (
+                "base64 '$remoteProbePath' | tr -d '\012\015'; " +
+                "rm -f -- '$remoteProbePath'"
+            )
+            if (
+                $readResult.ExitCode -ne 0 -or
+                $readResult.StandardOutput.Trim() -ne
+                [Convert]::ToBase64String($payload)
+            ) {
+                throw "SSH_STDIN_REMOTE_BINARY_READ_FAILED"
+            }
+            Write-Host "SSH_STDIN_REMOTE_ARGV_BASE64_VERIFIED"
+            Write-Host "SSH_STDIN_REMOTE_BINARY_READ_VERIFIED"
+
+            $probeSourceStream = [IO.File]::Open(
+                $sourcePath,
+                [IO.FileMode]::Create,
+                [IO.FileAccess]::Write,
+                [IO.FileShare]::None
+            )
+            $probeSourceStream.SetLength(16MB)
+            $probeSourceStream.Dispose()
+            $probeSourceStream = $null
+            Invoke-InternalHeldSshTimeoutProbe `
+                -Source $sourcePath `
+                -WallClockTimeoutSeconds 1
+            $succeeded = $true
+            return
+        } finally {
+            if ($null -ne $probeSourceStream) {
+                $probeSourceStream.Dispose()
+            }
+            Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+            try {
+                [void](Invoke-InternalGitShProbe -Command (
+                    "rm -f -- '$remoteProbePath'"
+                ))
+            } catch {
+                # Exact validation-only path cleanup.
+            }
+        }
+    }
+
+    if ($ValidateCleanupCommandOnly) {
+        $cleanupCommand = New-ExactRemoteDirectoryCleanupCommand
+        if (
+            $cleanupCommand.Contains('$(') -or
+            $cleanupCommand.Contains("basename") -or
+            $cleanupCommand -notlike
+            "*test '$remoteDirectory' = '/tmp/$expectedPrefix$runId'*" -or
+            $cleanupCommand -notlike
+            "*case '$remoteDirectory' in '/tmp/$expectedPrefix$runId')*"
+        ) {
+            throw "EXACT_CLEANUP_COMMAND_INVALID"
+        }
+        try {
+            $setupResult = Invoke-InternalGitShProbe -Command (
+                "mkdir -p '$remoteDirectory' && " +
+                "printf sentinel > '$remoteDirectory/probe.txt'"
+            )
+            if ($setupResult.ExitCode -ne 0) {
+                throw "CLEANUP_PROBE_SETUP_FAILED"
+            }
+            $cleanupResult = Invoke-InternalGitShProbe `
+                -Command $cleanupCommand
+            $verifyResult = Invoke-InternalGitShProbe -Command (
+                "test ! -e '$remoteDirectory'"
+            )
+            if (
+                $cleanupResult.ExitCode -ne 0 -or
+                $verifyResult.ExitCode -ne 0
+            ) {
+                throw "CLEANUP_COMMAND_REMOTE_EXECUTION_FAILED"
+            }
+            Write-Host "EXACT_CLEANUP_COMMAND_VERIFIED"
+            Write-Host "CLEANUP_COMMAND_REMOTE_EXECUTION_VERIFIED"
+            $succeeded = $true
+            return
+        } finally {
+            try {
+                [void](Invoke-InternalGitShProbe -Command (
+                    "rm -rf -- '$remoteDirectory'"
+                ))
+            } catch {
+                # Exact randomized validation-only directory cleanup.
+            }
+        }
     }
 
     if ($ValidateSshUploadGuardOnly) {
@@ -1521,11 +1786,12 @@ services:
             }
 
             try {
-                Invoke-Remote -Label "delete-exact-random-directory" -Command (
-                    "test '$remoteDirectory' = '/tmp/$expectedPrefix$runId' && " +
-                    "test `"$(basename '$remoteDirectory')`" = '$expectedPrefix$runId' && " +
-                    "rm -rf -- '$remoteDirectory'"
+                $cleanupDirectoryCommand = (
+                    New-ExactRemoteDirectoryCleanupCommand
                 )
+                Invoke-Remote `
+                    -Label "delete-exact-random-directory" `
+                    -Command $cleanupDirectoryCommand
             } catch {
                 $cleanupFailed = $true
                 Write-Warning "Exact random directory cleanup failed: $($_.Exception.Message)"
