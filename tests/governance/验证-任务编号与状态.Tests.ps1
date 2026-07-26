@@ -74,7 +74,15 @@ try {
         @{ Name = 'missing-plan-type'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-002'; Mutate = {
             param($root, $encoding)
             $planPath = Join-Path $root 'docs/superpowers/plans/P0-S01-T04.md'
-            $text = [System.IO.File]::ReadAllText($planPath, $encoding).Replace("type: implementation-plan`n", '')
+            $text = [regex]::Replace(
+                [System.IO.File]::ReadAllText($planPath, $encoding),
+                '(?m)^type:\s*implementation-plan\r?\n',
+                '',
+                1
+            )
+            if ($text -match '(?m)^type:\s*implementation-plan\s*$') {
+                throw "Fixture '$planPath' still contains implementation-plan type after mutation."
+            }
             [System.IO.File]::WriteAllText($planPath, $text, $encoding)
         } },
         @{ Name = 'unknown-plan-type'; ExpectedExitCode = 1; ExpectedCode = 'TASK-STATE-002'; Mutate = {
@@ -130,7 +138,7 @@ try {
     Copy-Item -Recurse -Force (Join-Path $repositoryRoot 'docs/acceptance') (Join-Path $realPlanCase 'docs/acceptance')
     $realT04Path = Join-Path $realPlanCase 'docs/superpowers/plans/2026-07-19-P0-S01-T04-不可变对象存储与预签名上传实施计划.md'
     $realT04Text = [System.IO.File]::ReadAllText($realT04Path, $utf8)
-    $plainBoldSteps = [regex]::Matches($realT04Text, '(?m)^[ \t]*\*\*(P0-S01-T04-WP\d{2}-ST\d{2})：.*?\*\*[ \t]*$')
+    $plainBoldSteps = [regex]::Matches($realT04Text, '(?m)^[ \t]*\*\*(P0-S01-T04-WP\d{2}-ST\d{2})：.*?\*\*[ \t]*\r?$')
     if ($plainBoldSteps.Count -ne 39) {
         throw "Real T04 plan must contain exactly 39 plain-bold ST declarations, got $($plainBoldSteps.Count)."
     }
@@ -154,7 +162,7 @@ if ($sourceStatus -ne $currentTask.status) {
     $projectFailures += "06 status '$sourceStatus' must equal registry current task status '$($currentTask.status)'."
 }
 foreach ($task in $registry.main_tasks) {
-    $projectionPattern = '(?m)^TASK-STATUS-PROJECTION \| ' + [regex]::Escape($task.id) + ' \| ' + [regex]::Escape($task.status) + '$'
+    $projectionPattern = '(?m)^TASK-STATUS-PROJECTION \| ' + [regex]::Escape($task.id) + ' \| ' + [regex]::Escape($task.status) + '\r?$'
     if ([regex]::Matches($sourceText, $projectionPattern).Count -ne 1) {
         $projectFailures += "06 must contain exactly one canonical projection line for $($task.id)."
     }
@@ -209,9 +217,17 @@ if ($projectFailures.Count -gt 0) {
     throw ($projectFailures -join [Environment]::NewLine)
 }
 
-$installedValidator = 'C:\Users\1\.codex\skills\ai-project-standard\scripts\验证-任务编号与状态.ps1'
-if (-not (Test-Path -LiteralPath $installedValidator -PathType Leaf)) {
-    throw "Installed v1.2 validator is missing: $installedValidator"
+$candidateCodexHomes = @(
+    $env:CODEX_HOME,
+    $(if ($env:USERPROFILE) { Join-Path $env:USERPROFILE '.codex' }),
+    'D:\Codex\home'
+) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+$installedValidator = $candidateCodexHomes |
+    ForEach-Object { Join-Path $_ 'skills/ai-project-standard/scripts/验证-任务编号与状态.ps1' } |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+    Select-Object -First 1
+if ($null -eq $installedValidator) {
+    throw "Installed v1.2 validator is missing under candidate Codex homes: $($candidateCodexHomes -join ', ')"
 }
 
 $projectValidatorBytes = [System.IO.File]::ReadAllBytes($validator)
