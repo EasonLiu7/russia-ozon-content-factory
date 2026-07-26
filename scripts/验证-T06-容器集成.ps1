@@ -7,6 +7,8 @@ param(
     [switch]$ValidateNativeTimeoutOnly,
     [switch]$ValidateTerminationFallbackOnly,
     [switch]$ValidateTerminatorTimeoutOnly,
+    [switch]$ValidateSnapshotFailureOnly,
+    [switch]$ValidateMemberFailureOnly,
     [switch]$ValidateRemoteEncodingOnly,
     [string]$SafetyProbeRemoteDirectory = "",
     [string]$SafetyProbeProject = ""
@@ -67,11 +69,14 @@ function Invoke-LoggedNative {
         [ValidateRange(1, 3600)][int]$WallClockTimeoutSeconds = 300,
         [string]$TerminationExecutable = "taskkill.exe",
         [string[]]$TerminationArguments = @(),
-        [ValidateRange(100, 5000)][int]$TerminationTimeoutMilliseconds = 3000
+        [ValidateRange(100, 5000)][int]$TerminationTimeoutMilliseconds = 3000,
+        [switch]$SimulateSnapshotFailure,
+        [switch]$SimulateFirstMemberFailure
     )
 
     Write-Host "COMMAND_LABEL=$Label"
     $process = $null
+    $processTreeMembers = @()
     try {
         $argumentLine = ($Arguments | ForEach-Object {
             ConvertTo-WindowsProcessArgument -Value $_
@@ -91,23 +96,56 @@ function Invoke-LoggedNative {
         $outputTask = $process.StandardOutput.ReadToEndAsync()
         $errorTask = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit($WallClockTimeoutSeconds * 1000)) {
-            $processTreeIds = Get-NativeProcessTreeIds -RootProcessId $process.Id
-            $terminationParameters = @{
-                ProcessId = $process.Id
-                Executable = $TerminationExecutable
-                TimeoutMilliseconds = $TerminationTimeoutMilliseconds
+            $terminationErrors = New-Object Collections.ArrayList
+            $rootMember = New-HeldProcessMember `
+                -Process $process `
+                -Depth 0 `
+                -OwnsProcess $false
+            $processTreeMembers = @($rootMember)
+            try {
+                if ($SimulateSnapshotFailure) {
+                    throw "SIMULATED_PROCESS_SNAPSHOT_FAILURE"
+                }
+                $snapshotResult = Get-NativeProcessTreeMembers -RootMember $rootMember
+                $processTreeMembers = @($snapshotResult.Members)
+                foreach ($snapshotError in $snapshotResult.Errors) {
+                    [void]$terminationErrors.Add($snapshotError)
+                }
+            } catch {
+                [void]$terminationErrors.Add("SNAPSHOT:$($_.Exception.Message)")
             }
-            if ($TerminationArguments.Count -gt 0) {
-                $terminationParameters.Arguments = $TerminationArguments
+
+            $rootAlive = $false
+            try {
+                $process.Refresh()
+                $rootAlive = -not $process.HasExited
+            } catch {
+                [void]$terminationErrors.Add("ROOT_REFRESH:$($_.Exception.Message)")
             }
-            $taskkillSucceeded = Invoke-BoundedTaskkill @terminationParameters
-            if (-not $taskkillSucceeded -and -not $process.HasExited) {
-                $processTreeIds = Get-NativeProcessTreeIds -RootProcessId $process.Id
+            $taskkillResult = [PSCustomObject]@{ Succeeded = $true; Error = $null }
+            if ($rootAlive) {
+                $terminationParameters = @{
+                    ProcessId = $process.Id
+                    Executable = $TerminationExecutable
+                    TimeoutMilliseconds = $TerminationTimeoutMilliseconds
+                }
+                if ($TerminationArguments.Count -gt 0) {
+                    $terminationParameters.Arguments = $TerminationArguments
+                }
+                $taskkillResult = Invoke-BoundedTaskkill @terminationParameters
+                if ($null -ne $taskkillResult.Error) {
+                    [void]$terminationErrors.Add($taskkillResult.Error)
+                }
             }
             Stop-AndVerifyNativeProcessTree `
-                -ProcessIds $processTreeIds `
+                -Members $processTreeMembers `
                 -Label $Label `
-                -ForceKill (-not $taskkillSucceeded)
+                -ForceKill (-not $taskkillResult.Succeeded) `
+                -Errors $terminationErrors `
+                -SimulateFirstMemberFailure:$SimulateFirstMemberFailure
+            if ($terminationErrors.Count -gt 0) {
+                throw "NATIVE_PROCESS_TERMINATION_FAILED:$Label"
+            }
             Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
             throw "NATIVE_PROCESS_TIMEOUT:$Label"
         }
@@ -126,6 +164,11 @@ function Invoke-LoggedNative {
             throw "$Label failed with exit code $exitCode"
         }
     } finally {
+        foreach ($member in $processTreeMembers) {
+            if ($member.OwnsProcess) {
+                $member.Process.Dispose()
+            }
+        }
         if ($null -ne $process) {
             $process.Dispose()
         }
@@ -175,16 +218,34 @@ public static class OzonNativeProcessSnapshot
 '@
 }
 
-function Get-NativeProcessTreeIds {
-    param([Parameter(Mandatory = $true)][int]$RootProcessId)
+function New-HeldProcessMember {
+    param(
+        [Parameter(Mandatory = $true)][Diagnostics.Process]$Process,
+        [Parameter(Mandatory = $true)][int]$Depth,
+        [Parameter(Mandatory = $true)][bool]$OwnsProcess
+    )
+
+    [void]$Process.Handle
+    return [PSCustomObject]@{
+        Process = $Process
+        ProcessId = $Process.Id
+        StartTime = $Process.StartTime
+        Depth = $Depth
+        OwnsProcess = $OwnsProcess
+    }
+}
+
+function Get-NativeProcessTreeMembers {
+    param([Parameter(Mandatory = $true)][PSCustomObject]$RootMember)
 
     Initialize-NativeProcessSnapshotSupport
+    $rootProcessId = [int]$RootMember.ProcessId
     $snapshot = [OzonNativeProcessSnapshot]::CreateToolhelp32Snapshot(
         [OzonNativeProcessSnapshot]::TH32CS_SNAPPROCESS,
         0
     )
     if ($snapshot -eq [IntPtr](-1)) {
-        throw "NATIVE_PROCESS_SNAPSHOT_FAILED:$RootProcessId"
+        throw "NATIVE_PROCESS_SNAPSHOT_FAILED:$rootProcessId"
     }
     $parents = @{}
     try {
@@ -202,11 +263,9 @@ function Get-NativeProcessTreeIds {
         [void][OzonNativeProcessSnapshot]::CloseHandle($snapshot)
     }
 
-    $tree = @(
-        [PSCustomObject]@{ ProcessId = $RootProcessId; Depth = 0 }
-    )
+    $tree = @([PSCustomObject]@{ ProcessId = $rootProcessId; Depth = 0 })
     foreach ($candidateId in $parents.Keys) {
-        if ($candidateId -eq $RootProcessId) {
+        if ($candidateId -eq $rootProcessId) {
             continue
         }
         $currentId = [int]$candidateId
@@ -216,27 +275,59 @@ function Get-NativeProcessTreeIds {
             $visited[$currentId] = $true
             $parentId = [int]$parents[$currentId]
             $depth += 1
-            if ($parentId -eq $RootProcessId) {
+            if ($parentId -eq $rootProcessId) {
                 $tree += [PSCustomObject]@{ ProcessId = [int]$candidateId; Depth = $depth }
                 break
             }
             $currentId = $parentId
         }
     }
-    return @($tree | Sort-Object Depth -Descending | ForEach-Object { $_.ProcessId })
+    $members = New-Object Collections.ArrayList
+    $errors = New-Object Collections.ArrayList
+    foreach ($descriptor in @($tree | Sort-Object Depth -Descending)) {
+        if ($descriptor.ProcessId -eq $rootProcessId) {
+            [void]$members.Add($RootMember)
+            continue
+        }
+        $descendant = $null
+        try {
+            $descendant = [Diagnostics.Process]::GetProcessById([int]$descriptor.ProcessId)
+            $member = New-HeldProcessMember `
+                -Process $descendant `
+                -Depth ([int]$descriptor.Depth) `
+                -OwnsProcess $true
+            [void]$members.Add($member)
+            $descendant = $null
+        } catch [ArgumentException] {
+            # The descendant exited between the native snapshot and handle capture.
+        } catch {
+            [void]$errors.Add("HANDLE_CAPTURE:$($descriptor.ProcessId):$($_.Exception.Message)")
+        } finally {
+            if ($null -ne $descendant) {
+                $descendant.Dispose()
+            }
+        }
+    }
+    return [PSCustomObject]@{
+        Members = @($members)
+        Errors = @($errors)
+    }
 }
 
 function Stop-AndVerifyNativeProcessTree {
     param(
-        [Parameter(Mandatory = $true)][int[]]$ProcessIds,
+        [Parameter(Mandatory = $true)][object[]]$Members,
         [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][bool]$ForceKill
+        [Parameter(Mandatory = $true)][bool]$ForceKill,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.ArrayList]$Errors,
+        [switch]$SimulateFirstMemberFailure
     )
 
-    foreach ($processId in $ProcessIds) {
-        $target = $null
+    $simulated = $false
+    foreach ($member in @($Members | Sort-Object Depth -Descending)) {
+        $target = $member.Process
         try {
-            $target = [Diagnostics.Process]::GetProcessById($processId)
+            $target.Refresh()
             if ($ForceKill -or -not $target.WaitForExit(250)) {
                 if (-not $target.HasExited) {
                     $target.Kill()
@@ -244,14 +335,14 @@ function Stop-AndVerifyNativeProcessTree {
             }
             $exited = $target.WaitForExit(2000)
             if (-not $exited -or -not $target.HasExited) {
-                throw "NATIVE_PROCESS_TERMINATION_FAILED:$Label"
+                [void]$Errors.Add("MEMBER_STILL_RUNNING:$($member.ProcessId)")
             }
-        } catch [ArgumentException] {
-            # The process already exited before verification.
-        } finally {
-            if ($null -ne $target) {
-                $target.Dispose()
+            if ($SimulateFirstMemberFailure -and -not $simulated -and $member.Depth -gt 0) {
+                [void]$Errors.Add("SIMULATED_MEMBER_FAILURE:$($member.ProcessId)")
+                $simulated = $true
             }
+        } catch {
+            [void]$Errors.Add("MEMBER:$($member.ProcessId):$($_.Exception.Message)")
         }
     }
 }
@@ -265,6 +356,7 @@ function Invoke-BoundedTaskkill {
     )
 
     $terminator = $null
+    $terminatorStarted = $false
     try {
         $startInfo = New-Object Diagnostics.ProcessStartInfo
         $startInfo.FileName = $Executable
@@ -283,8 +375,9 @@ function Invoke-BoundedTaskkill {
         $terminator = New-Object Diagnostics.Process
         $terminator.StartInfo = $startInfo
         if (-not $terminator.Start()) {
-            return $false
+            return [PSCustomObject]@{ Succeeded = $false; Error = $null }
         }
+        $terminatorStarted = $true
         $outputTask = $terminator.StandardOutput.ReadToEndAsync()
         $errorTask = $terminator.StandardError.ReadToEndAsync()
         if (-not $terminator.WaitForExit($TimeoutMilliseconds)) {
@@ -295,19 +388,29 @@ function Invoke-BoundedTaskkill {
             }
             $terminatorExited = $terminator.WaitForExit(1000)
             if (-not $terminatorExited -or -not $terminator.HasExited) {
-                throw "NATIVE_PROCESS_TERMINATOR_FAILED:$ProcessId"
+                return [PSCustomObject]@{
+                    Succeeded = $false
+                    Error = "NATIVE_PROCESS_TERMINATOR_FAILED:$ProcessId"
+                }
             }
-            return $false
+            return [PSCustomObject]@{ Succeeded = $false; Error = $null }
         }
         $terminator.WaitForExit()
         [void]$outputTask.Result
         [void]$errorTask.Result
-        return $terminator.ExitCode -eq 0
-    } catch {
-        if ($_.Exception.Message -like "NATIVE_PROCESS_TERMINATOR_FAILED:*") {
-            throw
+        return [PSCustomObject]@{
+            Succeeded = $terminator.ExitCode -eq 0
+            Error = $null
         }
-        return $false
+    } catch {
+        return [PSCustomObject]@{
+            Succeeded = $false
+            Error = if ($terminatorStarted) {
+                "NATIVE_PROCESS_TERMINATOR_FAILED:$ProcessId"
+            } else {
+                $null
+            }
+        }
     } finally {
         if ($null -ne $terminator) {
             $terminator.Dispose()
@@ -659,6 +762,139 @@ Start-Sleep -Seconds 30
             Remove-Item -LiteralPath $terminatorPidPath -Force -ErrorAction SilentlyContinue
         }
         throw "native terminator timeout probe unexpectedly completed"
+    }
+
+    if ($ValidateSnapshotFailureOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $probeScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-snapshot-failure-$probeId.ps1"
+        $rootPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-snapshot-failure-$probeId.pid"
+        $rootPid = $null
+        try {
+            [IO.File]::WriteAllText(
+                $probeScript,
+                @'
+param([string]$RootPidPath)
+[IO.File]::WriteAllText($RootPidPath, [string]$PID)
+Write-Output "probe-secret-must-not-leak"
+Start-Sleep -Seconds 30
+'@,
+                [Text.UTF8Encoding]::new($false)
+            )
+            Invoke-LoggedNative `
+                -Label "native-snapshot-failure-probe" `
+                -Executable "powershell.exe" `
+                -Arguments @(
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    $probeScript,
+                    $rootPidPath
+                ) `
+                -WallClockTimeoutSeconds 1 `
+                -TerminationExecutable "missing-taskkill-$probeId.exe" `
+                -SimulateSnapshotFailure
+        } catch {
+            if ($_.Exception.Message -ne "NATIVE_PROCESS_TERMINATION_FAILED:native-snapshot-failure-probe") {
+                throw
+            }
+            if (-not (Test-Path -LiteralPath $rootPidPath -PathType Leaf)) {
+                throw "SNAPSHOT_FAILURE_ROOT_PID_MISSING"
+            }
+            $rootPid = [int]([IO.File]::ReadAllText($rootPidPath).Trim())
+            if (-not (Wait-ProcessAbsent -TargetProcessId $rootPid -TimeoutMilliseconds 2000)) {
+                throw "SNAPSHOT_FAILURE_ROOT_STILL_RUNNING"
+            }
+            Write-Host "SNAPSHOT_FAILURE_RECORDED"
+            Write-Host "SNAPSHOT_FAILURE_ROOT_PID=$rootPid"
+            Write-Host "SNAPSHOT_FAILURE_ROOT_TERMINATED"
+            $succeeded = $true
+            return
+        } finally {
+            if ($null -ne $rootPid -and -not (Wait-ProcessAbsent -TargetProcessId $rootPid -TimeoutMilliseconds 100)) {
+                Stop-Process -Id $rootPid -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $probeScript -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $rootPidPath -Force -ErrorAction SilentlyContinue
+        }
+        throw "native snapshot failure probe unexpectedly completed"
+    }
+
+    if ($ValidateMemberFailureOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $probeScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-member-failure-$probeId.ps1"
+        $parentPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-member-parent-$probeId.pid"
+        $childPidPath = Join-Path ([IO.Path]::GetTempPath()) "ozon-member-child-$probeId.pid"
+        $parentPid = $null
+        $childPid = $null
+        try {
+            [IO.File]::WriteAllText(
+                $probeScript,
+                @'
+param([string]$ParentPidPath, [string]$ChildPidPath)
+[IO.File]::WriteAllText($ParentPidPath, [string]$PID)
+$childStartInfo = New-Object Diagnostics.ProcessStartInfo
+$childStartInfo.FileName = "powershell.exe"
+$childStartInfo.Arguments = '-NoProfile -Command "Start-Sleep -Seconds 30"'
+$childStartInfo.UseShellExecute = $false
+$childStartInfo.CreateNoWindow = $true
+$child = [Diagnostics.Process]::Start($childStartInfo)
+[IO.File]::WriteAllText($ChildPidPath, [string]$child.Id)
+Write-Output "probe-secret-must-not-leak"
+Start-Sleep -Seconds 30
+'@,
+                [Text.UTF8Encoding]::new($false)
+            )
+            Invoke-LoggedNative `
+                -Label "native-member-failure-probe" `
+                -Executable "powershell.exe" `
+                -Arguments @(
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    $probeScript,
+                    $parentPidPath,
+                    $childPidPath
+                ) `
+                -WallClockTimeoutSeconds 2 `
+                -TerminationExecutable "missing-taskkill-$probeId.exe" `
+                -SimulateFirstMemberFailure
+        } catch {
+            if ($_.Exception.Message -ne "NATIVE_PROCESS_TERMINATION_FAILED:native-member-failure-probe") {
+                throw
+            }
+            if (
+                -not (Test-Path -LiteralPath $parentPidPath -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $childPidPath -PathType Leaf)
+            ) {
+                throw "MEMBER_FAILURE_PROCESS_TREE_PID_MISSING"
+            }
+            $parentPid = [int]([IO.File]::ReadAllText($parentPidPath).Trim())
+            $childPid = [int]([IO.File]::ReadAllText($childPidPath).Trim())
+            if (
+                -not (Wait-ProcessAbsent -TargetProcessId $parentPid -TimeoutMilliseconds 2000) -or
+                -not (Wait-ProcessAbsent -TargetProcessId $childPid -TimeoutMilliseconds 2000)
+            ) {
+                throw "MEMBER_FAILURE_PROCESS_TREE_STILL_RUNNING"
+            }
+            Write-Host "MEMBER_FAILURE_RECORDED"
+            Write-Host "MEMBER_FAILURE_PARENT_PID=$parentPid"
+            Write-Host "MEMBER_FAILURE_CHILD_PID=$childPid"
+            Write-Host "MEMBER_FAILURE_REMAINING_TREE_TERMINATED"
+            $succeeded = $true
+            return
+        } finally {
+            foreach ($probePid in @($childPid, $parentPid)) {
+                if ($null -ne $probePid -and -not (Wait-ProcessAbsent -TargetProcessId $probePid -TimeoutMilliseconds 100)) {
+                    Stop-Process -Id $probePid -Force -ErrorAction SilentlyContinue
+                }
+            }
+            Remove-Item -LiteralPath $probeScript -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $parentPidPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $childPidPath -Force -ErrorAction SilentlyContinue
+        }
+        throw "native member failure probe unexpectedly completed"
     }
 
     if ($ValidateRemoteEncodingOnly) {

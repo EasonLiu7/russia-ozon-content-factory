@@ -219,6 +219,74 @@ def test_taskkill_terminator_timeout_confirms_terminator_exit() -> None:
     _assert_windows_process_absent(int(terminator_match.group(1)))
 
 
+def test_snapshot_failure_still_terminates_held_root_process() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSnapshotFailureOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "SNAPSHOT_FAILURE_RECORDED" in combined
+    assert "SNAPSHOT_FAILURE_ROOT_TERMINATED" in combined
+    root_match = re.search(r"SNAPSHOT_FAILURE_ROOT_PID=(\d+)", combined)
+    assert root_match is not None, combined
+    _assert_windows_process_absent(int(root_match.group(1)))
+
+
+def test_member_failure_does_not_block_remaining_tree_cleanup() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateMemberFailureOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "MEMBER_FAILURE_RECORDED" in combined
+    assert "MEMBER_FAILURE_REMAINING_TREE_TERMINATED" in combined
+    parent_match = re.search(r"MEMBER_FAILURE_PARENT_PID=(\d+)", combined)
+    child_match = re.search(r"MEMBER_FAILURE_CHILD_PID=(\d+)", combined)
+    assert parent_match is not None, combined
+    assert child_match is not None, combined
+    _assert_windows_process_absent(int(parent_match.group(1)))
+    _assert_windows_process_absent(int(child_match.group(1)))
+
+
+def test_process_tree_cleanup_uses_pinned_process_handles_not_pid_relookup() -> None:
+    content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
+    cleanup = content.split("function Stop-AndVerifyNativeProcessTree", maxsplit=1)[1]
+    cleanup = cleanup.split("function Invoke-BoundedTaskkill", maxsplit=1)[0]
+
+    assert "GetProcessById" not in cleanup
+    assert "StartTime" in content
+    assert ".Handle" in content
+    assert "OwnsProcess" in content
+
+
 def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
     completed = subprocess.run(
         [
