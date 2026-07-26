@@ -1,0 +1,70 @@
+---
+type: acceptance-record
+stage_id: P0-S01
+main_task_id: P0-S01-T07
+status: 已验证待验收
+verified_at: 2026-07-26T16:55:33Z
+risk_level: L3
+executor: Codex
+---
+
+# P0-S01-T07 SKU 制作选择与图片配置验证记录
+
+## 结论
+
+`P0-S01-T07` 已完成实现、全量验证与独立复审，状态为“已验证待验收”。实现提交范围为 `992eb0b2c78bb2163b6ca25e5ae2fe51613b69d5..0ffbdac4e9a009337c7858785b7fd576c94253cb`；WP09 治理与本记录将在本次验收候选提交中固化。独立复审最终 PASS，没有未解决的 Critical 或 Important。
+
+本任务只实现后端领域、数据库与 API。T08 中文页面未开始；未创建 Celery 任务，未调用 OpenAI、1688 或 Ozon，未执行正式 VPS 发布或生产数据迁移。
+
+## 新鲜本地全量门禁
+
+执行环境：Windows、Python 3.12 后端 uv 环境、Node.js 前端环境。`uv` 初次因受限本地缓存无法初始化；在同一只读命令获得缓存访问后重跑，未修改锁文件。
+
+| 命令 | 退出码 | 真实结果 |
+|---|---:|---|
+| `uv lock --check` | 0 | 解析并核对 67 个包 |
+| `uv run ruff check .` | 0 | All checks passed |
+| `uv run mypy app` | 0 | 58 个源码文件无问题 |
+| `uv run pytest -q -p no:cacheprovider -rs` | 0 | 695 passed，0 failed，90 skipped |
+| `uv run alembic upgrade head --sql` | 0 | 生成至 `0008_sku_production_configs` 的离线 PostgreSQL DDL |
+| `npm.cmd audit --audit-level=low` | 0 | 0 vulnerabilities |
+| `npm.cmd run lint` | 0 | TypeScript 无错误 |
+| `npm.cmd test -- --run` | 0 | 1 个测试文件、1 项测试通过 |
+| `npm.cmd run build` | 0 | Vite 生产构建成功，转换 28 个模块 |
+| `scripts/验证-任务编号与状态.ps1` | 0 | 两次连续状态迁移后均通过 |
+| `git diff --check` | 0 | 无空白错误 |
+
+### 条件 skip 分类
+
+- 89 项要求显式 `MIGRATION_TEST_DATABASE_URL`、精确数据库身份和破坏性测试开关；覆盖 catalog、imports、migrations、storage 和 production 的 PostgreSQL 迁移、约束、触发器、锁与并发路径。本机没有专用安全目标，因此不计为 PostgreSQL 通过。
+- 1 项 MinIO 能力测试要求固定 Compose MinIO 测试环境；本机未运行该环境，因此不计为通过。
+- 前端测试首次因沙箱无法写入 Vite 临时配置而未启动；在同一命令获得工作树临时写权限后，1 项测试通过。该首次环境权限失败不计为测试断言失败。
+
+## PostgreSQL 16 权威专项与清理证据
+
+当前 HEAD 的隔离 PostgreSQL 16 专项为 `13 passed in 246.11s`。它覆盖迁移 `0007 -> 0008 -> 0007 -> 0008`、并发 CAS、同键并发幂等、非法状态/数量、两种半尺寸证据、跨账户复合外键和批量保存点隔离。
+
+隔离环境没有复用生产资源；本记录不保存主机、连接串、账号、密码、Token 或对象凭据。清理证据为：Hostinger API 查询项目列表返回 `[]`，SSH 精确只读检查确认本次临时容器、网络、目录和精确 test-runner 镜像均无残留。
+
+## 规格符合性映射
+
+| 规格要求 | 实现与证据 |
+|---|---|
+| 四状态、默认版本 0、数量和原因 | WP01 领域规则、WP02 数据库约束、WP04 服务；规则/模型/服务测试及后端全量通过 |
+| 七类数量与数据库约束 | WP01/WP02；PostgreSQL 直接约束反例通过 |
+| 尺寸证据与新快照失效 | WP01/WP04；受控词表、单位解析、摘要与再验证测试通过 |
+| GET、PATCH、批量接口 | WP05/WP06；权限、404 隔离、422/409 与有序批量结果测试通过 |
+| 幂等、CAS、保存点 | WP03/WP04/WP06/WP08；重放、版本冲突、并发与回滚测试通过 |
+| 审计与敏感信息 | WP02/WP04；审计仅保存摘要和受限字段，测试不包含原始属性或资料不足原因 |
+| 下游不调度 | WP07；无副作用 eligibility 端口测试覆盖全部阻断路径 |
+| PostgreSQL 与迁移往返 | WP08；上述 PostgreSQL 16 权威专项 13 项通过 |
+
+## 独立代码复审
+
+WP08 修复后复审与 T07 最终只读复审均为 PASS。审查覆盖账户复合边界、数据库约束与服务规则一致性、131072 字节幂等结果上限、CAS、保存点异常传播、审计脱敏、尺寸误识别、eligibility 旁路和范围越界。没有未解决 Critical 或 Important。
+
+## 已知限制、回滚与停止边界
+
+- 本机 PostgreSQL 和 MinIO 条件项没有被写成通过；权威数据库覆盖以隔离 PostgreSQL 16 专项为准。
+- 应用回滚使用上一不可变镜像或上一代码提交；`0008` 降级只删除 T07 新增表，不修改 T05/T06 既有数据。已确认快照、上传对象、审计历史和导入状态不得因回滚被删除或静默覆盖。
+- 当前仅为验收候选。用户书面验收前不得进入 T08，不部署 VPS，不向 Ozon 写入数据。

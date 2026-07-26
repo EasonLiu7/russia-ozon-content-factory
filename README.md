@@ -7,11 +7,11 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T06` 均已验收；`P0-S01-T07` 尚未批准、未开始
-- 当前分支：`codex/p0-s01-t06`
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T06` 均已验收；`P0-S01-T07` 已完成实现与验证，等待用户验收
+- 当前分支：`codex/p0-s01-t07`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、React 管理端壳、锁定依赖、八服务 Docker Compose 拓扑和 Caddy 同源入口。逐 SKU 制作配置和完整业务页面属于后续任务；当前不会调用 OpenAI 或写入 Ozon。
+当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API、React 管理端壳、锁定依赖、八服务 Docker Compose 拓扑和 Caddy 同源入口。T07 不包含中文业务页面、真实图片任务、OpenAI 或 Ozon 写入。
 
 ## P0 交付路线
 
@@ -33,6 +33,9 @@
 - 导入清单契约：[`docs/contracts/import-manifest.schema.json`](docs/contracts/import-manifest.schema.json)
 - T06 实施计划：[`docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md`](docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md)
 - T06 验证记录：[`docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md`](docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md)
+- T07 设计：[`docs/superpowers/specs/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则设计.md`](docs/superpowers/specs/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则设计.md)
+- T07 实施计划：[`docs/superpowers/plans/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则实施计划.md`](docs/superpowers/plans/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则实施计划.md)
+- T07 验证记录：[`docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md`](docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md)
 
 ## 安全红线
 
@@ -44,8 +47,8 @@
 
 ## 当前验收与停止边界
 
-1. [x] `P0-S01-T06` 实现与第五次 Hostinger 隔离门禁完成。
-2. [x] 本地全量门禁和独立复审完成，无未解决 Critical/Important。
-3. [x] 用户验收通过，治理状态已迁移为“已验收”。
+1. [x] `P0-S01-T07` 实现、PostgreSQL 16 专项、本地全量门禁和独立复审完成。
+2. [x] 无未解决 Critical/Important；本地 PostgreSQL/MinIO 条件 skip 已分类，不冒充通过。
+3. [ ] 等待用户书面验收；在验收前不得进入 T08、部署 VPS 或向 Ozon 写入数据。
 
-`P0-S01-T01` 至 `P0-S01-T06` 已全部验收。`P0-S01-T07` 尚未批准；批准前不进入实现，不部署 VPS，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T06` 已全部验收。`P0-S01-T07` 当前为“已验证待验收”；T08 尚未开始，不部署 VPS，也不向 Ozon 写入数据。
