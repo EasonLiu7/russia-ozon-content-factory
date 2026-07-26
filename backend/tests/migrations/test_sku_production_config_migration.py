@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from io import StringIO
+from runpy import run_path
 
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+
+from app.modules.production.models import SkuProductionConfig
 
 
 REVISION = "0008_sku_production_configs"
@@ -33,6 +36,8 @@ def test_sku_production_config_offline_ddl_creates_bound_tables_and_constraints(
     assert "fk_sku_production_configs_account_source_dimension_snapshot" in ddl
     assert "uq_production_config_commands_account_key" in ddl
     assert "ck_sku_production_configs_selection_quantities" in ddl
+    assert "ck_sku_production_configs_dimension_evidence_digest" in ddl
+    assert "lower(dimension_evidence_digest) = dimension_evidence_digest" in ddl
 
     downgrade_output = StringIO()
     downgrade_config = Config("alembic.ini", output_buffer=downgrade_output)
@@ -40,3 +45,14 @@ def test_sku_production_config_offline_ddl_creates_bound_tables_and_constraints(
     downgrade_ddl = downgrade_output.getvalue()
     assert "DROP TABLE production_config_commands" in downgrade_ddl
     assert "DROP TABLE sku_production_configs" in downgrade_ddl
+
+
+def test_orm_and_migration_share_the_dimension_evidence_digest_check() -> None:
+    orm_constraint = next(
+        constraint
+        for constraint in SkuProductionConfig.__table__.constraints
+        if constraint.name == "ck_sku_production_configs_dimension_evidence_digest"
+    )
+    migration = run_path("migrations/versions/0008_sku_production_configs.py")
+
+    assert str(orm_constraint.sqltext) == migration["DIMENSION_EVIDENCE_DIGEST_CHECK"]

@@ -45,6 +45,42 @@ def test_production_models_register_expected_tables_and_composite_boundaries() -
         constraint.name == "uq_production_config_commands_account_key"
         for constraint in command.constraints
     )
+    digest_constraint = next(
+        constraint
+        for constraint in config.constraints
+        if constraint.name == "ck_sku_production_configs_dimension_evidence_digest"
+    )
+    assert "dimension_evidence_digest IS NULL OR" in str(digest_constraint.sqltext)
+    assert "lower(dimension_evidence_digest) = dimension_evidence_digest" in str(
+        digest_constraint.sqltext
+    )
+
+
+@pytest.mark.parametrize(
+    "digest",
+    ["a" * 63, "A" * 64, "g" * 64],
+)
+def test_sqlite_rejects_invalid_dimension_evidence_digest(digest: str) -> None:
+    register_models()
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    payload = _selected_dimension_config_payload(digest=digest)
+
+    with engine.begin() as connection, pytest.raises(IntegrityError):
+        connection.execute(SkuProductionConfig.__table__.insert().values(payload))
+
+
+def test_sqlite_accepts_lowercase_sha256_dimension_evidence_digest() -> None:
+    register_models()
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+
+    with engine.begin() as connection:
+        connection.execute(
+            SkuProductionConfig.__table__.insert().values(
+                _selected_dimension_config_payload(digest="a" * 64)
+            )
+        )
 
 
 def test_production_command_rejects_noncanonical_or_unsafe_json() -> None:
@@ -188,3 +224,22 @@ def test_sqlite_rejects_invalid_config_constraint_combinations() -> None:
                     row_version=1,
                 )
             )
+
+
+def _selected_dimension_config_payload(*, digest: str) -> dict[str, object]:
+    return {
+        "sku_id": uuid4(),
+        "account_id": uuid4(),
+        "source_product_id": uuid4(),
+        "selection_status": ProductionSelectionStatus.SELECTED.value,
+        "main_count": 0,
+        "scene_count": 0,
+        "benefit_count": 0,
+        "dimension_count": 1,
+        "usage_count": 0,
+        "package_count": 0,
+        "comparison_count": 0,
+        "dimension_evidence_snapshot_id": uuid4(),
+        "dimension_evidence_digest": digest,
+        "row_version": 1,
+    }

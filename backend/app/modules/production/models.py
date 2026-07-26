@@ -33,6 +33,16 @@ _SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 _MAX_JSON_DEPTH = 8
 _MAX_JSON_ITEMS = 100
 _MAX_RESPONSE_JSON_BYTES = 131_072
+_DIMENSION_EVIDENCE_DIGEST_CHECK = (
+    "dimension_evidence_digest IS NULL OR "
+    "(length(dimension_evidence_digest) = 64 AND "
+    "lower(dimension_evidence_digest) = dimension_evidence_digest AND "
+    "replace(replace(replace(replace(replace(replace(replace(replace("
+    "replace(replace(replace(replace(replace(replace(replace(replace("
+    "dimension_evidence_digest, '0', ''), '1', ''), '2', ''), '3', ''), "
+    "'4', ''), '5', ''), '6', ''), '7', ''), '8', ''), '9', ''), "
+    "'a', ''), 'b', ''), 'c', ''), 'd', ''), 'e', ''), 'f', '') = '')"
+)
 
 
 def _canonical_response_json(value: object) -> dict[str, object]:
@@ -109,6 +119,10 @@ class SkuProductionConfig(Base):
             "AND dimension_evidence_digest IS NOT NULL)",
             name="ck_sku_production_configs_dimension_evidence",
         ),
+        CheckConstraint(
+            _DIMENSION_EVIDENCE_DIGEST_CHECK,
+            name="ck_sku_production_configs_dimension_evidence_digest",
+        ),
         CheckConstraint("row_version >= 1", name="ck_sku_production_configs_row_version"),
         ForeignKeyConstraint(
             ["account_id", "source_product_id", "sku_id"],
@@ -179,4 +193,3 @@ def _validate_production_config_command(_mapper: object, _connection: object, ta
     if _SHA256_HEX.fullmatch(target.request_digest) is None:
         raise ValueError("production command request_digest must be a lowercase SHA-256 hex digest")
     target.response_json = _canonical_response_json(target.response_json)
-
