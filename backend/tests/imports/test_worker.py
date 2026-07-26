@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import os
+import sys
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
+from botocore.exceptions import ClientError
 from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import OperationalError, TimeoutError as SQLAlchemyTimeoutError
 
@@ -18,7 +23,7 @@ from app.core.config import Settings
 from app.core.container import AppContainer, build_container
 from app.modules.accounts.models import Account
 from app.modules.audit.service import AuditService
-from app.modules.catalog.models import CaptureSnapshot, SnapshotSku
+from app.modules.catalog.models import Asset, CaptureSnapshot, SnapshotSku
 from app.modules.catalog.service import CatalogSnapshotService
 from app.modules.imports.enums import ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
@@ -40,7 +45,7 @@ from app.modules.storage.models import (
     UploadItemStatus,
 )
 from app.modules.storage.repository import UploadBatchRepository
-from app.modules.storage.types import ObjectStorage
+from app.modules.storage.types import ObjectStorage, original_object_key
 from tests.imports.conftest import MutableWorkerClock
 from tests.imports.test_create_import import _request_with_seeded_batch
 
@@ -999,9 +1004,13 @@ def live_seed_broker_recovery_job(state_file: str) -> None:
     """Seed a committed outbox row for the isolated container fault-injection gate."""
     container = build_container(Settings())
     try:
-        service, job_id = _live_confirmed_import(container, key_prefix="broker")
+        service, job_id, object_key = _live_confirmed_import(container, key_prefix="broker")
         try:
-            _update_live_state(state_file, broker_job_id=str(job_id))
+            _update_live_state(
+                state_file,
+                broker_job_id=str(job_id),
+                broker_object_key=object_key,
+            )
         finally:
             service._session.close()
     finally:
@@ -1016,9 +1025,10 @@ def live_dispatch_while_broker_is_down(state_file: str) -> None:
     container = build_container(Settings())
     now = datetime.now(UTC)
     try:
+        _celery_app, run_task, _dispatch_task = _live_project_celery_tasks()
         import_tasks._dispatch_import_outbox(
             session_factory=container.session_factory,
-            sender=import_tasks.run_import_job,
+            sender=run_task,
             settings=container.settings,
             now=now,
             clock=lambda: datetime.now(UTC),
@@ -1047,6 +1057,7 @@ def live_wait_for_broker_recovery(state_file: str, timeout_seconds: int = 120) -
         _wait_for_live_job_success(
             container=container,
             job_id=job_id,
+            expected_object_key=state["broker_object_key"],
             timeout_seconds=timeout_seconds,
         )
     finally:
@@ -1058,7 +1069,7 @@ def live_seed_post_catalog_crash(state_file: str) -> None:
     """Persist T05 output but intentionally omit imports terminal transaction C."""
     container = build_container(Settings())
     try:
-        service, job_id = _live_confirmed_import(container, key_prefix="crash")
+        service, job_id, object_key = _live_confirmed_import(container, key_prefix="crash")
         try:
             short_lease_service = ImportService(
                 session=service._session,
@@ -1084,12 +1095,16 @@ def live_seed_post_catalog_crash(state_file: str) -> None:
                 state_file,
                 crash_job_id=str(job_id),
                 crash_snapshot_id=str(persisted.snapshot_id),
+                crash_object_key=object_key,
             )
         finally:
             service._session.close()
     finally:
         container.close()
     print("LIVE_POST_CATALOG_CRASH_INJECTED")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(91)
 
 
 def live_send_duplicate_crash_messages(state_file: str) -> None:
@@ -1098,6 +1113,7 @@ def live_send_duplicate_crash_messages(state_file: str) -> None:
     job_id = UUID(state["crash_job_id"])
     container = build_container(Settings())
     try:
+        _celery_app, run_task, _dispatch_task = _live_project_celery_tasks()
         with container.session_factory() as session:
             dispatch = session.scalar(
                 select(ImportDispatchOutbox).where(
@@ -1108,7 +1124,7 @@ def live_send_duplicate_crash_messages(state_file: str) -> None:
             assert dispatch is not None
             task_id = dispatch.task_id
         for _ in range(2):
-            import_tasks.run_import_job.apply_async(
+            run_task.apply_async(
                 args=(str(job_id),),
                 task_id=task_id,
             )
@@ -1127,6 +1143,7 @@ def live_wait_for_crash_recovery(state_file: str, timeout_seconds: int = 120) ->
         snapshot_id = _wait_for_live_job_success(
             container=container,
             job_id=job_id,
+            expected_object_key=state["crash_object_key"],
             timeout_seconds=timeout_seconds,
         )
         assert snapshot_id == expected_snapshot_id
@@ -1148,9 +1165,24 @@ def live_wait_for_crash_recovery(state_file: str, timeout_seconds: int = 120) ->
 
 def _live_confirmed_import(
     container: AppContainer, *, key_prefix: str
-) -> tuple[ImportService, UUID]:
-    account_id, batch_id = uuid4(), uuid4()
+) -> tuple[ImportService, UUID, str]:
+    account_id, batch_id, snapshot_id = uuid4(), uuid4(), uuid4()
     now = datetime.now(UTC)
+    payload = f"wp08-{key_prefix}-{snapshot_id}".encode()
+    sha256_hex = hashlib.sha256(payload).hexdigest()
+    checksum = base64.b64encode(hashlib.sha256(payload).digest()).decode("ascii")
+    object_key = original_object_key(
+        supplier_product_id="123456",
+        snapshot_id=snapshot_id,
+        sha256=sha256_hex,
+        content_type="image/jpeg",
+    )
+    _live_upload_and_verify_object(
+        container=container,
+        object_key=object_key,
+        payload=payload,
+        expected_checksum=checksum,
+    )
     manifest = {
         "schema_version": "1.1",
         "source": {
@@ -1173,9 +1205,9 @@ def _live_confirmed_import(
                 "client_id": "img-1",
                 "kind": "product_image",
                 "filename": "product.jpg",
-                "sha256": "a" * 64,
+                "sha256": sha256_hex,
                 "content_type": "image/jpeg",
-                "byte_size": 123,
+                "byte_size": len(payload),
             }
         ],
     }
@@ -1191,7 +1223,7 @@ def _live_confirmed_import(
         session.add(
             UploadBatch(
                 id=batch_id,
-                snapshot_id=uuid4(),
+                snapshot_id=snapshot_id,
                 account_id=account_id,
                 source_platform="1688",
                 supplier_product_id="123456",
@@ -1199,7 +1231,7 @@ def _live_confirmed_import(
                 request_digest="b" * 64,
                 status=UploadBatchStatus.CONFIRMED,
                 item_count=1,
-                total_byte_size=123,
+                total_byte_size=len(payload),
                 cleanup_after=now + timedelta(days=1),
                 confirmed_at=now,
             )
@@ -1210,12 +1242,12 @@ def _live_confirmed_import(
                 id=uuid4(),
                 batch_id=batch_id,
                 client_id="img-1",
-                object_key=f"verify/{batch_id}/product.jpg",
+                object_key=object_key,
                 original_filename="product.jpg",
                 content_type="image/jpeg",
-                byte_size=123,
-                sha256_hex="a" * 64,
-                checksum_sha256_base64="q" * 44,
+                byte_size=len(payload),
+                sha256_hex=sha256_hex,
+                checksum_sha256_base64=checksum,
                 status=UploadItemStatus.CONFIRMED,
                 confirmed_at=now,
             )
@@ -1247,11 +1279,15 @@ def _live_confirmed_import(
             confirmation_key=f"confirm-{uuid4()}",
             request_id=f"confirm-{uuid4()}",
         )
-    return service, view.id
+    return service, view.id, object_key
 
 
 def _wait_for_live_job_success(
-    *, container: AppContainer, job_id: UUID, timeout_seconds: int
+    *,
+    container: AppContainer,
+    job_id: UUID,
+    expected_object_key: str,
+    timeout_seconds: int,
 ) -> UUID:
     deadline = time.monotonic() + timeout_seconds
     last_status = "missing"
@@ -1262,11 +1298,67 @@ def _wait_for_live_job_success(
                 last_status = job.status.value
                 if job.status is ImportJobStatus.SUCCEEDED:
                     assert job.snapshot_id is not None
+                    assert session.scalar(
+                        select(func.count()).select_from(Asset).where(
+                            Asset.snapshot_id == job.snapshot_id,
+                            Asset.object_key == expected_object_key,
+                        )
+                    ) == 1
+                    assert session.scalar(
+                        select(func.count()).select_from(SnapshotSku).where(
+                            SnapshotSku.snapshot_id == job.snapshot_id
+                        )
+                    ) == 1
                     return job.snapshot_id
                 if job.status is ImportJobStatus.FAILED_BLOCKED:
                     raise AssertionError(f"live import was blocked: {job.last_error_code}")
         time.sleep(1)
     raise AssertionError(f"live import timed out with status {last_status}")
+
+
+def _live_upload_and_verify_object(
+    *,
+    container: AppContainer,
+    object_key: str,
+    payload: bytes,
+    expected_checksum: str,
+) -> None:
+    client = container.s3_client
+    if client is None:
+        raise AssertionError("live MinIO client is unavailable")
+    create_bucket = getattr(client, "create_bucket")
+    put_object = getattr(client, "put_object")
+    try:
+        create_bucket(Bucket=container.settings.s3_bucket)
+    except ClientError as error:
+        code = str(error.response.get("Error", {}).get("Code", ""))
+        if code not in {"BucketAlreadyExists", "BucketAlreadyOwnedByYou"}:
+            raise
+    put_object(
+        Bucket=container.settings.s3_bucket,
+        Key=object_key,
+        Body=payload,
+        ContentType="image/jpeg",
+        ChecksumSHA256=expected_checksum,
+        IfNoneMatch="*",
+    )
+    stored = container.object_storage.head(object_key=object_key)
+    assert stored.byte_size == len(payload)
+    assert stored.content_type == "image/jpeg"
+    assert stored.checksum_sha256_base64 == expected_checksum
+
+
+def _live_project_celery_tasks() -> tuple[object, object, object]:
+    from app.celery_app import celery_app
+
+    broker_url = str(celery_app.conf.broker_url)
+    if not broker_url.startswith("redis://"):
+        raise AssertionError("live Celery broker must use the configured Redis transport")
+    run_task = celery_app.tasks["imports.run_job"]
+    dispatch_task = celery_app.tasks["imports.dispatch_outbox"]
+    if run_task.app is not celery_app or dispatch_task.app is not celery_app:
+        raise AssertionError("live import tasks are not bound to the project Celery app")
+    return celery_app, run_task, dispatch_task
 
 
 def _read_live_state(state_file: str) -> dict[str, str]:

@@ -23,12 +23,15 @@ $remoteDirectory = if ($SafetyProbeRemoteDirectory) {
 $databaseName = "ozon_t06_verify_$runId"
 $databaseUser = "ozon_verify_$runId"
 $minioBucket = "ozon-t06-verify-$runId"
+$backendImage = "$composeProject-backend:test"
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) "$expectedPrefix$runId"
 $archivePath = Join-Path $temporaryRoot "source.tar"
 $environmentPath = Join-Path $temporaryRoot "wp08.env"
 $composePath = Join-Path $temporaryRoot "wp08-compose.yaml"
 $succeeded = $false
 $remoteCreated = $false
+$primaryError = $null
+$cleanupFailed = $false
 
 function Assert-IsolatedTarget {
     param(
@@ -55,42 +58,66 @@ function Invoke-LoggedNative {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)][string]$Executable,
-        [Parameter(Mandatory = $true)][string[]]$Arguments
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [int[]]$AcceptedExitCodes = @(0)
     )
 
     Write-Host "COMMAND_LABEL=$Label"
     & $Executable @Arguments
     $exitCode = $LASTEXITCODE
     Write-Host "COMMAND_EXIT_CODE=$exitCode"
-    if ($exitCode -ne 0) {
+    if ($AcceptedExitCodes -notcontains $exitCode) {
         throw "$Label failed with exit code $exitCode"
     }
+}
+
+function ConvertTo-SingleQuotedShell {
+    param([Parameter(Mandatory = $true)][string]$Value)
+
+    return "'" + $Value.Replace("'", "'`"`"'`"`'") + "'"
 }
 
 function Invoke-Remote {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string]$Command
+        [Parameter(Mandatory = $true)][string]$Command,
+        [ValidateRange(1, 1800)][int]$RemoteTimeoutSeconds = 300,
+        [int[]]$AcceptedExitCodes = @(0)
     )
 
+    $quotedCommand = ConvertTo-SingleQuotedShell -Value $Command
+    $boundedCommand = (
+        "timeout --signal=TERM --kill-after=30s ${RemoteTimeoutSeconds}s " +
+        "sh -lc $quotedCommand"
+    )
     Invoke-LoggedNative -Label $Label -Executable "ssh.exe" -Arguments @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=15",
+        "-o", "ConnectionAttempts=1",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
         "-i", $SshPrivateKey,
         $VpsHost,
-        $Command
-    )
+        $boundedCommand
+    ) -AcceptedExitCodes $AcceptedExitCodes
 }
 
 function Invoke-Compose {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string]$Arguments
+        [Parameter(Mandatory = $true)][string]$Arguments,
+        [ValidateRange(1, 1800)][int]$RemoteTimeoutSeconds = 300,
+        [int[]]$AcceptedExitCodes = @(0)
     )
 
     $prefix = "cd '$remoteDirectory' && docker compose --env-file .wp08.env " +
         "-p '$composeProject' -f .wp08-compose.yaml"
-    Invoke-Remote -Label $Label -Command "$prefix $Arguments"
+    Invoke-Remote `
+        -Label $Label `
+        -Command "$prefix $Arguments" `
+        -RemoteTimeoutSeconds $RemoteTimeoutSeconds `
+        -AcceptedExitCodes $AcceptedExitCodes
 }
 
 function New-RandomHex {
@@ -134,7 +161,6 @@ try {
     $postgresPassword = New-RandomHex -ByteCount 24
     $minioUser = "verify$runId"
     $minioPassword = New-RandomHex -ByteCount 24
-    $backendImage = "$composeProject-backend:test"
 
     Push-Location $repositoryRoot
     try {
@@ -280,13 +306,17 @@ services:
 '@
     [IO.File]::WriteAllText($composePath, $composeDocument, [Text.UTF8Encoding]::new($false))
 
-    Invoke-Remote -Label "create-exact-remote-directory" -Command (
+    $remoteCreated = $true
+    Invoke-Remote -Label "create-exact-remote-directory" -RemoteTimeoutSeconds 60 -Command (
         "test ! -e '$remoteDirectory' && install -d -m 700 '$remoteDirectory'"
     )
-    $remoteCreated = $true
     Invoke-LoggedNative -Label "upload-tracked-source" -Executable "scp.exe" -Arguments @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=15",
+        "-o", "ConnectionAttempts=1",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
         "-i", $SshPrivateKey,
         $archivePath,
         "${VpsHost}:$remoteDirectory/source.tar"
@@ -294,6 +324,10 @@ services:
     Invoke-LoggedNative -Label "upload-temporary-environment" -Executable "scp.exe" -Arguments @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=15",
+        "-o", "ConnectionAttempts=1",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
         "-i", $SshPrivateKey,
         $environmentPath,
         "${VpsHost}:$remoteDirectory/.wp08.env"
@@ -301,26 +335,30 @@ services:
     Invoke-LoggedNative -Label "upload-isolated-compose" -Executable "scp.exe" -Arguments @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
+        "-o", "ConnectTimeout=15",
+        "-o", "ConnectionAttempts=1",
+        "-o", "ServerAliveInterval=15",
+        "-o", "ServerAliveCountMax=3",
         "-i", $SshPrivateKey,
         $composePath,
         "${VpsHost}:$remoteDirectory/.wp08-compose.yaml"
     )
-    Invoke-Remote -Label "extract-and-lock-test-files" -Command (
+    Invoke-Remote -Label "extract-and-lock-test-files" -RemoteTimeoutSeconds 120 -Command (
         "cd '$remoteDirectory' && chmod 600 .wp08.env && " +
         "tar -xf source.tar && rm -f source.tar && install -d -m 700 .wp08-state"
     )
 
-    Invoke-Remote -Label "docker-versions" -Command "docker version --format '{{.Server.Version}}' && docker compose version"
+    Invoke-Remote -Label "docker-versions" -RemoteTimeoutSeconds 60 -Command "docker version --format '{{.Server.Version}}' && docker compose version"
     Invoke-Compose -Label "compose-static-validation" -Arguments "config --quiet"
-    Invoke-Compose -Label "build-backend-test-image-serial" -Arguments "build --pull backend"
-    Invoke-Compose -Label "start-isolated-dependencies" -Arguments "up -d --wait postgres redis minio"
+    Invoke-Compose -Label "build-backend-test-image-serial" -RemoteTimeoutSeconds 1200 -Arguments "build --pull backend"
+    Invoke-Compose -Label "start-isolated-dependencies" -RemoteTimeoutSeconds 300 -Arguments "up -d --wait postgres redis minio"
 
     $focusedTests = "run --rm test-runner uv run pytest -q -p no:cacheprovider " +
         "--import-mode=importlib -rs " +
         "tests/imports tests/catalog tests/storage tests/migrations"
-    Invoke-Compose -Label "focused-postgresql-minio-test-suite" -Arguments $focusedTests
-    Invoke-Compose -Label "migrate-current-head" -Arguments "run --rm test-runner uv run alembic upgrade head"
-    Invoke-Compose -Label "start-api-worker-scheduler" -Arguments "up -d --wait backend worker scheduler"
+    Invoke-Compose -Label "focused-postgresql-minio-test-suite" -RemoteTimeoutSeconds 1200 -Arguments $focusedTests
+    Invoke-Compose -Label "migrate-current-head" -RemoteTimeoutSeconds 300 -Arguments "run --rm test-runner uv run alembic upgrade head"
+    Invoke-Compose -Label "start-api-worker-scheduler" -RemoteTimeoutSeconds 300 -Arguments "up -d --wait backend worker scheduler"
     Invoke-Compose -Label "api-health" -Arguments (
         "exec -T backend uv run python -c " +
         "'from urllib.request import urlopen; assert urlopen(""http://127.0.0.1:8000/api/v1/health"", timeout=10).status == 200'"
@@ -338,22 +376,23 @@ services:
     )
     Invoke-Compose -Label "restore-redis" -Arguments "up -d --wait redis"
     Invoke-Compose -Label "restore-beat" -Arguments "up -d scheduler"
-    Invoke-Compose -Label "wait-beat-worker-compensation" -Arguments (
+    Invoke-Compose -Label "wait-beat-worker-compensation" -RemoteTimeoutSeconds 180 -Arguments (
         "run --rm test-runner uv run python -c " +
         "'from tests.imports.test_worker import live_wait_for_broker_recovery as f; f(""/state/wp08.json"", 120)'"
     )
 
     Invoke-Compose -Label "pause-scheduler-before-crash-injection" -Arguments "stop scheduler"
-    Invoke-Compose -Label "inject-post-catalog-crash" -Arguments (
+    Invoke-Compose -Label "inject-post-catalog-crash" -RemoteTimeoutSeconds 180 -AcceptedExitCodes @(91) -Arguments (
         "run --rm test-runner uv run python -c " +
         "'from tests.imports.test_worker import live_seed_post_catalog_crash as f; f(""/state/wp08.json"")'"
     )
-    Invoke-Remote -Label "bounded-lease-expiry-wait" -Command "sleep 6"
+    Write-Host "EXPECTED_CRASH_EXIT_CODE=91"
+    Invoke-Remote -Label "bounded-lease-expiry-wait" -RemoteTimeoutSeconds 15 -Command "sleep 6"
     Invoke-Compose -Label "send-same-task-id-twice" -Arguments (
         "run --rm test-runner uv run python -c " +
         "'from tests.imports.test_worker import live_send_duplicate_crash_messages as f; f(""/state/wp08.json"")'"
     )
-    Invoke-Compose -Label "wait-crash-recovery" -Arguments (
+    Invoke-Compose -Label "wait-crash-recovery" -RemoteTimeoutSeconds 180 -Arguments (
         "run --rm test-runner uv run python -c " +
         "'from tests.imports.test_worker import live_wait_for_crash_recovery as f; f(""/state/wp08.json"", 120)'"
     )
@@ -369,13 +408,25 @@ services:
     Write-Host "DATABASE_NAME=$databaseName"
     Write-Host "MINIO_BUCKET=$minioBucket"
 } catch {
-    Write-Error $_
+    $primaryError = $_
+    $succeeded = $false
+    Write-Warning "WP08 primary execution failed: $($_.Exception.Message)"
 } finally {
-    if (Test-Path -LiteralPath $environmentPath) {
-        Remove-Item -LiteralPath $environmentPath -Force
+    try {
+        if (Test-Path -LiteralPath $environmentPath) {
+            Remove-Item -LiteralPath $environmentPath -Force
+        }
+    } catch {
+        $cleanupFailed = $true
+        Write-Warning "Local credential cleanup failed: $($_.Exception.Message)"
     }
-    if (Test-Path -LiteralPath $temporaryRoot) {
-        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
+    try {
+        if (Test-Path -LiteralPath $temporaryRoot) {
+            Remove-Item -LiteralPath $temporaryRoot -Recurse -Force
+        }
+    } catch {
+        $cleanupFailed = $true
+        Write-Warning "Local temporary directory cleanup failed: $($_.Exception.Message)"
     }
 
     if ($remoteCreated) {
@@ -385,7 +436,8 @@ services:
             Write-Warning "COMPOSE_PROJECT=$composeProject"
             Write-Warning (
                 "CLEANUP_COMMAND=cd '$remoteDirectory' && docker compose --env-file " +
-                ".wp08.env -p '$composeProject' -f .wp08-compose.yaml down --volumes --remove-orphans"
+                ".wp08.env -p '$composeProject' -f .wp08-compose.yaml down " +
+                "--volumes --remove-orphans --rmi local"
             )
         } else {
             try {
@@ -399,21 +451,82 @@ services:
                     "--format '{{.Label ""com.docker.compose.project""}}' | " +
                     "awk 'NF && `$0 != ""$composeProject"" { exit 41 }'"
                 )
-                Invoke-Compose -Label "cleanup-exact-compose-project" -Arguments "down --volumes --remove-orphans"
+            } catch {
+                $cleanupFailed = $true
+                Write-Warning "Project label verification failed: $($_.Exception.Message)"
+            }
+
+            $composeCleanupSucceeded = $false
+            try {
+                Invoke-Compose `
+                    -Label "cleanup-exact-compose-project" `
+                    -RemoteTimeoutSeconds 180 `
+                    -Arguments "down --volumes --remove-orphans --rmi local"
+                $composeCleanupSucceeded = $true
+            } catch {
+                $cleanupFailed = $true
+                Write-Warning "Compose cleanup failed; exact-label fallback will continue: $($_.Exception.Message)"
+            }
+
+            if (-not $composeCleanupSucceeded) {
+                try {
+                    Invoke-Remote -Label "fallback-remove-project-containers" -RemoteTimeoutSeconds 120 -Command (
+                        "docker ps -aq --filter 'label=com.docker.compose.project=$composeProject' " +
+                        "| xargs -r docker rm -f"
+                    )
+                } catch {
+                    $cleanupFailed = $true
+                    Write-Warning "Container fallback cleanup failed: $($_.Exception.Message)"
+                }
+                try {
+                    Invoke-Remote -Label "fallback-remove-project-volumes" -RemoteTimeoutSeconds 120 -Command (
+                        "docker volume ls -q --filter 'label=com.docker.compose.project=$composeProject' " +
+                        "| xargs -r docker volume rm -f"
+                    )
+                } catch {
+                    $cleanupFailed = $true
+                    Write-Warning "Volume fallback cleanup failed: $($_.Exception.Message)"
+                }
+                try {
+                    Invoke-Remote -Label "fallback-remove-project-networks" -RemoteTimeoutSeconds 120 -Command (
+                        "docker network ls -q --filter 'label=com.docker.compose.project=$composeProject' " +
+                        "| xargs -r docker network rm"
+                    )
+                } catch {
+                    $cleanupFailed = $true
+                    Write-Warning "Network fallback cleanup failed: $($_.Exception.Message)"
+                }
+            }
+            try {
+                Invoke-Remote -Label "remove-exact-random-backend-image" -RemoteTimeoutSeconds 120 -Command (
+                    "if docker image inspect '$backendImage' >/dev/null 2>&1; " +
+                    "then docker image rm -f '$backendImage'; fi"
+                )
+            } catch {
+                $cleanupFailed = $true
+                Write-Warning "Exact image cleanup failed: $($_.Exception.Message)"
+            }
+
+            try {
                 Invoke-Remote -Label "delete-exact-random-directory" -Command (
                     "test '$remoteDirectory' = '/tmp/$expectedPrefix$runId' && " +
                     "test `"$(basename '$remoteDirectory')`" = '$expectedPrefix$runId' && " +
                     "rm -rf -- '$remoteDirectory'"
                 )
-                Write-Host "CLEANUP_VERIFIED=true"
             } catch {
-                Write-Error "Exact cleanup failed: $_"
-                $succeeded = $false
+                $cleanupFailed = $true
+                Write-Warning "Exact random directory cleanup failed: $($_.Exception.Message)"
+            }
+            if (-not $cleanupFailed) {
+                Write-Host "CLEANUP_VERIFIED=true"
             }
         }
     }
 }
 
-if (-not $succeeded) {
+if ($cleanupFailed) {
+    $succeeded = $false
+}
+if ($null -ne $primaryError -or -not $succeeded) {
     exit 1
 }

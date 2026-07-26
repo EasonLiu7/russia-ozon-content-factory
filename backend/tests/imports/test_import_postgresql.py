@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import os
+import inspect
 import subprocess
+from types import SimpleNamespace
+from typing import cast
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,6 +23,7 @@ from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
 from app.modules.imports.service import ImportService
+from app.core.container import AppContainer
 from app.modules.storage.models import (
     UploadBatch,
     UploadBatchStatus,
@@ -27,10 +31,12 @@ from app.modules.storage.models import (
     UploadItemStatus,
 )
 from app.modules.storage.repository import UploadBatchRepository
+from app.modules.storage.types import StoredObjectMetadata
 from tests.postgresql_safety import (
     require_destructive_postgresql_test_target,
     verify_live_postgresql_test_identity,
 )
+from tests.imports import test_worker as worker_test_support
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -84,6 +90,79 @@ def test_container_integration_script_rejects_a_production_path_before_network()
 
     assert completed.returncode != 0
     assert "ISOLATION_GUARD_REJECTED" in f"{completed.stdout}\n{completed.stderr}"
+
+
+def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None:
+    content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
+
+    for marker in (
+        "ConnectTimeout=15",
+        "ServerAliveInterval=15",
+        "ServerAliveCountMax=3",
+        "timeout --signal=TERM",
+        "--rmi local",
+        "docker image rm",
+        "com.docker.compose.project",
+        "delete-exact-random-directory",
+    ):
+        assert marker in content
+
+
+def test_post_catalog_fault_helper_forces_the_process_to_exit_nonzero() -> None:
+    source = inspect.getsource(worker_test_support.live_seed_post_catalog_crash)
+
+    assert "os._exit(91)" in source
+
+
+def test_live_helpers_bind_project_celery_tasks_to_redis() -> None:
+    celery_app, run_task, dispatch_task = worker_test_support._live_project_celery_tasks()
+
+    assert str(celery_app.conf.broker_url).startswith("redis://")
+    assert run_task.app is celery_app
+    assert dispatch_task.app is celery_app
+
+
+def test_live_object_is_written_to_configured_bucket_and_verified_by_head() -> None:
+    events: list[tuple[str, str]] = []
+    payload = b"same-object-through-import"
+
+    class FakeS3:
+        def create_bucket(self, *, Bucket: str) -> None:
+            events.append(("create_bucket", Bucket))
+
+        def put_object(self, **kwargs: object) -> None:
+            events.append(("put_object", str(kwargs["Bucket"])))
+
+    class FakeStorage:
+        def head(self, *, object_key: str) -> StoredObjectMetadata:
+            events.append(("head", object_key))
+            return StoredObjectMetadata(
+                byte_size=len(payload),
+                content_type="image/jpeg",
+                checksum_sha256_base64="placeholder",
+            )
+
+    container = cast(
+        AppContainer,
+        SimpleNamespace(
+            settings=SimpleNamespace(s3_bucket="ozon-t06-verify-unit"),
+            s3_client=FakeS3(),
+            object_storage=FakeStorage(),
+        ),
+    )
+
+    worker_test_support._live_upload_and_verify_object(
+        container=container,
+        object_key="original/verify.jpg",
+        payload=payload,
+        expected_checksum="placeholder",
+    )
+
+    assert events == [
+        ("create_bucket", "ozon-t06-verify-unit"),
+        ("put_object", "ozon-t06-verify-unit"),
+        ("head", "original/verify.jpg"),
+    ]
 
 
 @pytest.fixture(scope="module")
