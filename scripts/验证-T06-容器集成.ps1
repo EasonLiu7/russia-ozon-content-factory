@@ -7,6 +7,8 @@ param(
     [switch]$ValidateNativeTimeoutOnly,
     [switch]$ValidateExecutableWhitelistOnly,
     [switch]$ValidateWhitelistExitCodeOnly,
+    [switch]$ValidateSshUploadStreamOnly,
+    [switch]$ValidateSshUploadTimeoutOnly,
     [switch]$ValidateRemoteEncodingOnly,
     [string]$SafetyProbeRemoteDirectory = "",
     [string]$SafetyProbeProject = ""
@@ -62,7 +64,7 @@ function Invoke-LoggedNative {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)]
-        [ValidateSet("git.exe", "ssh.exe", "scp.exe")]
+        [ValidateSet("git.exe", "ssh.exe")]
         [string]$Executable,
         [Parameter(Mandatory = $true)][string[]]$Arguments,
         [int[]]$AcceptedExitCodes = @(0),
@@ -213,15 +215,68 @@ function Invoke-InternalPowerShellProbe {
     }
 }
 
-function Invoke-Scp {
+function Get-RemainingDeadlineMilliseconds {
     param(
-        [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string]$Source,
-        [Parameter(Mandatory = $true)][string]$Destination,
-        [ValidateRange(1, 3600)][int]$WallClockTimeoutSeconds = 300
+        [Parameter(Mandatory = $true)][DateTime]$Deadline
     )
 
-    Invoke-LoggedNative -Label $Label -Executable "scp.exe" -Arguments @(
+    $remaining = [Math]::Floor(($Deadline - [DateTime]::UtcNow).TotalMilliseconds)
+    if ($remaining -lt 1) {
+        return 0
+    }
+    return [int][Math]::Min($remaining, [int]::MaxValue)
+}
+
+function Stop-HeldProcessAtDeadline {
+    param(
+        [Parameter(Mandatory = $true)][Diagnostics.Process]$Process,
+        [Parameter(Mandatory = $true)][string]$FailureLabel
+    )
+
+    try {
+        if (-not $Process.HasExited) {
+            $Process.Kill()
+        }
+    } catch {
+        # The bounded verification below is authoritative.
+    }
+    $terminated = $Process.WaitForExit(2000)
+    if (-not $terminated -or -not $Process.HasExited) {
+        throw "NATIVE_PROCESS_TERMINATION_FAILED:$FailureLabel"
+    }
+}
+
+function Invoke-SshUpload {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet(
+            "upload-tracked-source",
+            "upload-temporary-environment",
+            "upload-isolated-compose"
+        )]
+        [string]$Label,
+        [Parameter(Mandatory = $true)][string]$Source,
+        [ValidateRange(46, 3600)][int]$WallClockTimeoutSeconds = 300
+    )
+
+    Assert-IsolatedTarget `
+        -RemoteDirectory $remoteDirectory `
+        -ComposeProject $composeProject
+    $remoteCommand = switch ($Label) {
+        "upload-tracked-source" {
+            "umask 077; cat > '$remoteDirectory/source.tar'"
+        }
+        "upload-temporary-environment" {
+            "umask 077; cat > '$remoteDirectory/.wp08.env'"
+        }
+        "upload-isolated-compose" {
+            "umask 077; cat > '$remoteDirectory/.wp08-compose.yaml'"
+        }
+    }
+    $boundedCommand = New-BoundedRemoteCommand `
+        -Command $remoteCommand `
+        -RemoteTimeoutSeconds ($WallClockTimeoutSeconds - 45)
+    $sshArguments = @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
         "-o", "ConnectTimeout=15",
@@ -229,9 +284,98 @@ function Invoke-Scp {
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=3",
         "-i", $SshPrivateKey,
-        $Source,
-        $Destination
-    ) -WallClockTimeoutSeconds $WallClockTimeoutSeconds
+        $VpsHost,
+        $boundedCommand
+    )
+
+    Write-Host "COMMAND_LABEL=$Label"
+    $process = $null
+    $processStarted = $false
+    $sourceStream = $null
+    $standardInputClosed = $false
+    $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
+    try {
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = "ssh.exe"
+        $startInfo.Arguments = ($sshArguments | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "NATIVE_PROCESS_START_FAILED:$Label"
+        }
+        $processStarted = $true
+        [void]$process.Handle
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        $sourceStream = [IO.File]::OpenRead($Source)
+        $copyTask = $sourceStream.CopyToAsync($process.StandardInput.BaseStream)
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        if ($remaining -eq 0) {
+            throw "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label"
+        }
+        $copyWaitTasks = [Threading.Tasks.Task[]]@(
+            $copyTask,
+            [Threading.Tasks.Task]::Delay($remaining)
+        )
+        $completedCopyTask = [Threading.Tasks.Task]::WhenAny(
+            $copyWaitTasks
+        ).GetAwaiter().GetResult()
+        if (-not [Object]::ReferenceEquals($completedCopyTask, $copyTask)) {
+            throw "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label"
+        }
+        [void]$copyTask.GetAwaiter().GetResult()
+        $process.StandardInput.Close()
+        $standardInputClosed = $true
+
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        if ($remaining -eq 0 -or -not $process.WaitForExit($remaining)) {
+            throw "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label"
+        }
+        $process.WaitForExit()
+        $standardOutput = $outputTask.Result
+        $standardError = $errorTask.Result
+        if ($standardOutput) {
+            [Console]::Out.Write($standardOutput)
+        }
+        if ($standardError) {
+            [Console]::Error.Write($standardError)
+        }
+        Write-Host "COMMAND_EXIT_CODE=$($process.ExitCode)"
+        if ($process.ExitCode -ne 0) {
+            throw "$Label failed with exit code $($process.ExitCode)"
+        }
+    } catch {
+        if ($_.Exception.Message -eq "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label") {
+            Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
+            Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
+            throw "NATIVE_PROCESS_TIMEOUT:$Label"
+        }
+        if ($processStarted) {
+            Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
+        }
+        throw
+    } finally {
+        if ($null -ne $process -and -not $standardInputClosed) {
+            try {
+                $process.StandardInput.Close()
+            } catch {
+                # Best effort; the held process is verified on the timeout path.
+            }
+        }
+        if ($null -ne $sourceStream) {
+            $sourceStream.Dispose()
+        }
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+    }
 }
 
 function New-BoundedRemoteCommand {
@@ -272,6 +416,248 @@ function Invoke-Remote {
     ) `
         -AcceptedExitCodes $AcceptedExitCodes `
         -WallClockTimeoutSeconds $localWallClockTimeout
+}
+
+function Invoke-InternalBinaryStdinProbe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [Parameter(Mandatory = $true)][string]$OutputPath,
+        [ValidateRange(0, 255)][int]$ExitCode,
+        [ValidateRange(1, 10)][int]$WallClockTimeoutSeconds
+    )
+
+    $process = $null
+    $processStarted = $false
+    $sourceStream = $null
+    $standardInputClosed = $false
+    $probeScriptPath = Join-Path (
+        [IO.Path]::GetTempPath()
+    ) "ozon-binary-stdin-probe-$([Guid]::NewGuid().ToString('N')).ps1"
+    $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
+    try {
+        [IO.File]::WriteAllText(
+            $probeScriptPath,
+            @'
+param(
+    [Parameter(Mandatory = $true)][string]$OutputPath,
+    [Parameter(Mandatory = $true)][int]$RequestedExitCode
+)
+$inputStream = [Console]::OpenStandardInput()
+$outputStream = [IO.File]::Open(
+    $OutputPath,
+    [IO.FileMode]::Create,
+    [IO.FileAccess]::Write,
+    [IO.FileShare]::None
+)
+try {
+    $inputStream.CopyTo($outputStream)
+} finally {
+    $outputStream.Dispose()
+}
+exit $RequestedExitCode
+'@,
+            [Text.UTF8Encoding]::new($false)
+        )
+        $probeArguments = @(
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            $probeScriptPath,
+            $OutputPath,
+            [string]$ExitCode
+        )
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = "powershell.exe"
+        $startInfo.Arguments = ($probeArguments | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "INTERNAL_STREAM_PROBE_START_FAILED"
+        }
+        $processStarted = $true
+        [void]$process.Handle
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        $sourceStream = [IO.File]::OpenRead($Source)
+        $copyTask = $sourceStream.CopyToAsync($process.StandardInput.BaseStream)
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        $copyWaitTasks = [Threading.Tasks.Task[]]@(
+            $copyTask,
+            [Threading.Tasks.Task]::Delay($remaining)
+        )
+        $completedCopyTask = [Threading.Tasks.Task]::WhenAny(
+            $copyWaitTasks
+        ).GetAwaiter().GetResult()
+        if (-not [Object]::ReferenceEquals($completedCopyTask, $copyTask)) {
+            throw "INTERNAL_STREAM_PROBE_TIMEOUT"
+        }
+        [void]$copyTask.GetAwaiter().GetResult()
+        $process.StandardInput.Close()
+        $standardInputClosed = $true
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        if ($remaining -eq 0 -or -not $process.WaitForExit($remaining)) {
+            throw "INTERNAL_STREAM_PROBE_TIMEOUT"
+        }
+        $process.WaitForExit()
+        [void]$outputTask.Result
+        [void]$errorTask.Result
+        return $process.ExitCode
+    } catch {
+        if ($_.Exception.Message -eq "INTERNAL_STREAM_PROBE_TIMEOUT") {
+            Stop-HeldProcessAtDeadline `
+                -Process $process `
+                -FailureLabel "internal-stream-probe"
+        } elseif ($processStarted) {
+            Stop-HeldProcessAtDeadline `
+                -Process $process `
+                -FailureLabel "internal-stream-probe"
+        }
+        throw
+    } finally {
+        if ($null -ne $process -and -not $standardInputClosed) {
+            try {
+                $process.StandardInput.Close()
+            } catch {
+                # Best effort for the validation-only process.
+            }
+        }
+        if ($null -ne $sourceStream) {
+            $sourceStream.Dispose()
+        }
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+        Remove-Item `
+            -LiteralPath $probeScriptPath `
+            -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-InternalHeldSshTimeoutProbe {
+    param(
+        [Parameter(Mandatory = $true)][string]$Source,
+        [ValidateRange(1, 10)][int]$WallClockTimeoutSeconds
+    )
+
+    $listener = [Net.Sockets.TcpListener]::new(
+        [Net.IPAddress]::Loopback,
+        0
+    )
+    $client = $null
+    $process = $null
+    $processStarted = $false
+    $sourceStream = $null
+    $standardInputClosed = $false
+    $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
+    try {
+        $listener.Start()
+        $port = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+        $acceptTask = $listener.AcceptTcpClientAsync()
+        $sshArguments = @(
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=NUL",
+            "-o", "ConnectTimeout=5",
+            "-p", [string]$port,
+            "127.0.0.1",
+            "true"
+        )
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = "ssh.exe"
+        $startInfo.Arguments = ($sshArguments | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "INTERNAL_SSH_PROBE_START_FAILED"
+        }
+        $processStarted = $true
+        [void]$process.Handle
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        $sourceStream = [IO.File]::OpenRead($Source)
+        $copyTask = $sourceStream.CopyToAsync($process.StandardInput.BaseStream)
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        $acceptWaitTasks = [Threading.Tasks.Task[]]@(
+            $acceptTask,
+            [Threading.Tasks.Task]::Delay($remaining)
+        )
+        $completedAcceptTask = [Threading.Tasks.Task]::WhenAny(
+            $acceptWaitTasks
+        ).GetAwaiter().GetResult()
+        if (-not [Object]::ReferenceEquals($completedAcceptTask, $acceptTask)) {
+            throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
+        }
+        $client = $acceptTask.GetAwaiter().GetResult()
+
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        $copyWaitTasks = [Threading.Tasks.Task[]]@(
+            $copyTask,
+            [Threading.Tasks.Task]::Delay($remaining)
+        )
+        $completedCopyTask = [Threading.Tasks.Task]::WhenAny(
+            $copyWaitTasks
+        ).GetAwaiter().GetResult()
+        if (-not [Object]::ReferenceEquals($completedCopyTask, $copyTask)) {
+            throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
+        }
+        [void]$copyTask.GetAwaiter().GetResult()
+        $process.StandardInput.Close()
+        $standardInputClosed = $true
+
+        $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
+        if ($remaining -eq 0 -or -not $process.WaitForExit($remaining)) {
+            throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
+        }
+        throw "INTERNAL_SSH_PROBE_EXITED_BEFORE_TIMEOUT:$($process.ExitCode)"
+    } catch {
+        if ($_.Exception.Message -eq "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED") {
+            Stop-HeldProcessAtDeadline `
+                -Process $process `
+                -FailureLabel "internal-ssh-timeout-probe"
+            return
+        }
+        if ($processStarted) {
+            Stop-HeldProcessAtDeadline `
+                -Process $process `
+                -FailureLabel "internal-ssh-timeout-probe"
+        }
+        throw
+    } finally {
+        if ($null -ne $process -and -not $standardInputClosed) {
+            try {
+                $process.StandardInput.Close()
+            } catch {
+                # Best effort for the validation-only process.
+            }
+        }
+        if ($null -ne $sourceStream) {
+            $sourceStream.Dispose()
+        }
+        if ($null -ne $client) {
+            $client.Dispose()
+        }
+        $listener.Stop()
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
+    }
 }
 
 function Invoke-Compose {
@@ -372,6 +758,75 @@ try {
         Write-Host "WHITELIST_EXIT_CODE_NONZERO_VERIFIED"
         $succeeded = $true
         return
+    }
+
+    if ($ValidateSshUploadStreamOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $sourcePath = Join-Path (
+            [IO.Path]::GetTempPath()
+        ) "ozon-ssh-stdin-source-$probeId.bin"
+        $outputPath = Join-Path (
+            [IO.Path]::GetTempPath()
+        ) "ozon-ssh-stdin-output-$probeId.bin"
+        try {
+            [byte[]]$payload = 0..255
+            [IO.File]::WriteAllBytes($sourcePath, $payload)
+            $zeroExitCode = Invoke-InternalBinaryStdinProbe `
+                -Source $sourcePath `
+                -OutputPath $outputPath `
+                -ExitCode 0 `
+                -WallClockTimeoutSeconds 5
+            $roundTrip = [IO.File]::ReadAllBytes($outputPath)
+            if (
+                $roundTrip.Length -ne $payload.Length -or
+                [Convert]::ToBase64String($roundTrip) -ne
+                [Convert]::ToBase64String($payload)
+            ) {
+                throw "SSH_STDIN_BINARY_ROUNDTRIP_FAILED"
+            }
+            if ($zeroExitCode -ne 0) {
+                throw "SSH_STDIN_ZERO_EXIT_CODE_FAILED:$zeroExitCode"
+            }
+            Write-Host "SSH_STDIN_BINARY_NUL_ROUNDTRIP_PASSED"
+            Write-Host "SSH_STDIN_EOF_VERIFIED"
+            Write-Host "SSH_STDIN_EXIT_CODE_ZERO_VERIFIED"
+
+            $nonzeroExitCode = Invoke-InternalBinaryStdinProbe `
+                -Source $sourcePath `
+                -OutputPath $outputPath `
+                -ExitCode 7 `
+                -WallClockTimeoutSeconds 5
+            if ($nonzeroExitCode -ne 7) {
+                throw "SSH_STDIN_NONZERO_EXIT_CODE_FAILED:$nonzeroExitCode"
+            }
+            Write-Host "SSH_STDIN_EXIT_CODE_NONZERO_VERIFIED"
+            $succeeded = $true
+            return
+        } finally {
+            Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $outputPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    if ($ValidateSshUploadTimeoutOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $sourcePath = Join-Path (
+            [IO.Path]::GetTempPath()
+        ) "ozon-ssh-timeout-source-$probeId.bin"
+        try {
+            [IO.File]::WriteAllBytes(
+                $sourcePath,
+                [Text.Encoding]::UTF8.GetBytes("probe-secret-must-not-leak")
+            )
+            Invoke-InternalHeldSshTimeoutProbe `
+                -Source $sourcePath `
+                -WallClockTimeoutSeconds 1
+            Write-Host "SSH_UPLOAD_HELD_PROCESS_TERMINATED"
+            $succeeded = $true
+            return
+        } finally {
+            Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
+        }
     }
 
     if ($ValidateRemoteEncodingOnly) {
@@ -584,18 +1039,15 @@ services:
     Invoke-Remote -Label "create-exact-remote-directory" -RemoteTimeoutSeconds 60 -Command (
         "test ! -e '$remoteDirectory' && install -d -m 700 '$remoteDirectory'"
     )
-    Invoke-Scp `
+    Invoke-SshUpload `
         -Label "upload-tracked-source" `
-        -Source $archivePath `
-        -Destination "${VpsHost}:$remoteDirectory/source.tar"
-    Invoke-Scp `
+        -Source $archivePath
+    Invoke-SshUpload `
         -Label "upload-temporary-environment" `
-        -Source $environmentPath `
-        -Destination "${VpsHost}:$remoteDirectory/.wp08.env"
-    Invoke-Scp `
+        -Source $environmentPath
+    Invoke-SshUpload `
         -Label "upload-isolated-compose" `
-        -Source $composePath `
-        -Destination "${VpsHost}:$remoteDirectory/.wp08-compose.yaml"
+        -Source $composePath
     Invoke-Remote -Label "extract-and-lock-test-files" -RemoteTimeoutSeconds 120 -Command (
         "cd '$remoteDirectory' && chmod 600 .wp08.env && " +
         "tar -xf source.tar && rm -f source.tar && install -d -m 700 .wp08-state"

@@ -175,23 +175,93 @@ def test_whitelisted_git_propagates_zero_and_controlled_nonzero_exit_codes() -> 
 def test_native_invoker_has_no_pid_or_tree_termination_mechanism() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
 
-    for forbidden in ("taskkill", "Toolhelp", "GetProcessById", "JobObject"):
+    for forbidden in (
+        "taskkill",
+        "Toolhelp",
+        "GetProcessById",
+        "JobObject",
+        "scp.exe",
+        "Invoke-Scp",
+    ):
         assert forbidden not in content
-    assert '[ValidateSet("git.exe", "ssh.exe", "scp.exe")]' in content
+    assert '[ValidateSet("git.exe", "ssh.exe")]' in content
     assert "$process.Handle" in content
     assert "$process.Kill()" in content
     assert "$process.WaitForExit(2000)" in content
 
 
-def test_transport_deadlines_preserve_remote_first_termination_and_bound_scp() -> None:
+def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
 
     assert "timeout --signal=TERM --kill-after=30s" in content
     assert "$localWallClockTimeout = $RemoteTimeoutSeconds + 45" in content
-    scp = content.split("function Invoke-Scp", maxsplit=1)[1]
-    scp = scp.split("function Invoke-Remote", maxsplit=1)[0]
-    assert "Invoke-LoggedNative" in scp
-    assert "WallClockTimeoutSeconds" in scp
+    upload = content.split("function Invoke-SshUpload", maxsplit=1)[1]
+    upload = upload.split("function New-BoundedRemoteCommand", maxsplit=1)[0]
+    assert '$startInfo.FileName = "ssh.exe"' in upload
+    assert "$startInfo.RedirectStandardInput = $true" in upload
+    assert "$sourceStream.CopyToAsync($process.StandardInput.BaseStream)" in upload
+    assert "$process.StandardInput.Close()" in upload
+    assert "Stop-HeldProcessAtDeadline -Process $process" in upload
+    assert "$Process.WaitForExit(2000)" in content
+    assert "[string]$RemoteTarget" not in upload
+    assert "[string]$RemoteDirectory" not in upload
+    assert content.count("Invoke-SshUpload `") == 3
+    for target in ("source.tar", ".wp08.env", ".wp08-compose.yaml"):
+        assert f"cat > '$remoteDirectory/{target}'" in content
+
+
+def test_ssh_stdin_probe_preserves_nul_eof_and_exit_code_propagation() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSshUploadStreamOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "SSH_STDIN_BINARY_NUL_ROUNDTRIP_PASSED" in combined
+    assert "SSH_STDIN_EOF_VERIFIED" in combined
+    assert "SSH_STDIN_EXIT_CODE_ZERO_VERIFIED" in combined
+    assert "SSH_STDIN_EXIT_CODE_NONZERO_VERIFIED" in combined
+
+
+def test_ssh_upload_timeout_terminates_held_local_ssh_without_output_leak() -> None:
+    started = time.monotonic()
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSshUploadTimeoutOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    elapsed = time.monotonic() - started
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert elapsed < 8
+    assert "SSH_UPLOAD_HELD_PROCESS_TERMINATED" in combined
+    assert "probe-secret-must-not-leak" not in combined
+
 
 def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
     completed = subprocess.run(
