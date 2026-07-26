@@ -4,6 +4,8 @@ param(
     [string]$SshPrivateKey = "C:\Users\Administrator\.ssh\ozon_vps_2_25_72_73_ed25519",
     [switch]$KeepFailedResources,
     [switch]$ValidateSafetyOnly,
+    [switch]$ValidateNativeTimeoutOnly,
+    [switch]$ValidateRemoteEncodingOnly,
     [string]$SafetyProbeRemoteDirectory = "",
     [string]$SafetyProbeProject = ""
 )
@@ -59,22 +61,104 @@ function Invoke-LoggedNative {
         [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)][string]$Executable,
         [Parameter(Mandatory = $true)][string[]]$Arguments,
-        [int[]]$AcceptedExitCodes = @(0)
+        [int[]]$AcceptedExitCodes = @(0),
+        [ValidateRange(1, 3600)][int]$WallClockTimeoutSeconds = 300
     )
 
     Write-Host "COMMAND_LABEL=$Label"
-    & $Executable @Arguments
-    $exitCode = $LASTEXITCODE
-    Write-Host "COMMAND_EXIT_CODE=$exitCode"
-    if ($AcceptedExitCodes -notcontains $exitCode) {
-        throw "$Label failed with exit code $exitCode"
+    $process = $null
+    try {
+        $argumentLine = ($Arguments | ForEach-Object {
+            ConvertTo-WindowsProcessArgument -Value $_
+        }) -join " "
+        $startInfo = New-Object Diagnostics.ProcessStartInfo
+        $startInfo.FileName = $Executable
+        $startInfo.Arguments = $argumentLine
+        $startInfo.UseShellExecute = $false
+        $startInfo.CreateNoWindow = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.RedirectStandardError = $true
+        $process = New-Object Diagnostics.Process
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "NATIVE_PROCESS_START_FAILED:$Label"
+        }
+        $outputTask = $process.StandardOutput.ReadToEndAsync()
+        $errorTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($WallClockTimeoutSeconds * 1000)) {
+            try {
+                & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null
+            } catch {
+                try {
+                    $process.Kill()
+                } catch {
+                    # The process may have exited between the timeout and forced termination.
+                }
+            }
+            [void]$process.WaitForExit(5000)
+            Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
+            throw "NATIVE_PROCESS_TIMEOUT:$Label"
+        }
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+        $standardOutput = $outputTask.Result
+        $standardError = $errorTask.Result
+        if ($standardOutput) {
+            [Console]::Out.Write($standardOutput)
+        }
+        if ($standardError) {
+            [Console]::Error.Write($standardError)
+        }
+        Write-Host "COMMAND_EXIT_CODE=$exitCode"
+        if ($AcceptedExitCodes -notcontains $exitCode) {
+            throw "$Label failed with exit code $exitCode"
+        }
+    } finally {
+        if ($null -ne $process) {
+            $process.Dispose()
+        }
     }
 }
 
-function ConvertTo-SingleQuotedShell {
-    param([Parameter(Mandatory = $true)][string]$Value)
+function ConvertTo-WindowsProcessArgument {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
 
-    return "'" + $Value.Replace("'", "'`"`"'`"`'") + "'"
+    if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') {
+        return $Value
+    }
+    $builder = New-Object Text.StringBuilder
+    [void]$builder.Append('"')
+    $backslashCount = 0
+    foreach ($character in $Value.ToCharArray()) {
+        if ($character -eq '\') {
+            $backslashCount += 1
+            continue
+        }
+        if ($character -eq '"') {
+            [void]$builder.Append('\' * (($backslashCount * 2) + 1))
+            [void]$builder.Append('"')
+        } else {
+            [void]$builder.Append('\' * $backslashCount)
+            [void]$builder.Append($character)
+        }
+        $backslashCount = 0
+    }
+    [void]$builder.Append('\' * ($backslashCount * 2))
+    [void]$builder.Append('"')
+    return $builder.ToString()
+}
+
+function New-BoundedRemoteCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$Command,
+        [ValidateRange(1, 1800)][int]$RemoteTimeoutSeconds
+    )
+
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Command))
+    return (
+        "printf %s $payload | base64 -d | " +
+        "timeout --signal=TERM --kill-after=30s ${RemoteTimeoutSeconds}s sh"
+    )
 }
 
 function Invoke-Remote {
@@ -85,11 +169,9 @@ function Invoke-Remote {
         [int[]]$AcceptedExitCodes = @(0)
     )
 
-    $quotedCommand = ConvertTo-SingleQuotedShell -Value $Command
-    $boundedCommand = (
-        "timeout --signal=TERM --kill-after=30s ${RemoteTimeoutSeconds}s " +
-        "sh -lc $quotedCommand"
-    )
+    $boundedCommand = New-BoundedRemoteCommand `
+        -Command $Command `
+        -RemoteTimeoutSeconds $RemoteTimeoutSeconds
     Invoke-LoggedNative -Label $Label -Executable "ssh.exe" -Arguments @(
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
@@ -100,7 +182,9 @@ function Invoke-Remote {
         "-i", $SshPrivateKey,
         $VpsHost,
         $boundedCommand
-    ) -AcceptedExitCodes $AcceptedExitCodes
+    ) `
+        -AcceptedExitCodes $AcceptedExitCodes `
+        -WallClockTimeoutSeconds ($RemoteTimeoutSeconds + 45)
 }
 
 function Invoke-Compose {
@@ -145,6 +229,77 @@ try {
         Write-Host "COMPOSE_PROJECT=$composeProject"
         $succeeded = $true
         return
+    }
+
+    if ($ValidateNativeTimeoutOnly) {
+        try {
+            Invoke-LoggedNative `
+                -Label "native-timeout-probe" `
+                -Executable "powershell.exe" `
+                -Arguments @(
+                    "-NoProfile",
+                    "-Command",
+                    "Write-Output probe-secret-must-not-leak; Start-Sleep -Seconds 30"
+                ) `
+                -WallClockTimeoutSeconds 1
+        } catch {
+            if ($_.Exception.Message -ne "NATIVE_PROCESS_TIMEOUT:native-timeout-probe") {
+                throw
+            }
+            Write-Host "NATIVE_PROCESS_TIMEOUT:native-timeout-probe"
+            Write-Host "NATIVE_TIMEOUT_PROBE_PASSED"
+            $succeeded = $true
+            return
+        }
+        throw "native timeout probe unexpectedly completed"
+    }
+
+    if ($ValidateRemoteEncodingOnly) {
+        $probeId = [Guid]::NewGuid().ToString("N")
+        $probeScript = Join-Path ([IO.Path]::GetTempPath()) "ozon-argv-$probeId.ps1"
+        $probeResult = Join-Path ([IO.Path]::GetTempPath()) "ozon-argv-$probeId.txt"
+        $originalCommand = "printf `"%s`" '中文 | nested `"quotes`"'"
+        $boundedCommand = New-BoundedRemoteCommand `
+            -Command $originalCommand `
+            -RemoteTimeoutSeconds 17
+        try {
+            [IO.File]::WriteAllText(
+                $probeScript,
+                'param([string]$OutputPath,[string]$Captured)' + [Environment]::NewLine +
+                    '[IO.File]::WriteAllText($OutputPath,$Captured,[Text.UTF8Encoding]::new($false))',
+                [Text.UTF8Encoding]::new($false)
+            )
+            Invoke-LoggedNative `
+                -Label "native-argv-roundtrip-probe" `
+                -Executable "powershell.exe" `
+                -Arguments @(
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    $probeScript,
+                    $probeResult,
+                    $boundedCommand
+                ) `
+                -WallClockTimeoutSeconds 5
+            $captured = [IO.File]::ReadAllText($probeResult, [Text.Encoding]::UTF8)
+            if ($captured -ne $boundedCommand) {
+                throw "REMOTE_COMMAND_NATIVE_ARGV_MISMATCH"
+            }
+            if ($boundedCommand -notmatch '^printf %s ([A-Za-z0-9+/=]+) \| base64 -d \|') {
+                throw "REMOTE_COMMAND_PAYLOAD_MISSING"
+            }
+            $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Matches[1]))
+            if ($decoded -ne $originalCommand) {
+                throw "REMOTE_COMMAND_BASE64_ROUNDTRIP_MISMATCH"
+            }
+            Write-Host "REMOTE_COMMAND_ROUNDTRIP_PASSED"
+            $succeeded = $true
+            return
+        } finally {
+            Remove-Item -LiteralPath $probeScript -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $probeResult -Force -ErrorAction SilentlyContinue
+        }
     }
 
     if (-not (Test-Path -LiteralPath $SshPrivateKey -PathType Leaf)) {

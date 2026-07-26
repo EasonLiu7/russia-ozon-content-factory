@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import inspect
 import subprocess
+import time
 from types import SimpleNamespace
 from typing import cast
 from concurrent.futures import ThreadPoolExecutor
@@ -106,6 +107,58 @@ def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None
         "delete-exact-random-directory",
     ):
         assert marker in content
+
+
+def test_native_wall_clock_probe_terminates_hung_process_without_leaking_output() -> None:
+    started = time.monotonic()
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateNativeTimeoutOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    elapsed = time.monotonic() - started
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert elapsed < 8
+    assert "NATIVE_TIMEOUT_PROBE_PASSED" in combined
+    assert "NATIVE_PROCESS_TIMEOUT:native-timeout-probe" in combined
+    assert "probe-secret-must-not-leak" not in combined
+
+
+def test_remote_command_encoding_round_trips_as_one_native_argument_without_network() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateRemoteEncodingOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "REMOTE_COMMAND_ROUNDTRIP_PASSED" in combined
+    assert "ssh.exe" not in combined
 
 
 def test_post_catalog_fault_helper_forces_the_process_to_exit_nonzero() -> None:
