@@ -154,6 +154,18 @@ def test_four_authenticated_routes_use_real_service_and_database(
     assert confirmed.json()["items"][0]["result"] == "confirmed"
 
 
+def test_create_uses_presign_ttl_from_runtime_settings(
+    api, fake_object_storage: FakeObjectStorage
+) -> None:
+    client, _factory = api
+    client.app.state.container.settings.s3_presign_seconds = 37
+
+    response = _create_batch(client, idempotency_key="runtime-presign-ttl")
+
+    assert response.status_code == 201
+    assert fake_object_storage.presign_expiration_seconds == [37]
+
+
 def test_create_requires_cookie_session(
     test_settings, session: Session, fake_object_storage: FakeObjectStorage
 ) -> None:

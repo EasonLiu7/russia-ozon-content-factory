@@ -179,11 +179,15 @@ class UploadBatchService:
         repository: UploadBatchRepository,
         storage: ObjectStorage,
         audit_service: AuditService,
+        presign_seconds: int = MAX_PRESIGN_SECONDS,
     ) -> None:
+        if not 1 <= presign_seconds <= MAX_PRESIGN_SECONDS:
+            raise ValueError("presign seconds must be between 1 and 900")
         self._session = session
         self._repository = repository
         self._storage = storage
         self._audit = audit_service
+        self._presign_seconds = presign_seconds
 
     def create(
         self,
@@ -510,7 +514,7 @@ class UploadBatchService:
             content_type=item.content_type,
             byte_size=item.byte_size,
             checksum_sha256_base64=item.checksum_sha256_base64,
-            expires_seconds=MAX_PRESIGN_SECONDS,
+            expires_seconds=self._presign_seconds,
             if_none_match="*",
         )
         item.presign_expires_at = presigned.expires_at

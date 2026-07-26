@@ -30,6 +30,7 @@ def test_backend_environment_anchor_contains_all_runtime_settings_and_is_shared(
         "SESSION_COOKIE_SECURE",
         "TRUSTED_PROXY_CIDRS",
         "S3_ENDPOINT_URL",
+        "S3_PUBLIC_ENDPOINT_URL",
         "S3_BUCKET",
         "S3_REGION",
         "S3_ACCESS_KEY_ID",
@@ -39,6 +40,23 @@ def test_backend_environment_anchor_contains_all_runtime_settings_and_is_shared(
 
     for service_name in APPLICATION_SERVICES:
         assert services[service_name]["environment"] == environment
+
+
+def test_compose_exposes_public_s3_endpoint_and_presign_ttl_only_to_backend_services() -> None:
+    compose = _load_compose()
+    environment = compose["x-backend-environment"]
+    services = compose["services"]
+    assert isinstance(environment, dict)
+    assert isinstance(services, dict)
+
+    assert environment["S3_PUBLIC_ENDPOINT_URL"] == (
+        "${S3_PUBLIC_ENDPOINT_URL:?set S3_PUBLIC_ENDPOINT_URL in .env}"
+    )
+    assert environment["S3_PRESIGN_SECONDS"] == "${S3_PRESIGN_SECONDS:-900}"
+    for service_name in APPLICATION_SERVICES:
+        assert services[service_name]["environment"] == environment
+    assert "S3_PUBLIC_ENDPOINT_URL" not in (services["frontend"].get("environment") or {})
+    assert "S3_ACCESS_KEY_ID" not in (services["frontend"].get("environment") or {})
 
 
 def test_application_environment_is_not_exposed_to_frontend_or_minio() -> None:

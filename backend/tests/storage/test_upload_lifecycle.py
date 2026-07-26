@@ -64,7 +64,6 @@ class LifecycleStorage:
             url=f"https://storage.test/upload/{len(self.presign_calls)}?signature=opaque",
             required_headers={
                 "Content-Type": content_type,
-                "Content-Length": str(byte_size),
                 "x-amz-checksum-sha256": checksum_sha256_base64,
                 "If-None-Match": "*",
             },

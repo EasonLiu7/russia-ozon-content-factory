@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
     trusted_proxy_cidrs: str = ""
     s3_endpoint_url: AnyHttpUrl = AnyHttpUrl("http://minio:9000")
+    s3_public_endpoint_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:9000")
     s3_bucket: str = "ozon-content-factory"
     s3_region: str = "us-east-1"
     s3_access_key_id: str = "example-minio-user"
@@ -126,6 +127,15 @@ class Settings(BaseSettings):
                 s3_host is None or not _is_internal_s3_host(s3_host)
             ):
                 raise ValueError("production S3 endpoint must use HTTPS when external")
+            public_s3_host = self.s3_public_endpoint_url.host
+            if (
+                self.s3_public_endpoint_url.scheme != "https"
+                or public_s3_host is None
+                or _is_internal_s3_host(public_s3_host)
+            ):
+                raise ValueError(
+                    "production public S3 endpoint must use HTTPS and an external host"
+                )
         return self
 
     @property

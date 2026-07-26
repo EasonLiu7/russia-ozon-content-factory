@@ -188,7 +188,6 @@ class RecordingStorage:
             url=f"https://storage.test/{object_key}?signature=opaque",
             required_headers={
                 "Content-Type": content_type,
-                "Content-Length": str(byte_size),
                 "x-amz-checksum-sha256": checksum_sha256_base64,
                 "If-None-Match": if_none_match,
             },
@@ -281,6 +280,21 @@ def _service(session: Session, storage: RecordingStorage) -> UploadBatchService:
         storage=storage,
         audit_service=AuditService(),
     )
+
+
+@pytest.mark.parametrize("presign_seconds", [0, 901])
+def test_upload_batch_service_rejects_presign_ttl_outside_safe_range(
+    db_session: Session,
+    presign_seconds: int,
+) -> None:
+    with pytest.raises(ValueError, match="presign seconds"):
+        UploadBatchService(
+            session=db_session,
+            repository=UploadBatchRepository(db_session),
+            storage=RecordingStorage(),
+            audit_service=AuditService(),
+            presign_seconds=presign_seconds,
+        )
 
 
 def test_create_batch_derives_checksum_and_server_object_key_in_caller_transaction(
