@@ -134,6 +134,7 @@ def test_dispatcher_sends_one_string_argument_and_marks_claim_sent() -> None:
         sender=sender,
         settings=Settings(_env_file=None),
         now=now,
+        clock=MutableDispatchClock(now),
     )
 
     job_id, dispatch_id, task_id = rows[0]
@@ -162,6 +163,7 @@ def test_broker_failure_is_released_and_does_not_stop_later_dispatch() -> None:
         sender=sender,
         settings=Settings(_env_file=None),
         now=now,
+        clock=MutableDispatchClock(now),
     )
 
     assert sender.calls == [
@@ -189,6 +191,83 @@ def test_broker_failure_is_released_and_does_not_stop_later_dispatch() -> None:
         assert [item.id for item in reclaimed] == [first_dispatch_id]
 
 
+def test_slow_prior_send_bases_later_failure_backoff_on_actual_failure_time() -> None:
+    from app.modules.imports import tasks
+
+    factory, rows = _factory_with_pending_dispatches(2)
+    first_job_id, first_dispatch_id, first_task_id = rows[0]
+    second_job_id, second_dispatch_id, second_task_id = rows[1]
+    batch_start = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+    clock = MutableDispatchClock(batch_start)
+    sender = SlowFirstThenFailSender(
+        clock=clock,
+        slow_task_id=first_task_id,
+        failing_task_id=second_task_id,
+        elapsed=timedelta(seconds=30),
+    )
+    tasks._dispatch_import_outbox(
+        session_factory=factory,
+        sender=sender,
+        settings=Settings(_env_file=None),
+        now=batch_start,
+        clock=clock,
+    )
+
+    assert sender.calls == [
+        ((str(first_job_id),), first_task_id),
+        ((str(second_job_id),), second_task_id),
+    ]
+    assert clock.calls == 2
+    with factory() as session:
+        first = session.get(ImportDispatchOutbox, first_dispatch_id)
+        second = session.get(ImportDispatchOutbox, second_dispatch_id)
+        assert first is not None
+        assert second is not None
+        assert first.sent_at is not None
+        assert first.sent_at.replace(tzinfo=UTC) == batch_start + timedelta(seconds=30)
+        assert second.status is OutboxStatus.PENDING
+        assert second.next_attempt_at is not None
+        assert second.next_attempt_at.replace(tzinfo=UTC) == (
+            batch_start + timedelta(seconds=35)
+        )
+
+
+def test_dispatch_outcome_time_never_precedes_batch_start_when_clock_rolls_back() -> None:
+    from app.modules.imports.tasks import _dispatch_import_outbox
+
+    factory, rows = _factory_with_pending_dispatches(2)
+    first_job_id, first_dispatch_id, first_task_id = rows[0]
+    second_job_id, second_dispatch_id, second_task_id = rows[1]
+    batch_start = datetime(2026, 7, 26, 8, 0, tzinfo=UTC)
+    clock = MutableDispatchClock(batch_start - timedelta(seconds=30))
+    sender = RecordingSender(failing_task_ids={first_task_id})
+
+    _dispatch_import_outbox(
+        session_factory=factory,
+        sender=sender,
+        settings=Settings(_env_file=None),
+        now=batch_start,
+        clock=clock,
+    )
+
+    assert sender.calls == [
+        ((str(first_job_id),), first_task_id),
+        ((str(second_job_id),), second_task_id),
+    ]
+    assert clock.calls == 2
+    with factory() as session:
+        first = session.get(ImportDispatchOutbox, first_dispatch_id)
+        second = session.get(ImportDispatchOutbox, second_dispatch_id)
+        assert first is not None
+        assert second is not None
+        assert first.next_attempt_at is not None
+        assert first.next_attempt_at.replace(tzinfo=UTC) == (
+            batch_start + timedelta(seconds=5)
+        )
+        assert second.sent_at is not None
+        assert second.sent_at.replace(tzinfo=UTC) == batch_start
+
+
 def test_dispatcher_never_claims_more_than_configured_batch_size() -> None:
     from app.modules.imports.tasks import _dispatch_import_outbox
 
@@ -201,6 +280,7 @@ def test_dispatcher_never_claims_more_than_configured_batch_size() -> None:
         sender=sender,
         settings=Settings(_env_file=None, import_outbox_batch_size=1),
         now=now,
+        clock=MutableDispatchClock(now),
     )
 
     assert len(sender.calls) == 1
@@ -234,6 +314,7 @@ def test_broker_retry_uses_deterministic_capped_backoff_without_new_generation()
             sender=sender,
             settings=Settings(_env_file=None),
             now=current,
+            clock=MutableDispatchClock(current),
         )
         with factory() as session:
             dispatch = session.get(ImportDispatchOutbox, dispatch_id)
@@ -269,6 +350,42 @@ class RecordingSender:
     def apply_async(self, *, args: tuple[str, ...], task_id: str) -> None:
         self.calls.append((args, task_id))
         if task_id in self.failing_task_ids:
+            raise ConnectionError("synthetic broker outage")
+
+
+class MutableDispatchClock:
+    def __init__(self, value: datetime) -> None:
+        self.value = value
+        self.calls = 0
+
+    def __call__(self) -> datetime:
+        self.calls += 1
+        return self.value
+
+    def advance(self, elapsed: timedelta) -> None:
+        self.value += elapsed
+
+
+class SlowFirstThenFailSender:
+    def __init__(
+        self,
+        *,
+        clock: MutableDispatchClock,
+        slow_task_id: str,
+        failing_task_id: str,
+        elapsed: timedelta,
+    ) -> None:
+        self._clock = clock
+        self._slow_task_id = slow_task_id
+        self._failing_task_id = failing_task_id
+        self._elapsed = elapsed
+        self.calls: list[tuple[tuple[str, ...], str]] = []
+
+    def apply_async(self, *, args: tuple[str, ...], task_id: str) -> None:
+        self.calls.append((args, task_id))
+        if task_id == self._slow_task_id:
+            self._clock.advance(self._elapsed)
+        if task_id == self._failing_task_id:
             raise ConnectionError("synthetic broker outage")
 
 

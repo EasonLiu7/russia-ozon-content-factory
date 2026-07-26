@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from datetime import timedelta
@@ -36,6 +37,10 @@ _PRECLAIM_RETRY_LIMIT = 2
 _LEASE_RECOVERY_RETRY_LIMIT = 3
 _TASK_RETRY_LIMIT = _PRECLAIM_RETRY_LIMIT + _LEASE_RECOVERY_RETRY_LIMIT
 _worker_container: AppContainer | None = None
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 class _TaskSender(Protocol):
@@ -173,6 +178,7 @@ def _dispatch_import_outbox(
     sender: _TaskSender,
     settings: Settings,
     now: datetime,
+    clock: Callable[[], datetime],
 ) -> None:
     claimed: list[_ClaimedDispatch] = []
     with session_factory.begin() as session:
@@ -202,20 +208,23 @@ def _dispatch_import_outbox(
                 task_id=claim.task_id,
             )
         except Exception:
+            outcome_now = max(now, clock())
             with session_factory.begin() as session:
                 ImportRepository(session).release_dispatch(
                     dispatch_id=claim.dispatch_id,
                     claim_token=claim.claim_token,
-                    now=now,
+                    now=outcome_now,
                     error_code=ImportErrorCode.BROKER_TEMPORARILY_UNAVAILABLE,
-                    next_attempt_at=now + _broker_retry_delay(claim.attempt_count),
+                    next_attempt_at=outcome_now
+                    + _broker_retry_delay(claim.attempt_count),
                 )
             continue
+        outcome_now = max(now, clock())
         with session_factory.begin() as session:
             ImportRepository(session).mark_dispatch_sent(
                 dispatch_id=claim.dispatch_id,
                 claim_token=claim.claim_token,
-                now=now,
+                now=outcome_now,
             )
 
 
@@ -234,6 +243,7 @@ def dispatch_import_outbox() -> None:
             sender=run_import_job,
             settings=settings,
             now=datetime.now(UTC),
+            clock=_utc_now,
         )
     finally:
         engine.dispose()
