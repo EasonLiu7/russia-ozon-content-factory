@@ -77,7 +77,13 @@ def normalize_reason(reason: str | None) -> str | None:
 
 
 def validate_selected_quantities(quantities: ImageQuantities) -> None:
-    if any(quantity < 0 or quantity > 10 for quantity in astuple(quantities)):
+    if any(
+        not isinstance(quantity, int)
+        or isinstance(quantity, bool)
+        or quantity < 0
+        or quantity > 10
+        for quantity in astuple(quantities)
+    ):
         raise ProductionRuleError(ProductionErrorCode.QUANTITY_INVALID)
     if not 1 <= quantities.total <= 30:
         raise ProductionRuleError(ProductionErrorCode.QUANTITY_INVALID)

@@ -45,6 +45,20 @@ def test_selected_rejects_out_of_range_quantity(quantity: int) -> None:
     assert result.value.code is ProductionErrorCode.QUANTITY_INVALID
 
 
+@pytest.mark.parametrize("quantity", [1.5, True, "1"])
+def test_selected_rejects_non_integer_quantities(quantity: object) -> None:
+    with pytest.raises(ProductionRuleError) as result:
+        validate_target(
+            target=ProductionTarget(
+                ProductionSelectionStatus.SELECTED,
+                ImageQuantities(main=quantity),  # type: ignore[arg-type]
+            ),
+            eligibility=SkuEligibility.available(),
+            evidence=None,
+        )
+    assert result.value.code is ProductionErrorCode.QUANTITY_INVALID
+
+
 def test_selected_rejects_total_above_thirty() -> None:
     with pytest.raises(ProductionRuleError) as result:
         validate_target(
