@@ -202,12 +202,49 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
     assert "$sourceStream.CopyToAsync($process.StandardInput.BaseStream)" in upload
     assert "$process.StandardInput.Close()" in upload
     assert "Stop-HeldProcessAtDeadline -Process $process" in upload
+    assert "$copyTask = $null" in upload
+    assert "Complete-SshUploadCopyTask" in upload
+    assert "$CopyTask.Wait(2000)" in content
+    assert "SSH_UPLOAD_COPY_TERMINATION_FAILED" in content
     assert "$Process.WaitForExit(2000)" in content
+    assert "Get-SshUploadRemoteCommand -Label $Label" in upload
+    assert "-Directory $remoteDirectory" in content
+    assert "-Project $composeProject" in content
+    assert "-RunIdentifier $runId" in content
     assert "[string]$RemoteTarget" not in upload
     assert "[string]$RemoteDirectory" not in upload
     assert content.count("Invoke-SshUpload `") == 3
     for target in ("source.tar", ".wp08.env", ".wp08-compose.yaml"):
         assert f"cat > '$remoteDirectory/{target}'" in content
+
+
+def test_ssh_upload_guard_allows_only_three_targets_in_the_current_run() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateSshUploadGuardOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    for label in (
+        "upload-tracked-source",
+        "upload-temporary-environment",
+        "upload-isolated-compose",
+    ):
+        assert f"SSH_UPLOAD_GUARD_ALLOWED={label}" in combined
+    assert "SSH_UPLOAD_GUARD_REJECTED_NON_RUN_TARGET" in combined
 
 
 def test_ssh_stdin_probe_preserves_nul_eof_and_exit_code_propagation() -> None:
@@ -260,6 +297,7 @@ def test_ssh_upload_timeout_terminates_held_local_ssh_without_output_leak() -> N
     assert completed.returncode == 0, combined
     assert elapsed < 8
     assert "SSH_UPLOAD_HELD_PROCESS_TERMINATED" in combined
+    assert "COPY_TASK_TERMINATION_VERIFIED" in combined
     assert "probe-secret-must-not-leak" not in combined
 
 

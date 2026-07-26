@@ -7,6 +7,7 @@ param(
     [switch]$ValidateNativeTimeoutOnly,
     [switch]$ValidateExecutableWhitelistOnly,
     [switch]$ValidateWhitelistExitCodeOnly,
+    [switch]$ValidateSshUploadGuardOnly,
     [switch]$ValidateSshUploadStreamOnly,
     [switch]$ValidateSshUploadTimeoutOnly,
     [switch]$ValidateRemoteEncodingOnly,
@@ -246,6 +247,64 @@ function Stop-HeldProcessAtDeadline {
     }
 }
 
+function Complete-SshUploadCopyTask {
+    param(
+        [Parameter(Mandatory = $true)][Threading.Tasks.Task]$CopyTask,
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+
+    $completed = $false
+    try {
+        $completed = $CopyTask.Wait(2000)
+    } catch {
+        [void]$CopyTask.Exception
+        $completed = $CopyTask.IsCompleted
+    }
+    if (-not $completed -or -not $CopyTask.IsCompleted) {
+        throw "SSH_UPLOAD_COPY_TERMINATION_FAILED:$Label"
+    }
+    try {
+        [void]$CopyTask.GetAwaiter().GetResult()
+    } catch {
+        [void]$CopyTask.Exception
+    }
+    if ($CopyTask.IsFaulted) {
+        return "faulted"
+    }
+    if ($CopyTask.IsCanceled) {
+        return "canceled"
+    }
+    return "completed"
+}
+
+function Get-SshUploadRemoteCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet(
+            "upload-tracked-source",
+            "upload-temporary-environment",
+            "upload-isolated-compose"
+        )]
+        [string]$Label
+    )
+
+    Assert-IsolatedTarget `
+        -Directory $remoteDirectory `
+        -Project $composeProject `
+        -RunIdentifier $runId
+    $remoteCommand = switch ($Label) {
+        "upload-tracked-source" {
+            "umask 077; cat > '$remoteDirectory/source.tar'"
+        }
+        "upload-temporary-environment" {
+            "umask 077; cat > '$remoteDirectory/.wp08.env'"
+        }
+        "upload-isolated-compose" {
+            "umask 077; cat > '$remoteDirectory/.wp08-compose.yaml'"
+        }
+    }
+}
+
 function Invoke-SshUpload {
     param(
         [Parameter(Mandatory = $true)]
@@ -259,20 +318,7 @@ function Invoke-SshUpload {
         [ValidateRange(46, 3600)][int]$WallClockTimeoutSeconds = 300
     )
 
-    Assert-IsolatedTarget `
-        -RemoteDirectory $remoteDirectory `
-        -ComposeProject $composeProject
-    $remoteCommand = switch ($Label) {
-        "upload-tracked-source" {
-            "umask 077; cat > '$remoteDirectory/source.tar'"
-        }
-        "upload-temporary-environment" {
-            "umask 077; cat > '$remoteDirectory/.wp08.env'"
-        }
-        "upload-isolated-compose" {
-            "umask 077; cat > '$remoteDirectory/.wp08-compose.yaml'"
-        }
-    }
+    $remoteCommand = Get-SshUploadRemoteCommand -Label $Label
     $boundedCommand = New-BoundedRemoteCommand `
         -Command $remoteCommand `
         -RemoteTimeoutSeconds ($WallClockTimeoutSeconds - 45)
@@ -292,6 +338,7 @@ function Invoke-SshUpload {
     $process = $null
     $processStarted = $false
     $sourceStream = $null
+    $copyTask = $null
     $standardInputClosed = $false
     $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
     try {
@@ -352,28 +399,70 @@ function Invoke-SshUpload {
             throw "$Label failed with exit code $($process.ExitCode)"
         }
     } catch {
-        if ($_.Exception.Message -eq "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label") {
-            Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
+        $caughtError = $_
+        $cleanupErrors = New-Object Collections.ArrayList
+        if ($processStarted) {
+            try {
+                Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
+            } catch {
+                [void]$cleanupErrors.Add($_.Exception.Message)
+            }
+        }
+        if ($null -ne $copyTask) {
+            try {
+                $copyTerminationStatus = Complete-SshUploadCopyTask `
+                    -CopyTask $copyTask `
+                    -Label $Label
+                [void]$copyTerminationStatus
+            } catch {
+                [void]$cleanupErrors.Add($_.Exception.Message)
+            }
+        }
+        if ($cleanupErrors.Count -gt 0) {
+            throw (
+                "SSH_UPLOAD_CLEANUP_FAILED:${Label}:" +
+                ($cleanupErrors -join "|")
+            )
+        }
+        if ($caughtError.Exception.Message -eq "SSH_UPLOAD_DEADLINE_EXCEEDED:$Label") {
             Write-Host "COMMAND_EXIT_CODE=TIMEOUT"
             throw "NATIVE_PROCESS_TIMEOUT:$Label"
         }
-        if ($processStarted) {
-            Stop-HeldProcessAtDeadline -Process $process -FailureLabel $Label
-        }
-        throw
+        throw $caughtError
     } finally {
-        if ($null -ne $process -and -not $standardInputClosed) {
+        $finalizationErrors = New-Object Collections.ArrayList
+        if ($processStarted -and -not $standardInputClosed) {
             try {
                 $process.StandardInput.Close()
             } catch {
-                # Best effort; the held process is verified on the timeout path.
+                [void]$finalizationErrors.Add(
+                    "STDIN_CLOSE:$($_.Exception.Message)"
+                )
             }
         }
         if ($null -ne $sourceStream) {
-            $sourceStream.Dispose()
+            try {
+                $sourceStream.Dispose()
+            } catch {
+                [void]$finalizationErrors.Add(
+                    "SOURCE_DISPOSE:$($_.Exception.Message)"
+                )
+            }
         }
         if ($null -ne $process) {
-            $process.Dispose()
+            try {
+                $process.Dispose()
+            } catch {
+                [void]$finalizationErrors.Add(
+                    "PROCESS_DISPOSE:$($_.Exception.Message)"
+                )
+            }
+        }
+        if ($finalizationErrors.Count -gt 0) {
+            throw (
+                "SSH_UPLOAD_FINALIZATION_FAILED:${Label}:" +
+                ($finalizationErrors -join "|")
+            )
         }
     }
 }
@@ -429,6 +518,7 @@ function Invoke-InternalBinaryStdinProbe {
     $process = $null
     $processStarted = $false
     $sourceStream = $null
+    $copyTask = $null
     $standardInputClosed = $false
     $probeScriptPath = Join-Path (
         [IO.Path]::GetTempPath()
@@ -557,6 +647,8 @@ function Invoke-InternalHeldSshTimeoutProbe {
     $process = $null
     $processStarted = $false
     $sourceStream = $null
+    $copyTask = $null
+    $copyWasPendingAtDeadline = $false
     $standardInputClosed = $false
     $deadline = [DateTime]::UtcNow.AddSeconds($WallClockTimeoutSeconds)
     try {
@@ -615,6 +707,7 @@ function Invoke-InternalHeldSshTimeoutProbe {
             $copyWaitTasks
         ).GetAwaiter().GetResult()
         if (-not [Object]::ReferenceEquals($completedCopyTask, $copyTask)) {
+            $copyWasPendingAtDeadline = -not $copyTask.IsCompleted
             throw "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
         }
         [void]$copyTask.GetAwaiter().GetResult()
@@ -627,18 +720,44 @@ function Invoke-InternalHeldSshTimeoutProbe {
         }
         throw "INTERNAL_SSH_PROBE_EXITED_BEFORE_TIMEOUT:$($process.ExitCode)"
     } catch {
-        if ($_.Exception.Message -eq "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED") {
-            Stop-HeldProcessAtDeadline `
-                -Process $process `
-                -FailureLabel "internal-ssh-timeout-probe"
+        $caughtError = $_
+        $cleanupErrors = New-Object Collections.ArrayList
+        if ($processStarted) {
+            try {
+                Stop-HeldProcessAtDeadline `
+                    -Process $process `
+                    -FailureLabel "internal-ssh-timeout-probe"
+            } catch {
+                [void]$cleanupErrors.Add($_.Exception.Message)
+            }
+        }
+        if ($null -ne $copyTask) {
+            try {
+                $copyTerminationStatus = Complete-SshUploadCopyTask `
+                    -CopyTask $copyTask `
+                    -Label "internal-ssh-timeout-probe"
+                [void]$copyTerminationStatus
+            } catch {
+                [void]$cleanupErrors.Add($_.Exception.Message)
+            }
+        }
+        if ($cleanupErrors.Count -gt 0) {
+            throw (
+                "INTERNAL_SSH_PROBE_CLEANUP_FAILED:" +
+                ($cleanupErrors -join "|")
+            )
+        }
+        if (
+            $caughtError.Exception.Message -eq
+            "INTERNAL_SSH_PROBE_DEADLINE_EXCEEDED"
+        ) {
+            if (-not $copyWasPendingAtDeadline) {
+                throw "INTERNAL_SSH_COPY_COMPLETED_BEFORE_DEADLINE"
+            }
+            Write-Host "COPY_TASK_TERMINATION_VERIFIED"
             return
         }
-        if ($processStarted) {
-            Stop-HeldProcessAtDeadline `
-                -Process $process `
-                -FailureLabel "internal-ssh-timeout-probe"
-        }
-        throw
+        throw $caughtError
     } finally {
         if ($null -ne $process -and -not $standardInputClosed) {
             try {
@@ -760,6 +879,37 @@ try {
         return
     }
 
+    if ($ValidateSshUploadGuardOnly) {
+        foreach (
+            $uploadLabel in @(
+                "upload-tracked-source",
+                "upload-temporary-environment",
+                "upload-isolated-compose"
+            )
+        ) {
+            [void](Get-SshUploadRemoteCommand -Label $uploadLabel)
+            Write-Host "SSH_UPLOAD_GUARD_ALLOWED=$uploadLabel"
+        }
+        $originalRemoteDirectory = $remoteDirectory
+        try {
+            $remoteDirectory = "/tmp/ozon-t06-verify-non-run-target"
+            [void](Get-SshUploadRemoteCommand -Label "upload-tracked-source")
+            throw "SSH_UPLOAD_GUARD_BYPASSED_NON_RUN_TARGET"
+        } catch {
+            if (
+                $_.Exception.Message -notlike
+                "ISOLATION_GUARD_REJECTED:*"
+            ) {
+                throw
+            }
+            Write-Host "SSH_UPLOAD_GUARD_REJECTED_NON_RUN_TARGET"
+        } finally {
+            $remoteDirectory = $originalRemoteDirectory
+        }
+        $succeeded = $true
+        return
+    }
+
     if ($ValidateSshUploadStreamOnly) {
         $probeId = [Guid]::NewGuid().ToString("N")
         $sourcePath = Join-Path (
@@ -813,11 +963,25 @@ try {
         $sourcePath = Join-Path (
             [IO.Path]::GetTempPath()
         ) "ozon-ssh-timeout-source-$probeId.bin"
+        $probeSourceStream = $null
         try {
-            [IO.File]::WriteAllBytes(
+            $probeSourceStream = [IO.File]::Open(
                 $sourcePath,
-                [Text.Encoding]::UTF8.GetBytes("probe-secret-must-not-leak")
+                [IO.FileMode]::Create,
+                [IO.FileAccess]::Write,
+                [IO.FileShare]::None
             )
+            $secretPrefix = [Text.Encoding]::UTF8.GetBytes(
+                "probe-secret-must-not-leak"
+            )
+            $probeSourceStream.Write(
+                $secretPrefix,
+                0,
+                $secretPrefix.Length
+            )
+            $probeSourceStream.SetLength(16MB)
+            $probeSourceStream.Dispose()
+            $probeSourceStream = $null
             Invoke-InternalHeldSshTimeoutProbe `
                 -Source $sourcePath `
                 -WallClockTimeoutSeconds 1
@@ -825,6 +989,9 @@ try {
             $succeeded = $true
             return
         } finally {
+            if ($null -ne $probeSourceStream) {
+                $probeSourceStream.Dispose()
+            }
             Remove-Item -LiteralPath $sourcePath -Force -ErrorAction SilentlyContinue
         }
     }
