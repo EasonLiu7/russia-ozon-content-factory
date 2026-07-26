@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime, timedelta
@@ -56,6 +57,29 @@ pytest_plugins = (
 )
 
 NOW = datetime(2026, 7, 25, 12, 0, tzinfo=UTC)
+
+
+def test_clean_celery_worker_bootstrap_registers_foreign_key_target_models() -> None:
+    backend_root = Path(__file__).resolve().parents[2]
+    script = """
+from app.celery_app import celery_app
+from app.core.database import Base
+
+celery_app.loader.import_default_modules()
+assert "import_jobs" in Base.metadata.tables
+assert "accounts" in Base.metadata.tables
+list(Base.metadata.sorted_tables)
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=backend_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.fixture()

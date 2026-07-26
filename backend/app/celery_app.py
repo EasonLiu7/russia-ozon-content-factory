@@ -2,8 +2,10 @@ from celery import Celery  # type: ignore[import-untyped]
 from kombu import Queue  # type: ignore[import-untyped]
 
 from app.core.config import get_settings
+from app.model_registry import register_models
 
 
+register_models()
 settings = get_settings()
 
 celery_app = Celery(
