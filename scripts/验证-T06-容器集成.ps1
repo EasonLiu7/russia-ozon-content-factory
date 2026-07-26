@@ -1500,7 +1500,6 @@ try {
         "IMPORT_TASK_TIME_LIMIT_SECONDS=300",
         "IMPORT_PROCESSING_LEASE_SECONDS=360",
         "IMPORT_OUTBOX_LEASE_SECONDS=60",
-        "IMPORT_OUTBOX_BATCH_SIZE=10",
         "BACKEND_IMAGE=$backendImage"
     )
     [IO.File]::WriteAllLines($environmentPath, $environmentLines, [Text.UTF8Encoding]::new($false))
@@ -1602,6 +1601,7 @@ services:
     env_file: .wp08.env
     volumes:
       - ./.wp08-state:/state
+      - ./compose.yaml:/compose.yaml:ro
     profiles: ["tools"]
     mem_limit: 1024m
     cpus: 0.75

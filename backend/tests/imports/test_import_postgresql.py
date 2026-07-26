@@ -100,6 +100,8 @@ def test_container_integration_script_rejects_a_production_path_before_network()
 @controller_only
 def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None:
     content = CONTAINER_SCRIPT.read_text(encoding="utf-8")
+    test_runner = content.split("  test-runner:", maxsplit=1)[1]
+    test_runner = test_runner.split("'@", maxsplit=1)[0]
 
     for marker in (
         "ConnectTimeout=15",
@@ -112,6 +114,8 @@ def test_container_script_bounds_transport_remote_commands_and_cleanup() -> None
         "delete-exact-random-directory",
     ):
         assert marker in content
+    assert "      - ./compose.yaml:/compose.yaml:ro" in test_runner
+    assert "IMPORT_OUTBOX_BATCH_SIZE=" not in content
 
 
 @controller_only
