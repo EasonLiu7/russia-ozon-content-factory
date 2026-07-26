@@ -7,8 +7,8 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 书面规格与独立实施计划均已批准，用户选择方案 1，当前等待创建独立执行 worktree
-- 当前分支：`codex/p0-s01`
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已在独立 worktree 中进入实施中，当前执行 WP01 工具链与测试基线
+- 当前分支：`codex/p0-s01-t08`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
 当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API、React 管理端壳、锁定依赖、八服务 Docker Compose 拓扑和 Caddy 同源入口。T07 不包含中文业务页面、真实图片任务、OpenAI 或 Ozon 写入。
@@ -53,6 +53,6 @@
 1. [x] `P0-S01-T07` final fix round 2 已补齐严格整数输入、完整资料不足原因响应和 batch item status；后端全量 `750 passed, 90 skipped`。
 2. [x] 修复后的整分支最终复审为规格符合性 PASS、代码质量 PASS，阻塞项和非阻塞项均为零。
 3. [x] 用户已于 2026-07-27 书面验收 T07，并批准 T08 书面规格与 ADR-0004。
-4. [x] T08 独立实施计划已批准并选择方案 1；仍须先创建独立执行 worktree，再安装依赖或修改业务代码。
+4. [x] T08 独立实施计划已批准并选择方案 1；独立执行 worktree 已创建，进入 WP01 测试驱动实施。
 
 `P0-S01-T01` 至 `P0-S01-T07` 已全部验收。T08 书面规格已批准，但实施尚未开始；当前不部署 VPS，也不向 Ozon 写入数据。
