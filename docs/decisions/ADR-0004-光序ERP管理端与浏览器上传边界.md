@@ -1,13 +1,14 @@
 ---
 type: architecture-decision-record
 id: ADR-0004
-status: 待批准
+status: 已批准
 date: 2026-07-27
 stage_id: P0-S01
 main_task_id: P0-S01-T08
 decision_owner: 用户
 direction_approved_in_conversation: 2026-07-27
-written_contract_amendments_pending: true
+written_spec_approved_in_conversation: 2026-07-27
+written_contract_amendments_pending: false
 ---
 
 # ADR-0004：光序 ERP 管理端与浏览器上传边界
@@ -95,3 +96,4 @@ T03 至 T07 已建立后端认证、私有对象存储、幂等导入、不可�
 | 2026-07-27 | 用户批准 Magic UI 视觉层＋Ant Design 数据交互层 |
 | 2026-07-27 | 用户批准 ERP 终局导航、“光序 ERP”品牌和“俄罗斯 / Ozon”当前业务空间定位 |
 | 2026-07-27 | 书面规格复核补齐浏览器安全签名头、重复内容身份、预签名 URL 短时例外和真实存储验收边界；随 T08 书面规格批准生效 |
+| 2026-07-27 | 用户批准 T08 v1.1 正式书面规格；上述浏览器安全签名头、重复内容身份、短时内存例外、失败请求 ID、确定性审计空结果和真实存储门禁正式生效为实施约束 |
