@@ -29,9 +29,9 @@ from app.modules.production.rules import (
     validate_target,
 )
 
-_IDEMPOTENCY_KEY_REUSED = "SKU_CONFIG_IDEMPOTENCY_KEY_REUSED"
-_NOT_FOUND = "SKU_CONFIG_NOT_FOUND"
 _DIMENSION_EVIDENCE_STALE = "DIMENSION_EVIDENCE_STALE"
+_EXPECTED_VERSION_INVALID = "_PRODUCTION_EXPECTED_VERSION_INVALID"
+_BATCH_COMMAND_INVALID = "_PRODUCTION_BATCH_COMMAND_INVALID"
 _COMMAND_OPERATION = "configure_one"
 _BATCH_COMMAND_OPERATION = "configure_batch"
 _IDEMPOTENCY_CONSTRAINT = "uq_production_config_commands_account_key"
@@ -307,15 +307,15 @@ class ProductionConfigService:
             or isinstance(command.expected_version, bool)
             or command.expected_version < 0
         ):
-            raise ProductionServiceError(ProductionErrorCode.VERSION_REQUIRED)
+            raise ProductionServiceError(_EXPECTED_VERSION_INVALID)
 
     @classmethod
     def _validate_batch_command(cls, command: BatchConfigureCommand) -> None:
         if not 1 <= len(command.items) <= 100:
-            raise ProductionServiceError(ProductionErrorCode.BATCH_INVALID)
+            raise ProductionServiceError(_BATCH_COMMAND_INVALID)
         sku_ids = [item.sku_id for item in command.items]
         if len(sku_ids) != len(set(sku_ids)):
-            raise ProductionServiceError(ProductionErrorCode.BATCH_INVALID)
+            raise ProductionServiceError(_BATCH_COMMAND_INVALID)
         for item in command.items:
             cls._validate_command(item.command)
 
@@ -336,7 +336,7 @@ class ProductionConfigService:
             for_update=True,
         )
         if context is None:
-            raise ProductionServiceError(_NOT_FOUND)
+            raise ProductionServiceError(ProductionErrorCode.NOT_FOUND)
         self._require_expected_version(context.config, command.expected_version)
         evidence = _current_evidence(context)
         try:
@@ -675,7 +675,7 @@ def _replay_command(
     stored_digest: str, response_json: Mapping[str, object], request_digest: str
 ) -> ConfigureResult:
     if stored_digest != request_digest:
-        raise ProductionServiceError(_IDEMPOTENCY_KEY_REUSED)
+        raise ProductionServiceError(ProductionErrorCode.IDEMPOTENCY_KEY_REUSED)
     return _result_from_payload(response_json)
 
 
@@ -683,7 +683,7 @@ def _replay_batch_command(
     stored_digest: str, response_json: Mapping[str, object], request_digest: str
 ) -> BatchConfigureResult:
     if stored_digest != request_digest:
-        raise ProductionServiceError(_IDEMPOTENCY_KEY_REUSED)
+        raise ProductionServiceError(ProductionErrorCode.IDEMPOTENCY_KEY_REUSED)
     raw_items = response_json.get("items")
     if not isinstance(raw_items, list):
         raise RuntimeError("stored production command response is invalid")

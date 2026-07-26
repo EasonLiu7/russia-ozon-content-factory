@@ -86,7 +86,7 @@ def validate_selected_quantities(quantities: ImageQuantities) -> None:
     ):
         raise ProductionRuleError(ProductionErrorCode.QUANTITY_INVALID)
     if not 1 <= quantities.total <= 30:
-        raise ProductionRuleError(ProductionErrorCode.QUANTITY_INVALID)
+        raise ProductionRuleError(ProductionErrorCode.TOTAL_LIMIT_EXCEEDED)
 
 
 def validate_target(
@@ -96,6 +96,11 @@ def validate_target(
     evidence: DimensionEvidence | None,
 ) -> ValidatedProductionTarget:
     reason = normalize_reason(target.insufficient_reason)
+    if (
+        target.status is not ProductionSelectionStatus.INSUFFICIENT_DATA
+        and target.insufficient_reason is not None
+    ):
+        raise ProductionRuleError(ProductionErrorCode.SELECTION_INVALID)
     if target.status is ProductionSelectionStatus.SELECTED:
         if not eligibility.is_available:
             raise ProductionRuleError(ProductionErrorCode.NOT_ELIGIBLE)
@@ -109,8 +114,6 @@ def validate_target(
         return ValidatedProductionTarget(
             target.status, ImageQuantities(), reason, None, target.quantities.total > 0
         )
-    if reason is not None:
-        raise ProductionRuleError(ProductionErrorCode.INSUFFICIENT_REASON_INVALID)
     return ValidatedProductionTarget(
         target.status, ImageQuantities(), None, None, target.quantities.total > 0
     )

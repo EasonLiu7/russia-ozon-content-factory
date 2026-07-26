@@ -125,6 +125,35 @@ def test_configure_batch_keeps_order_and_isolates_expected_item_failures(engine:
         assert len(inspect.scalars(select(AuditEvent)).all()) == 2
 
 
+def test_configure_batch_returns_total_limit_error_for_affected_item(engine: object) -> None:
+    service = _service(engine, sku_ids=SKU_IDS[:2])
+    over_limit = ConfigureCommand(
+        expected_version=0,
+        target=ProductionTarget(
+            status=ProductionSelectionStatus.SELECTED,
+            quantities=ImageQuantities(main=10, scene=10, benefit=10, usage=1),
+        ),
+    )
+
+    result = service.configure_batch(
+        account_id=ACCOUNT_ID,
+        actor_id=ACCOUNT_ID,
+        idempotency_key="batch-total-limit",
+        request_id="request-total-limit",
+        command=BatchConfigureCommand(
+            items=(
+                BatchConfigureItemCommand(SKU_IDS[0], over_limit),
+                BatchConfigureItemCommand(
+                    SKU_IDS[1], _configure_command(expected_version=0)
+                ),
+            )
+        ),
+    )
+
+    assert result.items[0].error_code == "SKU_CONFIG_TOTAL_LIMIT_EXCEEDED"
+    assert result.items[1].result is not None
+
+
 def test_configure_batch_replays_original_order_without_duplicate_writes(engine: object) -> None:
     service = _service(engine, sku_ids=SKU_IDS[:2])
     command = _batch_command(*SKU_IDS[:2])

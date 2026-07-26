@@ -29,10 +29,9 @@ from app.modules.production.service import (
 
 production_router = APIRouter()
 
-_NOT_FOUND = "SKU_CONFIG_NOT_FOUND"
 _CONFLICT_CODES = {
     ProductionErrorCode.VERSION_CONFLICT.value,
-    "SKU_CONFIG_IDEMPOTENCY_KEY_REUSED",
+    ProductionErrorCode.IDEMPOTENCY_KEY_REUSED.value,
 }
 
 
@@ -44,7 +43,7 @@ def get_production_config_service(request: Request) -> ProductionConfigService:
 
 
 def _raise_production_api_error(error: ProductionServiceError) -> NoReturn:
-    if error.code == _NOT_FOUND:
+    if error.code == ProductionErrorCode.NOT_FOUND.value:
         raise ApiError(status_code=404, code=error.code, message="SKU 不存在") from error
     if error.code in _CONFLICT_CODES:
         raise ApiError(status_code=409, code=error.code, message="SKU 制作配置发生冲突") from error

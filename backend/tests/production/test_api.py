@@ -162,6 +162,30 @@ def test_patch_production_config_creates_config_and_returns_version_one(
         assert forbidden not in serialized
 
 
+def test_patch_production_config_maps_total_above_thirty_to_422(
+    api_client: TestClient,
+) -> None:
+    body = _configure_request()
+    body["quantities"] = {
+        "main": 10,
+        "scene": 10,
+        "benefit": 10,
+        "dimension": 0,
+        "usage": 1,
+        "package": 0,
+        "comparison": 0,
+    }
+
+    response = api_client.patch(
+        f"/api/v1/skus/{SKU_ID}/production-config",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "configure-total-limit"},
+        json=body,
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "SKU_CONFIG_TOTAL_LIMIT_EXCEEDED"
+
+
 def test_patch_production_config_returns_current_version_on_conflict(
     api_client: TestClient,
 ) -> None:

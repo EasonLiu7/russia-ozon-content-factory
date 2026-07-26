@@ -12,6 +12,21 @@ from app.modules.production.rules import (
 )
 
 
+def test_production_error_codes_match_external_contract_exactly() -> None:
+    assert {item.value for item in ProductionErrorCode} == {
+        "SKU_CONFIG_NOT_FOUND",
+        "SKU_CONFIG_VERSION_CONFLICT",
+        "SKU_CONFIG_IDEMPOTENCY_KEY_REUSED",
+        "SKU_CONFIG_SELECTION_INVALID",
+        "SKU_CONFIG_QUANTITY_INVALID",
+        "SKU_CONFIG_TOTAL_LIMIT_EXCEEDED",
+        "SKU_CONFIG_INSUFFICIENT_REASON_REQUIRED",
+        "SKU_CONFIG_NOT_ELIGIBLE",
+        "SKU_CONFIG_DIMENSION_EVIDENCE_REQUIRED",
+        "SKU_CONFIG_DIMENSION_EVIDENCE_STALE",
+    }
+
+
 def test_selected_requires_between_one_and_thirty_images() -> None:
     with pytest.raises(ProductionRuleError) as empty:
         validate_target(
@@ -19,7 +34,7 @@ def test_selected_requires_between_one_and_thirty_images() -> None:
             eligibility=SkuEligibility.available(),
             evidence=None,
         )
-    assert empty.value.code is ProductionErrorCode.QUANTITY_INVALID
+    assert empty.value.code is ProductionErrorCode.TOTAL_LIMIT_EXCEEDED
 
     valid = validate_target(
         target=ProductionTarget(
@@ -69,7 +84,7 @@ def test_selected_rejects_total_above_thirty() -> None:
             eligibility=SkuEligibility.available(),
             evidence=None,
         )
-    assert result.value.code is ProductionErrorCode.QUANTITY_INVALID
+    assert result.value.code is ProductionErrorCode.TOTAL_LIMIT_EXCEEDED
 
 
 def test_non_selected_status_clears_quantities() -> None:
@@ -92,18 +107,26 @@ def test_insufficient_data_requires_a_reason() -> None:
     assert result.value.code is ProductionErrorCode.INSUFFICIENT_REASON_REQUIRED
 
 
-def test_non_insufficient_status_rejects_a_reason() -> None:
+@pytest.mark.parametrize(
+    "status",
+    [ProductionSelectionStatus.PENDING, ProductionSelectionStatus.SELECTED],
+)
+def test_non_insufficient_status_rejects_a_reason(
+    status: ProductionSelectionStatus,
+) -> None:
     with pytest.raises(ProductionRuleError) as result:
         validate_target(
             target=ProductionTarget(
-                ProductionSelectionStatus.PENDING,
-                ImageQuantities(),
+                status,
+                ImageQuantities(main=1)
+                if status is ProductionSelectionStatus.SELECTED
+                else ImageQuantities(),
                 insufficient_reason="missing source dimensions",
             ),
             eligibility=SkuEligibility.available(),
             evidence=None,
         )
-    assert result.value.code is ProductionErrorCode.INSUFFICIENT_REASON_INVALID
+    assert result.value.code is ProductionErrorCode.SELECTION_INVALID
 
 
 def test_dimension_images_require_dimension_evidence() -> None:

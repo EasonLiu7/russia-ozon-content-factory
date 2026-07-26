@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T06` 均已验收；`P0-S01-T07` 已完成实现与验证，等待用户验收
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T06` 均已验收；`P0-S01-T07` final fix round 1 已验证，等待整分支复审
 - 当前分支：`codex/p0-s01-t07`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -47,8 +47,8 @@
 
 ## 当前验收与停止边界
 
-1. [x] `P0-S01-T07` 实现、PostgreSQL 16 专项、本地全量门禁和独立复审完成。
-2. [x] 无未解决 Critical/Important；本地 PostgreSQL/MinIO 条件 skip 已分类，不冒充通过。
-3. [ ] 等待用户书面验收；在验收前不得进入 T08、部署 VPS 或向 Ozon 写入数据。
+1. [x] `P0-S01-T07` final fix round 1 已修正规格第 13 节十个公开错误码、总量错误映射与原因组合；后端全量 `699 passed, 90 skipped`。
+2. [ ] 等待修复后的整分支复审；本轮不声称最终审查通过。
+3. [ ] 复审通过后仍等待用户书面验收；在验收前不得进入 T08、部署 VPS 或向 Ozon 写入数据。
 
-`P0-S01-T01` 至 `P0-S01-T06` 已全部验收。`P0-S01-T07` 当前为“已验证待验收”；T08 尚未开始，不部署 VPS，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T06` 已全部验收。`P0-S01-T07` 按阻塞恢复规则回到“已验证待验收”，但仍需整分支复审；T08 尚未开始，不部署 VPS，也不向 Ozon 写入数据。
