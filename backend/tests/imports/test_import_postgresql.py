@@ -134,6 +134,33 @@ def test_native_wall_clock_probe_terminates_hung_process_without_leaking_output(
     assert elapsed < 8
     assert "NATIVE_TIMEOUT_PROBE_PASSED" in combined
     assert "NATIVE_PROCESS_TIMEOUT:native-timeout-probe" in combined
+    assert "PROCESS_TREE_TERMINATION_VERIFIED" in combined
+    assert "probe-secret-must-not-leak" not in combined
+
+
+def test_taskkill_failure_uses_fallback_and_confirms_target_exit() -> None:
+    completed = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(CONTAINER_SCRIPT),
+            "-ValidateTerminationFallbackOnly",
+        ],
+        cwd=REPOSITORY_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    combined = f"{completed.stdout}\n{completed.stderr}"
+
+    assert completed.returncode == 0, combined
+    assert "TASKKILL_FAILURE_SIMULATED" in combined
+    assert "PROCESS_KILL_FALLBACK_VERIFIED" in combined
+    assert "NATIVE_PROCESS_TERMINATION_FAILED" not in combined
     assert "probe-secret-must-not-leak" not in combined
 
 
