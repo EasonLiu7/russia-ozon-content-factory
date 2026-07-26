@@ -3,14 +3,20 @@ from __future__ import annotations
 from typing import Annotated, NoReturn
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.core.pagination import InvalidPageCursor
 from app.core.security import AuthenticatedPrincipal
 from app.modules.accounts.router import ApiError, get_database_session, require_capability
 from app.modules.audit.service import AuditService
+from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.repository import ImportRepository
-from app.modules.imports.schemas import CreateImportRequest, ImportJobView
+from app.modules.imports.schemas import (
+    CreateImportRequest,
+    ImportJobListPage,
+    ImportJobView,
+)
 from app.modules.imports.service import (
     IdempotencyKeyReused,
     ImportAccountScopeMismatch,
@@ -41,6 +47,12 @@ def get_import_service(
 
 
 def _raise_api_error(error: Exception) -> NoReturn:
+    if isinstance(error, InvalidPageCursor):
+        raise ApiError(
+            status_code=422,
+            code="INVALID_PAGE_CURSOR",
+            message="分页游标无效",
+        ) from error
     if isinstance(error, IdempotencyKeyReused):
         raise ApiError(
             status_code=409,
@@ -102,6 +114,29 @@ def create_import(
         )
         response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return result
+    except Exception as error:
+        _raise_api_error(error)
+
+
+@imports_router.get("", response_model=ImportJobListPage)
+def list_imports(
+    principal: Annotated[
+        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    ],
+    service: Annotated[ImportService, Depends(get_import_service)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    cursor: Annotated[str | None, Query(min_length=1, max_length=2048)] = None,
+    status_filter: Annotated[
+        ImportJobStatus | None, Query(alias="status")
+    ] = None,
+) -> ImportJobListPage:
+    try:
+        return service.list_page(
+            account_id=principal.account_id,
+            limit=limit,
+            cursor=cursor,
+            status=status_filter,
+        )
     except Exception as error:
         _raise_api_error(error)
 

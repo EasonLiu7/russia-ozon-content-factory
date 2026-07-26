@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import sqlite3
@@ -14,6 +15,12 @@ from sqlalchemy.exc import IntegrityError, OperationalError, TimeoutError as SQL
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import SchemaVersionUnsupported, select_import_manifest_schema_version
+from app.core.pagination import (
+    InvalidPageCursor,
+    KeysetCursor,
+    decode_keyset_cursor,
+    encode_keyset_cursor,
+)
 from app.modules.audit.service import AuditEventDraft, AuditService, SENSITIVE_KEYS
 from app.modules.catalog import CatalogManifestError, canonicalize_manifest
 from app.modules.catalog.models import CaptureAttempt
@@ -26,8 +33,13 @@ from app.modules.catalog.service import (
 from app.modules.catalog.types import CaptureOutcome, CatalogErrorCode
 from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
-from app.modules.imports.repository import ImportRepository
-from app.modules.imports.schemas import ImportErrorResponse, ImportJobView
+from app.modules.imports.repository import ImportListRow, ImportRepository
+from app.modules.imports.schemas import (
+    ImportErrorResponse,
+    ImportJobListItem,
+    ImportJobListPage,
+    ImportJobView,
+)
 from app.modules.imports.state_machine import classify_import_error, retry_delay
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.repository import UploadBatchRepository
@@ -308,6 +320,53 @@ class ImportService:
         if job is None:
             raise ImportNotFound()
         return self._view(job)
+
+    def list_page(
+        self,
+        *,
+        account_id: UUID,
+        limit: int,
+        cursor: str | None,
+        status: ImportJobStatus | None,
+    ) -> ImportJobListPage:
+        if limit < 1 or limit > 100:
+            raise InvalidPageCursor()
+        scope_digest = self._list_scope_digest(account_id=account_id, status=status)
+        decoded_cursor = decode_keyset_cursor(cursor) if cursor is not None else None
+        if decoded_cursor is not None and not hmac.compare_digest(
+            decoded_cursor.scope_digest, scope_digest
+        ):
+            raise InvalidPageCursor()
+
+        rows = self._repository.list_jobs_page(
+            account_id=account_id,
+            limit=limit,
+            cursor=decoded_cursor,
+            status=status,
+        )
+        page_rows = rows[:limit]
+        failure_request_ids = self._repository.latest_failure_request_ids(
+            account_id=account_id,
+            jobs=[(row.id, row.status) for row in page_rows],
+        )
+        items = [
+            self._list_item(
+                row,
+                last_error_request_id=failure_request_ids.get(row.id),
+            )
+            for row in page_rows
+        ]
+        next_cursor = None
+        if len(rows) > limit and page_rows:
+            boundary = page_rows[-1]
+            next_cursor = encode_keyset_cursor(
+                KeysetCursor(
+                    created_at=self._as_utc(boundary.created_at),
+                    id=boundary.id,
+                    scope_digest=scope_digest,
+                )
+            )
+        return ImportJobListPage(items=items, next_cursor=next_cursor)
 
     def confirm(
         self,
@@ -1071,6 +1130,80 @@ class ImportService:
             and canonical.semantic_digest == semantic_digest
             and request_digest == current_request_digest
         )
+
+    @staticmethod
+    def _list_scope_digest(
+        *, account_id: UUID, status: ImportJobStatus | None
+    ) -> str:
+        encoded = json.dumps(
+            {
+                "account_id": str(account_id),
+                "resource": "imports",
+                "status": status.value if status is not None else None,
+                "version": 1,
+            },
+            ensure_ascii=True,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @staticmethod
+    def _list_item(
+        row: ImportListRow,
+        *,
+        last_error_request_id: str | None,
+    ) -> ImportJobListItem:
+        supplier_product_id, title_zh, asset_count, sku_count = (
+            ImportService._manifest_list_projection(row.manifest_json)
+        )
+        is_failed = row.status in (
+            ImportJobStatus.FAILED_RETRYABLE,
+            ImportJobStatus.FAILED_BLOCKED,
+        )
+        return ImportJobListItem(
+            id=row.id,
+            status=row.status,
+            supplier_product_id=supplier_product_id,
+            title_zh=title_zh,
+            declared_asset_count=asset_count,
+            declared_sku_count=sku_count,
+            snapshot_id=row.snapshot_id,
+            source_product_id=row.source_product_id,
+            retry_count=max(row.retry_count - 1, 0),
+            next_retry_at=(
+                ImportService._as_utc(row.next_retry_at)
+                if row.next_retry_at is not None
+                else None
+            ),
+            error_code=row.error_code,
+            last_error_request_id=last_error_request_id if is_failed else None,
+            created_at=ImportService._as_utc(row.created_at),
+            updated_at=ImportService._as_utc(row.updated_at),
+        )
+
+    @staticmethod
+    def _manifest_list_projection(
+        manifest: object,
+    ) -> tuple[str, str, int, int]:
+        if not isinstance(manifest, Mapping):
+            raise ImportContractInvalid()
+        source = manifest.get("source")
+        product = manifest.get("product")
+        assets = manifest.get("assets")
+        skus = manifest.get("skus")
+        if (
+            not isinstance(source, Mapping)
+            or not isinstance(product, Mapping)
+            or not isinstance(assets, list)
+            or not isinstance(skus, list)
+        ):
+            raise ImportContractInvalid()
+        supplier_product_id = source.get("supplier_product_id")
+        title_zh = product.get("title_zh")
+        if not isinstance(supplier_product_id, str) or not isinstance(title_zh, str):
+            raise ImportContractInvalid()
+        return supplier_product_id, title_zh, len(assets), len(skus)
 
     @staticmethod
     def _view(job: ImportJob) -> ImportJobView:

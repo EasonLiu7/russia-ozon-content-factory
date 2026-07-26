@@ -1,14 +1,31 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, desc, false, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.pagination import KeysetCursor
+from app.modules.catalog.models import CaptureSnapshot
 from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxStatus
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob, ImportJobTransition
 from app.modules.imports.state_machine import ensure_transition_allowed
+
+
+@dataclass(frozen=True, slots=True)
+class ImportListRow:
+    id: UUID
+    status: ImportJobStatus
+    manifest_json: object
+    snapshot_id: UUID | None
+    source_product_id: UUID | None
+    retry_count: int
+    next_retry_at: datetime | None
+    error_code: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ImportRepository:
@@ -36,6 +53,99 @@ class ImportRepository:
         if for_update:
             statement = statement.with_for_update()
         return self._session.scalar(statement)
+
+    def list_jobs_page(
+        self,
+        *,
+        account_id: UUID,
+        limit: int,
+        cursor: KeysetCursor | None,
+        status: ImportJobStatus | None,
+    ) -> list[ImportListRow]:
+        statement = (
+            select(ImportJob, CaptureSnapshot.source_product_id)
+            .outerjoin(
+                CaptureSnapshot,
+                and_(
+                    CaptureSnapshot.account_id == ImportJob.account_id,
+                    CaptureSnapshot.id == ImportJob.snapshot_id,
+                ),
+            )
+            .where(ImportJob.account_id == account_id)
+        )
+        if status is not None:
+            statement = statement.where(ImportJob.status == status)
+        if cursor is not None:
+            statement = statement.where(
+                or_(
+                    ImportJob.created_at < cursor.created_at,
+                    and_(
+                        ImportJob.created_at == cursor.created_at,
+                        ImportJob.id < cursor.id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            desc(ImportJob.created_at),
+            desc(ImportJob.id),
+        ).limit(limit + 1)
+        return [
+            ImportListRow(
+                id=job.id,
+                status=job.status,
+                manifest_json=job.manifest_json,
+                snapshot_id=job.snapshot_id,
+                source_product_id=source_product_id,
+                retry_count=job.attempt_count,
+                next_retry_at=job.next_retry_at,
+                error_code=job.last_error_code,
+                created_at=job.created_at,
+                updated_at=job.updated_at,
+            )
+            for job, source_product_id in self._session.execute(statement).all()
+        ]
+
+    def latest_failure_request_ids(
+        self,
+        *,
+        account_id: UUID,
+        jobs: list[tuple[UUID, ImportJobStatus]],
+    ) -> dict[UUID, str]:
+        failed_pairs = [
+            (job_id, status)
+            for job_id, status in jobs
+            if status
+            in (ImportJobStatus.FAILED_RETRYABLE, ImportJobStatus.FAILED_BLOCKED)
+        ]
+        ranked = (
+            select(
+                ImportJobTransition.import_job_id.label("import_job_id"),
+                ImportJobTransition.request_id.label("request_id"),
+                func.row_number()
+                .over(
+                    partition_by=ImportJobTransition.import_job_id,
+                    order_by=(
+                        desc(ImportJobTransition.created_at),
+                        desc(ImportJobTransition.id),
+                    ),
+                )
+                .label("position"),
+            )
+            .where(ImportJobTransition.account_id == account_id)
+            .where(
+                tuple_(
+                    ImportJobTransition.import_job_id,
+                    ImportJobTransition.to_status,
+                ).in_(failed_pairs)
+                if failed_pairs
+                else false()
+            )
+            .subquery()
+        )
+        statement = select(ranked.c.import_job_id, ranked.c.request_id).where(
+            ranked.c.position == 1
+        )
+        return dict(self._session.execute(statement).tuples().all())
 
     def append_transition(
         self,

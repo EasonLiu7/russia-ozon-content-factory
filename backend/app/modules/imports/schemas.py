@@ -30,3 +30,25 @@ class ImportJobView(BaseModel):
     error: ImportErrorResponse | None
     created_at: datetime
     updated_at: datetime
+
+
+class ImportJobListItem(BaseModel):
+    id: UUID
+    status: ImportJobStatus
+    supplier_product_id: str
+    title_zh: str
+    declared_asset_count: int
+    declared_sku_count: int
+    snapshot_id: UUID | None
+    source_product_id: UUID | None
+    retry_count: int
+    next_retry_at: datetime | None
+    error_code: str | None
+    last_error_request_id: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ImportJobListPage(BaseModel):
+    items: list[ImportJobListItem]
+    next_cursor: str | None
