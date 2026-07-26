@@ -114,6 +114,28 @@ def test_create_request_rejects_duplicate_content_with_different_client_ids() ->
         )
 
 
+def test_create_request_allows_same_digest_with_different_content_types() -> None:
+    request = CreateUploadBatchRequest(
+        supplier_product_id="1",
+        items=[
+            UploadItemDeclaration(**_item(client_id="jpeg", sha256="9" * 64)),
+            UploadItemDeclaration(
+                **_item(
+                    client_id="png",
+                    filename="product.png",
+                    content_type="image/png",
+                    sha256="9" * 64,
+                )
+            ),
+        ],
+    )
+
+    assert [(item.sha256, item.content_type) for item in request.items] == [
+        ("9" * 64, "image/jpeg"),
+        ("9" * 64, "image/png"),
+    ]
+
+
 @pytest.mark.parametrize(
     "filename",
     [

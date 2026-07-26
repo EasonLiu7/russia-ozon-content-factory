@@ -465,6 +465,8 @@ def canonicalize_manifest(value: Mapping[str, object]) -> CanonicalManifest:
     assets = [_canonical_asset(asset) for asset in manifest.assets]
     if len({asset["client_id"] for asset in assets}) != len(assets):
         raise CatalogManifestError()
+    if len({(asset["sha256"], asset["content_type"]) for asset in assets}) != len(assets):
+        raise CatalogManifestError()
     persisted: dict[str, object] = {
         "schema_version": manifest.schema_version,
         "source": source,

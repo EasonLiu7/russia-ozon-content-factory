@@ -166,6 +166,39 @@ def test_create_rejects_schema_v1_0_fail_closed(
     assert response.json()["code"] == "IMPORT_CONTRACT_INVALID"
 
 
+def test_create_rejects_duplicate_content_identity_without_persistence(
+    client: TestClient, auth_headers: dict[str, str], valid_request: dict[str, object]
+) -> None:
+    request = request_with_seeded_batch(client, valid_request)
+    manifest = request["manifest"]
+    assert isinstance(manifest, dict)
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    duplicate = deepcopy(assets[0])
+    duplicate.update(
+        {
+            "client_id": "same-content-different-client",
+            "filename": "sensitive-duplicate-name.jpg",
+            "source_url": "https://cdn.example.com/sensitive-duplicate.jpg",
+        }
+    )
+    assets.append(duplicate)
+    before = _record_counts(client)
+
+    response = client.post(
+        "/api/v1/imports",
+        headers={**auth_headers, "Idempotency-Key": "duplicate-content"},
+        json=request,
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "IMPORT_CONTRACT_INVALID"
+    assert "sensitive-duplicate-name.jpg" not in response.text
+    assert "https://cdn.example.com/sensitive-duplicate.jpg" not in response.text
+    assert "a" * 64 not in response.text
+    assert _record_counts(client) == before
+
+
 @pytest.mark.parametrize(
     "schema_version",
     ["1.0", "9.9", None, 11],

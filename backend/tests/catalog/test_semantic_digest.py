@@ -131,7 +131,7 @@ def test_optional_asset_dimensions_have_a_total_deterministic_sort_order() -> No
     manifest = manifest_fixture()
     second_asset = manifest["assets"][1]
     first_asset = manifest["assets"][0]
-    for field in ("sha256", "kind", "content_type", "byte_size"):
+    for field in ("sha256", "kind", "byte_size"):
         second_asset[field] = first_asset[field]
     second_asset.pop("width_px")
     second_asset.pop("height_px")
