@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 24,
+  "revision": 25,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T07",
+  "current_main_task_id": "P0-S01-T08",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -125,6 +125,15 @@
         { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-26T17:46:06Z", "previous_status": "已验证待验收", "evidence": "review:final-branch-rereview P1 strict request typing and response contract gaps; final fix round 2 required" },
         { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-26T17:52:52Z", "evidence": "final-fix-round-2: strict integer requests, normalized insufficient_reason responses, batch item status and trim-before-limit verified; backend 750 passed/90 classified skips, production 148 passed/9 classified skips, frontend lint/test/build, Ruff and mypy passed; awaiting branch re-review" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T18:18:05Z", "evidence": "user:验收通过; final whole-branch review specification PASS and quality PASS with no blocking or non-blocking findings; acceptance evidence committed through git:e1c7d49" }
+      ]
+    },
+    {
+      "id": "P0-S01-T08",
+      "parent_id": "P0-S01",
+      "status": "草拟中",
+      "status_updated_at": "2026-07-26T19:45:13Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-26T19:45:13Z", "evidence": "user:逐项批准 T08 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" }
       ]
     }
   ]
