@@ -1,8 +1,12 @@
-import { Route, Routes } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { Outlet, Route, Routes } from "react-router-dom";
 
 import { LoginPage } from "@/features/auth/LoginPage";
+import type { AuthenticatedUser } from "@/features/auth/types";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
+import { AppShell } from "./AppShell";
+import { sessionQueryKey } from "./queryClient";
 import { RequireSession } from "./RequireSession";
 
 function ImportsRoute() {
@@ -21,13 +25,29 @@ function ProductSkusRoute() {
   );
 }
 
+function ProtectedAppShell() {
+  const queryClient = useQueryClient();
+  const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+
+  return (
+    <AppShell capabilities={session?.capabilities}>
+      <Outlet />
+    </AppShell>
+  );
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireSession />}>
-        <Route path="/imports" element={<ImportsRoute />} />
-        <Route path="/products/:productId/skus" element={<ProductSkusRoute />} />
+        <Route element={<ProtectedAppShell />}>
+          <Route path="/imports" element={<ImportsRoute />} />
+          <Route
+            path="/products/:productId/skus"
+            element={<ProductSkusRoute />}
+          />
+        </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
