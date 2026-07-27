@@ -64,6 +64,7 @@ if [[ "${STAGING_ACCEPTANCE_SOURCE_ONLY:-0}" == "1" ]]; then
   return 0 2>/dev/null || exit 0
 fi
 
+export GIT_SHA="${git_sha}"
 compose=(
   docker compose
   --project-name "${project}"
