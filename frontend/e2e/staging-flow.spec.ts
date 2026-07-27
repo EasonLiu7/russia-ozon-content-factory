@@ -156,7 +156,7 @@ test.describe("@staging Hostinger isolated acceptance", () => {
         method: "PATCH",
       },
     );
-    expect(selected.status).toBe(200);
+    expect(selected.status, JSON.stringify(selected.body)).toBe(200);
 
     const replay = await api(
       page,

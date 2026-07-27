@@ -91,6 +91,7 @@ docker run --rm --network host \
   --env STAGING_ADMIN_EMAIL \
   --env STAGING_ADMIN_PASSWORD \
   --volume "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro" \
+  --volume "${project_dir}/frontend/e2e:/app/e2e:ro" \
   --workdir /app \
   "${frontend_image}" \
   sh -euc '

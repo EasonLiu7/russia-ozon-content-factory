@@ -47,6 +47,7 @@ def test_staging_acceptance_script_is_bounded_and_secret_safe() -> None:
         ":latest",
         'export GIT_SHA="${git_sha}"',
         "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro",
+        "${project_dir}/frontend/e2e:/app/e2e:ro",
         "STAGING_ADMIN_PASSWORD",
         "npm run e2e:staging",
         "STAGING_ACCEPTANCE_PASS",
@@ -80,6 +81,7 @@ def test_real_browser_spec_covers_the_approved_business_flow() -> None:
         "audit-events",
         "localStorage.length",
         "sessionStorage.length",
+        "JSON.stringify(selected.body)",
     ):
         assert token in spec
     assert "staging-chromium" in config
