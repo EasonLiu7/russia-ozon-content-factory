@@ -118,7 +118,7 @@ governance_check() {
     docker run --rm \
       -v "${project_root}:/workspace:ro" \
       -w /workspace \
-      mcr.microsoft.com/powershell:7.4-ubuntu-22.04 \
+      mcr.microsoft.com/powershell:7.5-ubuntu-22.04 \
       pwsh -NoProfile \
       -File "/workspace/${validator_relative}" \
       -ProjectRoot /workspace

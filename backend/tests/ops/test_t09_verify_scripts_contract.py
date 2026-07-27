@@ -97,7 +97,7 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
         "--target test",
         "docker create",
         "docker exec",
-        "mcr.microsoft.com/powershell:",
+        "mcr.microsoft.com/powershell:7.5-ubuntu-22.04",
         "compose.staging.yaml",
         "cleanup_verify_resources",
         "status_history",
