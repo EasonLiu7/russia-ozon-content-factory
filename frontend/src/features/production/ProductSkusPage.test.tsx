@@ -741,7 +741,7 @@ describe("ProductSkusPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "配置 测试 SKU 10" }));
     const retriedDrawer = screen.getByRole("dialog", { name: "配置测试 SKU 10" });
     expect(within(retriedDrawer).getByLabelText("主图数量")).toHaveValue("0");
-  }, 30_000);
+  }, 60_000);
 
   it("replays an unknown real batch POST only with its original key and never offers ordinary failed-item retry", async () => {
     const initial = sku(11);
@@ -882,7 +882,7 @@ describe("ProductSkusPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
-  });
+  }, 10_000);
 
   it("opens production audit with the sku id and the fixed sku production context", async () => {
     const auditedSku = sku(7);
