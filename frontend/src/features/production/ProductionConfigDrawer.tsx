@@ -34,7 +34,9 @@ type ProductionConfigDrawerProps = {
   draft: ProductionDraft | null;
   onChange: (draft: ProductionDraft) => void;
   onClose: () => void;
+  onSave: () => void;
   open: boolean;
+  saving?: boolean;
   sku: ProductSku | null;
 };
 
@@ -42,7 +44,9 @@ export function ProductionConfigDrawer({
   draft,
   onChange,
   onClose,
+  onSave,
   open,
+  saving = false,
   sku,
 }: ProductionConfigDrawerProps) {
   if (!sku || !draft) {
@@ -66,7 +70,19 @@ export function ProductionConfigDrawer({
   return (
     <Drawer
       destroyOnHidden
-      extra={<Button onClick={onClose}>完成编辑</Button>}
+      extra={
+        <Space>
+          <Button onClick={onClose}>完成编辑</Button>
+          <Button
+            disabled={validationMessages.length > 0}
+            loading={saving}
+            onClick={onSave}
+            type="primary"
+          >
+            保存此 SKU
+          </Button>
+        </Space>
+      }
       onClose={onClose}
       open={open}
       size="large"

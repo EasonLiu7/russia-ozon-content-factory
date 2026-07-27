@@ -11,6 +11,7 @@ export type ApiRequestOptions = Omit<RequestInit, "body"> & {
 type StructuredError = {
   code: string;
   message: string;
+  current_version?: unknown;
 };
 
 function isStructuredError(value: unknown): value is StructuredError {
@@ -84,6 +85,11 @@ export class ApiClient {
         : { code: "REQUEST_FAILED", message: "请求失败，请稍后重试" };
       const apiError = new ApiError({
         code: error.code,
+        currentVersion:
+          Number.isInteger(error.current_version) &&
+          (error.current_version as number) >= 0
+            ? (error.current_version as number)
+            : null,
         message: error.message,
         requestId: response.headers.get("X-Request-ID"),
         status: response.status,

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
   Button,
@@ -11,12 +11,23 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router-dom";
 
 import { ApiError } from "@/shared/api/errors";
 
-import { getProductSkus } from "./api";
+import {
+  batchUpdateSkuProductionConfigs,
+  getProductSkus,
+  updateSkuProductionConfig,
+} from "./api";
+import {
+  buildBatchSubmissionGroups,
+  retryFailedSubmissionItems,
+  runBatchSubmission,
+} from "./batchSubmission";
+import type { BatchSubmissionResult } from "./batchSubmission";
+import { ConflictResolutionDrawer } from "./ConflictResolutionDrawer";
 import { ProductionConfigDrawer } from "./ProductionConfigDrawer";
 import { createProductionDraft } from "./productionRules";
 import {
@@ -25,7 +36,11 @@ import {
   selectionLabel,
 } from "./productionLabels";
 import { productionQueryKeys } from "./queryKeys";
-import type { ProductSku, ProductionDraft } from "./types";
+import type {
+  ProductSku,
+  ProductionDraft,
+  ProductionSubmissionItem,
+} from "./types";
 
 const MAX_CLIENT_SKUS = 500;
 const PAGE_SIZE = 20;
@@ -72,6 +87,33 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     Readonly<Record<string, ProductionDraft>>
   >({});
   const [editingSkuId, setEditingSkuId] = useState<string | null>(null);
+  const [savingSkuId, setSavingSkuId] = useState<string | null>(null);
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [batchResult, setBatchResult] = useState<BatchSubmissionResult | null>(null);
+  const [writeMessage, setWriteMessage] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{
+    draft: ProductionDraft;
+    hintVersion: number | null;
+    server: ProductSku;
+  } | null>(null);
+  const queryClient = useQueryClient();
+  const draftsRef = useRef(draftsBySkuId);
+  const conflictSequence = useRef(0);
+  const activeWriteControllers = useRef(new Set<AbortController>());
+
+  useEffect(() => {
+    draftsRef.current = draftsBySkuId;
+  }, [draftsBySkuId]);
+
+  useEffect(
+    () => () => {
+      for (const controller of activeWriteControllers.current) {
+        controller.abort();
+      }
+      activeWriteControllers.current.clear();
+    },
+    [],
+  );
 
   const query = useQuery({
     enabled: Boolean(productId),
@@ -99,6 +141,227 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     : null;
   const hasUnsavedDrafts = Object.keys(draftsBySkuId).length > 0;
   const navigationBlocker = useBlocker(hasUnsavedDrafts);
+
+  function clearDrafts(skuIds: readonly string[]) {
+    if (skuIds.length === 0) {
+      return;
+    }
+    setDraftsBySkuId((current) => {
+      const next = { ...current };
+      for (const skuId of skuIds) {
+        delete next[skuId];
+      }
+      return next;
+    });
+  }
+
+  async function loadAuthoritativeConflict(
+    skuId: string,
+    fallbackDraft: ProductionDraft,
+    hintVersion: number | null,
+    signal: AbortSignal,
+  ) {
+    const sequence = ++conflictSequence.current;
+    const latest = await getProductSkus({ productId, signal });
+    if (sequence !== conflictSequence.current) {
+      return;
+    }
+    const server = latest.skus.find((sku) => sku.sku_id === skuId);
+    if (!server) {
+      setWriteMessage("SKU 已不可访问，请重新加载页面");
+      return;
+    }
+    queryClient.setQueryData(productionQueryKeys.productSkus(productId), latest);
+    setEditingSkuId(null);
+    setConflict({
+      draft: draftsRef.current[skuId] ?? fallbackDraft,
+      hintVersion,
+      server,
+    });
+  }
+
+  async function saveSingle(
+    item: ProductionSubmissionItem,
+    expectedVersion = item.expectedVersion,
+  ) {
+    const key = crypto.randomUUID();
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    setSavingSkuId(item.skuId);
+    setWriteMessage(null);
+    try {
+      const request = () =>
+        updateSkuProductionConfig({
+          idempotencyKey: key,
+          item: { ...item, expectedVersion },
+          signal: controller.signal,
+        });
+      try {
+        await request();
+      } catch (error) {
+        if (error instanceof TypeError) {
+          await request();
+        } else {
+          throw error;
+        }
+      }
+      clearDrafts([item.skuId]);
+      setConflict(null);
+      setEditingSkuId(null);
+      await queryClient.invalidateQueries({
+        queryKey: productionQueryKeys.productSkus(productId),
+      });
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "SKU_CONFIG_VERSION_CONFLICT"
+      ) {
+        try {
+          await loadAuthoritativeConflict(
+            item.skuId,
+            item.draft,
+            error.currentVersion,
+            controller.signal,
+          );
+        } catch {
+          setWriteMessage("冲突后的权威配置暂时无法读取，请稍后重试");
+        }
+      } else {
+        const requestId =
+          error instanceof ApiError && error.requestId
+            ? `（请求 ID：${error.requestId}）`
+            : "";
+        setWriteMessage(`保存失败，请稍后重试${requestId}`);
+      }
+    } finally {
+      activeWriteControllers.current.delete(controller);
+      setSavingSkuId(null);
+    }
+  }
+
+  async function saveSelectedDrafts() {
+    const items = allSkus
+      .filter((sku) => selectedIds.has(sku.sku_id) && draftsBySkuId[sku.sku_id])
+      .map((sku) => ({
+        skuId: sku.sku_id,
+        expectedVersion: sku.version,
+        draft: draftsBySkuId[sku.sku_id],
+      }));
+    if (items.length === 0) {
+      return;
+    }
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    setBatchSaving(true);
+    setWriteMessage(null);
+    try {
+      const result = await runBatchSubmission(buildBatchSubmissionGroups(items), {
+        submitGroup: (group, signal) =>
+          batchUpdateSkuProductionConfigs({
+            idempotencyKey: group.idempotencyKey,
+            items: group.items,
+            signal,
+          }),
+        signal: controller.signal,
+      });
+      setBatchResult(result);
+      clearDrafts(result.succeededSkuIds);
+      if (result.succeededSkuIds.length > 0) {
+        await queryClient.invalidateQueries({
+          queryKey: productionQueryKeys.productSkus(productId),
+        });
+      }
+      const conflictResult = result.failureResults.find(
+        (failure) => failure.error_code === "SKU_CONFIG_VERSION_CONFLICT",
+      );
+      const conflictItem = conflictResult
+        ? items.find((item) => item.skuId === conflictResult.sku_id)
+        : undefined;
+      if (conflictResult && conflictItem) {
+        await loadAuthoritativeConflict(
+          conflictItem.skuId,
+          conflictItem.draft,
+          conflictResult.current_version,
+          controller.signal,
+        );
+      }
+    } catch (error) {
+      const requestId =
+        error instanceof ApiError && error.requestId
+          ? `（请求 ID：${error.requestId}）`
+          : "";
+      setWriteMessage(`批量保存暂时无法完成，未开始的分组没有提交${requestId}`);
+    } finally {
+      activeWriteControllers.current.delete(controller);
+      setBatchSaving(false);
+    }
+  }
+
+  async function retryExplicitBatchFailures() {
+    if (!batchResult) {
+      return;
+    }
+    const conflictIds = new Set(
+      batchResult.failureResults
+        .filter((failure) => failure.error_code === "SKU_CONFIG_VERSION_CONFLICT")
+        .map((failure) => failure.sku_id),
+    );
+    const retryable = batchResult.failedItems.filter(
+      (item) => !conflictIds.has(item.skuId),
+    );
+    if (retryable.length === 0) {
+      return;
+    }
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    setBatchSaving(true);
+    try {
+      const result = await retryFailedSubmissionItems(retryable, {
+        getLatest: async (skuId) => {
+          const latest = await getProductSkus({
+            productId,
+            signal: controller.signal,
+          });
+          const server = latest.skus.find((sku) => sku.sku_id === skuId);
+          if (!server) {
+            throw new Error("SKU unavailable");
+          }
+          return {
+            skuId,
+            expectedVersion: server.version,
+            draft: draftsRef.current[skuId] ?? retryable.find((item) => item.skuId === skuId)!.draft,
+          };
+        },
+        run: (groups) =>
+          runBatchSubmission(groups, {
+            submitGroup: (group, signal) =>
+              batchUpdateSkuProductionConfigs({
+                idempotencyKey: group.idempotencyKey,
+                items: group.items,
+                signal,
+              }),
+            signal: controller.signal,
+          }),
+      });
+      setBatchResult(result);
+      clearDrafts(result.succeededSkuIds);
+      if (result.succeededSkuIds.length > 0) {
+        await queryClient.invalidateQueries({
+          queryKey: productionQueryKeys.productSkus(productId),
+        });
+      }
+    } catch (error) {
+      const requestId =
+        error instanceof ApiError && error.requestId
+          ? `（请求 ID：${error.requestId}）`
+          : "";
+      setWriteMessage(`失败项重试暂时无法完成，请稍后再试${requestId}`);
+    } finally {
+      activeWriteControllers.current.delete(controller);
+      setBatchSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!hasUnsavedDrafts) {
@@ -244,6 +507,28 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       {hasUnsavedDrafts ? (
         <Alert title="有未保存的 SKU 草稿" showIcon type="warning" />
       ) : null}
+      {writeMessage ? <Alert title={writeMessage} showIcon type="error" /> : null}
+      {batchResult ? (
+        <Alert
+          action={
+            batchResult.failedItems.some(
+              (item) =>
+                !batchResult.failureResults.some(
+                  (failure) =>
+                    failure.sku_id === item.skuId &&
+                    failure.error_code === "SKU_CONFIG_VERSION_CONFLICT",
+                ),
+            ) ? (
+              <Button loading={batchSaving} onClick={() => void retryExplicitBatchFailures()}>
+                仅重试失败项
+              </Button>
+            ) : null
+          }
+          title={`分组顺序保存结果：成功 ${batchResult.counts.succeeded}，失败 ${batchResult.counts.failed}，未提交 ${batchResult.counts.unsubmitted}。各组独立处理，不保证跨组原子成功。`}
+          showIcon
+          type={batchResult.counts.failed > 0 ? "warning" : "success"}
+        />
+      ) : null}
 
       <Card>
         <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
@@ -270,6 +555,18 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
               }
             >
               全选筛选结果
+            </Button>
+            <Button
+              disabled={
+                !allSkus.some(
+                  (sku) => selectedIds.has(sku.sku_id) && draftsBySkuId[sku.sku_id],
+                )
+              }
+              loading={batchSaving}
+              onClick={() => void saveSelectedDrafts()}
+              type="primary"
+            >
+              保存已选草稿
             </Button>
           </Space>
         </Space>
@@ -306,9 +603,43 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           }));
         }}
         onClose={() => setEditingSkuId(null)}
+        onSave={() => {
+          if (editingSku && editingDraft) {
+            void saveSingle({
+              skuId: editingSku.sku_id,
+              expectedVersion: editingSku.version,
+              draft: editingDraft,
+            });
+          }
+        }}
         open={editingSku !== null}
+        saving={savingSkuId === editingSku?.sku_id}
         sku={editingSku}
       />
+      {conflict ? (
+        <ConflictResolutionDrawer
+          conflictHintVersion={conflict.hintVersion}
+          draft={conflict.draft}
+          onClose={() => setConflict(null)}
+          onResubmit={() =>
+            void saveSingle(
+              {
+                skuId: conflict.server.sku_id,
+                expectedVersion: conflict.server.version,
+                draft: conflict.draft,
+              },
+              conflict.server.version,
+            )
+          }
+          onUseServer={() => {
+            clearDrafts([conflict.server.sku_id]);
+            setConflict(null);
+            setEditingSkuId(null);
+          }}
+          open
+          server={conflict.server}
+        />
+      ) : null}
     </Space>
   );
 }

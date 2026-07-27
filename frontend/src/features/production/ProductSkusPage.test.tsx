@@ -354,4 +354,109 @@ describe("ProductSkusPage", () => {
     );
     expect(screen.getByRole("button", { name: "重新加载" })).toBeInTheDocument();
   });
+
+  it("saves one local draft with its own version and invalidates only the product SKU query", async () => {
+    const initial = sku(4);
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        return jsonResponse({
+          version: 2,
+          selection_status: "SELECTED",
+          quantities: { ...ZERO_QUANTITIES, main: 2 },
+          insufficient_reason: null,
+          requires_revalidation: false,
+          blockers: [],
+          dimension_evidence_status: "NOT_REQUIRED",
+          quantities_cleared: false,
+        });
+      }
+      return jsonResponse(response([initial]));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const user = userEvent.setup();
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "配置 测试 SKU 4" }));
+    const drawer = screen.getByRole("dialog", { name: "配置测试 SKU 4" });
+    fireEvent.click(within(drawer).getByLabelText("需要制作"));
+    const main = within(drawer).getByLabelText("主图数量");
+    await user.clear(main);
+    await user.type(main, "2");
+    fireEvent.click(within(drawer).getByRole("button", { name: "保存此 SKU" }));
+
+    await waitFor(() =>
+      expect(fetcher).toHaveBeenCalledWith(
+        `/api/v1/skus/${initial.sku_id}/production-config`,
+        expect.objectContaining({
+          method: "PATCH",
+          credentials: "include",
+          headers: expect.any(Headers),
+          signal: expect.any(AbortSignal),
+        }),
+      ),
+    );
+    const patchCall = fetcher.mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(new Headers(patchCall?.[1]?.headers).get("Idempotency-Key")).toBeTruthy();
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({
+      expected_version: 1,
+      selection_status: "SELECTED",
+      quantities: { main: 2 },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("keeps the local draft on 409, performs authoritative GET, and requires explicit conflict resolution", async () => {
+    const initial = sku(5);
+    const authoritative = sku(5, {
+      version: 7,
+      selection_status: "NOT_SELECTED",
+    });
+    let getCount = 0;
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        return Response.json(
+          {
+            code: "SKU_CONFIG_VERSION_CONFLICT",
+            message: "SKU 制作配置版本已变化",
+            current_version: 6,
+          },
+          {
+            status: 409,
+            headers: { "X-Request-ID": "conflict-request-id" },
+          },
+        );
+      }
+      getCount += 1;
+      return jsonResponse(response([getCount === 1 ? initial : authoritative]));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const user = userEvent.setup();
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "配置 测试 SKU 5" }));
+    const editor = screen.getByRole("dialog", { name: "配置测试 SKU 5" });
+    fireEvent.click(within(editor).getByLabelText("需要制作"));
+    const main = within(editor).getByLabelText("主图数量");
+    await user.clear(main);
+    await user.type(main, "1");
+    const save = within(editor).getByRole("button", { name: "保存此 SKU" });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(fetcher.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(true),
+    );
+    await waitFor(() => expect(getCount).toBe(2));
+
+    await screen.findByText("SKU 配置并发冲突");
+    const conflict = screen.getByRole("dialog", { name: "SKU 配置并发冲突" });
+    expect(within(conflict).getByText("冲突提示版本 6；权威读取版本 7")).toBeInTheDocument();
+    expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
+    expect(getCount).toBe(2);
+    fireEvent.click(within(conflict).getByRole("button", { name: "使用服务器值" }));
+    await waitFor(() =>
+      expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
+    );
+  });
 });

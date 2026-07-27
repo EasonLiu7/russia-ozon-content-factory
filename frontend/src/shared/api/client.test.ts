@@ -72,6 +72,36 @@ describe("ApiClient", () => {
     });
   });
 
+  it("preserves only the numeric conflict version hint from a structured API error", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json(
+        {
+          code: "SKU_CONFIG_VERSION_CONFLICT",
+          message: "SKU 制作配置版本已变化",
+          current_version: 9,
+          internal_url: "https://private/object-key",
+        },
+        {
+          status: 409,
+          headers: { "X-Request-ID": "request-conflict-409" },
+        },
+      ),
+    );
+    const client = new ApiClient(fetcher);
+
+    const error = await client
+      .request("/api/v1/skus/sku-1/production-config")
+      .catch((reason: unknown) => reason);
+
+    expect(error).toMatchObject({
+      code: "SKU_CONFIG_VERSION_CONFLICT",
+      currentVersion: 9,
+      requestId: "request-conflict-409",
+      status: 409,
+    });
+    expect(JSON.stringify(error)).not.toContain("private");
+  });
+
   it("notifies exactly once for SESSION_INVALID and still rejects with the original ApiError when the handler fails", async () => {
     const fetcher = vi.fn(async () =>
       Response.json(

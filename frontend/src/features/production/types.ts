@@ -52,3 +52,32 @@ export interface ProductSkuListResponse {
   product_id: string;
   skus: readonly ProductSku[];
 }
+
+export interface ProductionSubmissionItem {
+  skuId: string;
+  expectedVersion: number;
+  draft: ProductionDraft;
+}
+
+export interface ProductionConfigResponse {
+  version: number;
+  selection_status: ProductionSelectionStatus;
+  quantities: ImageQuantities;
+  insufficient_reason: string | null;
+  requires_revalidation: boolean;
+  blockers: readonly string[];
+  dimension_evidence_status: DimensionEvidenceStatus;
+  quantities_cleared: boolean;
+}
+
+export interface BatchProductionItemResponse {
+  sku_id: string;
+  status: "SUCCEEDED" | "FAILED";
+  result: ProductionConfigResponse | null;
+  error_code: string | null;
+  current_version: number | null;
+}
+
+export interface BatchProductionResponse {
+  items: readonly BatchProductionItemResponse[];
+}
