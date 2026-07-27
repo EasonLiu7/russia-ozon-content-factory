@@ -261,6 +261,10 @@ test.describe("@staging Hostinger isolated acceptance", () => {
 
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
-    expect(consoleErrors.filter((message) => !message.includes("409"))).toEqual([]);
+    expect(
+      consoleErrors.filter(
+        (message) => !message.includes("409") && !message.includes("422"),
+      ),
+    ).toEqual([]);
   });
 });

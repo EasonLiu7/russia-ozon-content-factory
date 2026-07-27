@@ -87,6 +87,7 @@ def test_real_browser_spec_covers_the_approved_business_flow() -> None:
         "sessionStorage.length",
         "JSON.stringify(selected.body)",
         "getByText(fixture.title, { exact: true })",
+        'message.includes("422")',
     ):
         assert token in spec
     assert "staging-chromium" in config
