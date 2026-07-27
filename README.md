@@ -1,6 +1,6 @@
 # 光序 ERP（当前业务空间：俄罗斯 / Ozon）
 
-> T09 已形成 Hostinger 隔离预发布候选，当前处于“已验证待用户验收”。
+> T09 与 P0-S01 已通过用户验收，Hostinger 隔离预发布基线继续保留。
 > 访问必须使用低权限 SSH 隧道；不开放公网应用端口。完整证据见
 > `docs/acceptance/P0-S01-阶段验收记录.md`。
 
@@ -11,7 +11,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T08` 均已验收；T09 已完成技术验证，等待用户验收
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T09` 均已验收
 - 当前分支：`codex/p0-s01-t09`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -61,4 +61,4 @@
 4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `194 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
 5. [x] 本机 `http://127.0.0.1:8080` 提供仅回环地址、合成测试数据的可操作同源预览。
 
-`P0-S01-T01` 至 `P0-S01-T08` 已全部验收并经 PR #2 合并进入 `codex/p0-s01` 基线。T09 已登记，范围为端到端验收、单机云部署 dry-run 与阶段冻结；书面规格和独立实施计划获批前不执行实现、生产域名部署或 Ozon 写入。
+`P0-S01-T01` 至 `P0-S01-T09` 已全部验收。T09 已形成 Hostinger 隔离预发布、端到端验收、备份恢复与回滚基线；公网生产部署、P0-S02 和 Ozon 写入仍需后续单独批准。

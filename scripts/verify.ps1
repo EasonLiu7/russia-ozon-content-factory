@@ -76,7 +76,18 @@ Push-Location $ProjectRoot
 try {
     # Command contracts: docker compose; git diff --check
     Invoke-Stage "ALEMBIC_HEADS" { & uv --directory backend run alembic heads }
-    Invoke-Stage "ALEMBIC_OFFLINE_SQL" { & uv --directory backend run alembic upgrade head --sql *> $null }
+    Invoke-Stage "ALEMBIC_OFFLINE_SQL" {
+        $previousErrorActionPreference = $ErrorActionPreference
+        try {
+            # Alembic writes informational migration messages to stderr.
+            # Windows PowerShell 5.1 must defer native success/failure to LASTEXITCODE.
+            $ErrorActionPreference = "Continue"
+            & uv --directory backend run alembic upgrade head --sql *> $null
+        }
+        finally {
+            $ErrorActionPreference = $previousErrorActionPreference
+        }
+    }
     Invoke-Stage "COMPOSE_CONFIG" {
         & docker compose --env-file (Join-Path $ProjectRoot ".env.example") config --quiet
     }

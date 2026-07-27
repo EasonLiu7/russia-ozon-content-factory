@@ -91,6 +91,13 @@ def test_windows_gate_uses_executable_shims_and_example_compose_environment() ->
     assert "status_history" in source
 
 
+def test_windows_gate_allows_native_stderr_and_uses_exit_code_for_alembic() -> None:
+    source = POWERSHELL_GATE.read_text(encoding="utf-8")
+    assert '$ErrorActionPreference = "Continue"' in source
+    assert "$previousErrorActionPreference" in source
+    assert "alembic upgrade head --sql" in source
+
+
 def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
     source = BASH_GATE.read_text(encoding="utf-8")
     for token in (

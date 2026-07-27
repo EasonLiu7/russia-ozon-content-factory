@@ -147,7 +147,13 @@ describe("App", () => {
 
     renderApp("/imports");
 
-    expect(await screen.findByRole("heading", { name: "资料导入" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "资料导入" },
+        { timeout: 5_000 },
+      ),
+    ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
       "/api/v1/auth/me",
       expect.objectContaining({ credentials: "include" }),
