@@ -14,6 +14,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router-dom";
 
+import { AuditDrawer } from "@/features/audit/AuditDrawer";
 import { ApiError } from "@/shared/api/errors";
 
 import {
@@ -109,6 +110,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
   >({});
   const [editingSkuId, setEditingSkuId] = useState<string | null>(null);
   const [savingSkuId, setSavingSkuId] = useState<string | null>(null);
+  const [auditedSkuId, setAuditedSkuId] = useState<string | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchResult, setBatchResult] = useState<BatchSubmissionResult | null>(null);
   const [writeMessage, setWriteMessage] = useState<string | null>(null);
@@ -173,6 +175,8 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     () => (query.data?.skus ?? []).slice(0, MAX_CLIENT_SKUS),
     [query.data?.skus],
   );
+  const auditedSku =
+    allSkus.find((sku) => sku.sku_id === auditedSkuId) ?? null;
   const normalizedFilter = attributeFilter.trim().toLocaleLowerCase();
   const filteredSkus = useMemo(
     () => allSkus.filter((sku) => includesFilter(sku, normalizedFilter)),
@@ -720,17 +724,26 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     {
       key: "action",
       render: (_value, sku) => (
-        <Button
-          aria-label={`配置 ${sku.supplier_sku_name_zh ?? sku.sku_id}`}
-          disabled={pendingWriteSkuIds.has(sku.sku_id)}
-          onClick={() => setEditingSkuId(sku.sku_id)}
-          type="link"
-        >
-          配置
-        </Button>
+        <Space>
+          <Button
+            aria-label={`配置 ${sku.supplier_sku_name_zh ?? sku.sku_id}`}
+            disabled={pendingWriteSkuIds.has(sku.sku_id)}
+            onClick={() => setEditingSkuId(sku.sku_id)}
+            type="link"
+          >
+            配置
+          </Button>
+          <Button
+            aria-label={`查看审计 ${skuDisplayName(sku, sku.sku_id)}`}
+            onClick={() => setAuditedSkuId(sku.sku_id)}
+            type="link"
+          >
+            审计
+          </Button>
+        </Space>
       ),
       title: "操作",
-      width: 96,
+      width: 160,
     },
   ];
 
@@ -982,6 +995,17 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           server={conflict.server}
         />
       ) : null}
+      <AuditDrawer
+        entityId={auditedSku?.sku_id ?? ""}
+        entityLabel={
+          auditedSku
+            ? skuDisplayName(auditedSku, auditedSku.sku_id)
+            : "SKU"
+        }
+        entityType="sku_production_config"
+        onClose={() => setAuditedSkuId(null)}
+        open={auditedSku !== null}
+      />
     </Space>
   );
 }

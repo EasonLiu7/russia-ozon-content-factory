@@ -24,6 +24,7 @@ import {
 import { Link } from "react-router-dom";
 
 import { MagicCard } from "@/components/magicui/magic-card";
+import { AuditDrawer } from "@/features/audit/AuditDrawer";
 import { ApiError } from "@/shared/api/errors";
 
 import {
@@ -108,6 +109,10 @@ export function ImportListPage() {
     cursorStack: [null],
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [auditEntity, setAuditEntity] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const pollingStartedAtRef = useRef<number | null>(null);
   const pollingQueryIdentityRef = useRef<string | null>(null);
@@ -267,8 +272,9 @@ export function ImportListPage() {
       {
         key: "actions",
         render: (_value, row) => {
+          let rowAction: ReactElement | null = null;
           if (row.status === "FAILED_RETRYABLE") {
-            return (
+            rowAction = (
               <Button
                 onClick={() => void importsQuery.refetch()}
                 size="small"
@@ -278,14 +284,14 @@ export function ImportListPage() {
             );
           }
           if (row.status === "FAILED_BLOCKED") {
-            return (
+            rowAction = (
               <Button onClick={() => setDrawerOpen(true)} size="small">
                 修正后重新导入
               </Button>
             );
           }
           if (row.status === "SUCCEEDED" && row.source_product_id) {
-            return (
+            rowAction = (
               <Link
                 to={`/products/${encodeURIComponent(row.source_product_id)}/skus`}
               >
@@ -293,10 +299,24 @@ export function ImportListPage() {
               </Link>
             );
           }
-          return "—";
+          return (
+            <Space wrap>
+              {rowAction}
+              <Button
+                aria-label={`查看审计 ${row.title_zh}`}
+                onClick={() =>
+                  setAuditEntity({ id: row.id, label: row.title_zh })
+                }
+                size="small"
+                type="link"
+              >
+                审计
+              </Button>
+            </Space>
+          );
         },
         title: "操作",
-        width: 150,
+        width: 220,
       },
     ],
     [importsQuery],
@@ -440,6 +460,13 @@ export function ImportListPage() {
           });
         }}
         open={drawerOpen && !capabilityDenied}
+      />
+      <AuditDrawer
+        entityId={auditEntity?.id ?? ""}
+        entityLabel={auditEntity?.label ?? "导入任务"}
+        entityType="import_job"
+        onClose={() => setAuditEntity(null)}
+        open={auditEntity !== null}
       />
     </main>
   );

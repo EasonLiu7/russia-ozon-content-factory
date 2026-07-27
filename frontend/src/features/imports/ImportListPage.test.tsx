@@ -446,4 +446,44 @@ describe("ImportListPage", () => {
       }
     }
   });
+
+  it("opens import audit with the job id instead of a product or upload identity", async () => {
+    const importJobId = "00000000-0000-0000-0000-000000000777";
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestedUrls.push(String(input));
+        const url = new URL(String(input), "http://app.test");
+        if (url.pathname === "/api/v1/audit-events") {
+          return jsonResponse({ items: [], next_cursor: null });
+        }
+        return jsonResponse(page([item(importJobId, "SUCCEEDED")]));
+      }),
+    );
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `查看审计 商品 ${importJobId}`,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        requestedUrls.some(
+          (value) =>
+            new URL(value, "http://app.test").pathname ===
+            "/api/v1/audit-events",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(
+      await screen.findByText(`审计记录 · 商品 ${importJobId}`),
+    ).toBeVisible();
+    const auditUrl = new URL(requestedUrls.at(-1)!, "http://app.test");
+    expect(auditUrl.pathname).toBe("/api/v1/audit-events");
+    expect(auditUrl.searchParams.get("entity_type")).toBe("import_job");
+    expect(auditUrl.searchParams.get("entity_id")).toBe(importJobId);
+  });
 });

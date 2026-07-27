@@ -883,4 +883,36 @@ describe("ProductSkusPage", () => {
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
   });
+
+  it("opens production audit with the sku id and the fixed sku production context", async () => {
+    const auditedSku = sku(7);
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        requestedUrls.push(String(input));
+        const url = new URL(String(input), "http://app.test");
+        if (url.pathname === "/api/v1/audit-events") {
+          return jsonResponse({ items: [], next_cursor: null });
+        }
+        return jsonResponse(response([auditedSku]));
+      }),
+    );
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看审计 测试 SKU 7" }),
+    );
+    expect(
+      await screen.findByRole("dialog", {
+        name: "审计记录 · 测试 SKU 7",
+      }),
+    ).toBeInTheDocument();
+    const auditUrl = new URL(requestedUrls.at(-1)!, "http://app.test");
+    expect(auditUrl.pathname).toBe("/api/v1/audit-events");
+    expect(auditUrl.searchParams.get("entity_type")).toBe(
+      "sku_production_config",
+    );
+    expect(auditUrl.searchParams.get("entity_id")).toBe(auditedSku.sku_id);
+  });
 });
