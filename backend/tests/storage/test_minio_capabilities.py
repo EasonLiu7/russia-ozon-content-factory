@@ -30,7 +30,11 @@ def test_fixed_minio_enforces_checksum_and_non_overwrite_and_keeps_bucket_privat
     invalid_checksum_key = "probe/invalid-checksum.bin"
     payload = b"fixed-minio-capability-probe"
     checksum = base64.b64encode(hashlib.sha256(payload).digest()).decode("ascii")
-    storage = S3StorageAdapter(client=client, bucket=bucket)
+    storage = S3StorageAdapter(
+        storage_client=client,
+        presign_client=client,
+        bucket=bucket,
+    )
 
     def run_probe() -> None:
         client.create_bucket(Bucket=bucket)

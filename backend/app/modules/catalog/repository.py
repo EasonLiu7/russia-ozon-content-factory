@@ -77,6 +77,17 @@ class CatalogRepository:
             statement = statement.with_for_update()
         return self._session.scalar(statement)
 
+    def attempt_by_upload_batch(
+        self, *, account_id: UUID, upload_batch_id: UUID, for_update: bool
+    ) -> CaptureAttempt | None:
+        statement = select(CaptureAttempt).where(
+            CaptureAttempt.account_id == account_id,
+            CaptureAttempt.upload_batch_id == upload_batch_id,
+        )
+        if for_update:
+            statement = statement.with_for_update()
+        return self._session.scalar(statement)
+
     def snapshot_by_semantic_digest(
         self, *, account_id: UUID, source_product_id: UUID, semantic_digest: str
     ) -> CaptureSnapshot | None:

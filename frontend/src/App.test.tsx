@@ -1,13 +1,260 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+} from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 
-describe("App", () => {
-  it("shows the product factory title and import link", () => {
-    render(<App />);
+const nativeGetComputedStyle = window.getComputedStyle.bind(window);
 
-    expect(screen.getByRole("heading", { name: "俄罗斯 Ozon 商品内容工厂" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "资料导入" })).toBeTruthy();
+function installMatchMedia() {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      addEventListener: vi.fn(),
+      addListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+      matches: false,
+      media: query,
+      onchange: null,
+      removeEventListener: vi.fn(),
+      removeListener: vi.fn(),
+    })),
+  );
+}
+
+function renderApp(route: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
+  const router = createMemoryRouter(
+    [{ element: <App />, path: "*" }],
+    { initialEntries: [route] },
+  );
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+function renderAppWithMemoryRouter(route: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[route]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function authenticatedUser(capabilities: string[]) {
+  return {
+    account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+    email: "owner@example.com",
+    roles: ["operator"],
+    capabilities,
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("App", () => {
+  it("routes the public root entry through the protected imports landing page", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? new Response(
+            JSON.stringify({
+              code: "SESSION_INVALID",
+              message: "Session is invalid.",
+            }),
+            {
+              headers: { "Content-Type": "application/json" },
+              status: 401,
+            },
+          )
+        : Response.json({}),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderAppWithMemoryRouter("/");
+
+    expect(
+      await screen.findByLabelText("正在返回登录页"),
+    ).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("maps the public login route without probing the session", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/login");
+
+    expect(
+      await screen.findByRole("heading", { name: "登录光序 ERP" }),
+    ).toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("renders a Chinese 404 for an unknown route without probing the session", () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/future-erp-page");
+
+    expect(screen.getByRole("heading", { name: "页面未找到" })).toBeInTheDocument();
+    expect(screen.getByText("请检查地址，或返回资料导入页面。")).toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("protects the imports route with the existing session endpoint", async () => {
+    installMatchMedia();
+    vi.stubGlobal(
+      "getComputedStyle",
+      vi.fn((element: Element) => nativeGetComputedStyle(element)),
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser(["import:create"]))
+        : Response.json({ items: [], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/imports");
+
+    expect(await screen.findByRole("heading", { name: "资料导入" })).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/imports?limit=20",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("maps the protected product SKU route with its entity identifier", async () => {
+    installMatchMedia();
+    vi.stubGlobal(
+      "getComputedStyle",
+      vi.fn((element: Element) => nativeGetComputedStyle(element)),
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const productId = "bfd520c0-56cc-46e2-8934-8a4e3f6fd30e";
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser(["product:read", "sku:configure"]))
+        : Response.json({
+            product_id: productId,
+            skus: [
+              {
+                sku_id: "9f937d0f-06cc-45ae-bcc9-9841a4b22cd7",
+                supplier_sku_id: "supplier-sku-1",
+                supplier_sku_name_zh: "测试 SKU",
+                attributes: [{ name_zh: "颜色", value_zh: "蓝色" }],
+                lifecycle_status: "ACTIVE",
+                identity_needs_review: false,
+                has_confirmed_snapshot: true,
+                version: 0,
+                selection_status: "PENDING",
+                quantities: {
+                  main: 0,
+                  scene: 0,
+                  benefit: 0,
+                  dimension: 0,
+                  usage: 0,
+                  package: 0,
+                  comparison: 0,
+                },
+                insufficient_reason: null,
+                requires_revalidation: false,
+                blockers: [],
+                dimension_evidence_status: "NOT_REQUIRED",
+              },
+            ],
+          }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp(`/products/${productId}/skus`);
+
+    expect(
+      await screen.findByRole("heading", { name: "SKU 制作配置" }),
+    ).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledWith(
+      `/api/v1/products/${productId}/skus`,
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("blocks a direct imports URL before the business API when import capability is missing", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser([]))
+        : Response.json({ items: [], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/imports");
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "资料导入" }),
+    ).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("blocks a direct product SKU URL unless both navigation capabilities are present", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json(authenticatedUser(["product:read"])),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus");
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "SKU 制作配置" }),
+    ).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,17 +1,17 @@
-# 俄罗斯 Ozon 商品内容工厂
+# 光序 ERP（当前业务空间：俄罗斯 / Ozon）
 
-本项目把用户有权使用的 1688 中文商品资料，转换为可审核、可追溯、可批量交付的俄罗斯 Ozon 商品内容。系统只服务俄罗斯市场和 Ozon 平台，不提供国家或平台切换。
+光序 ERP 面向跨境电商自动化运营，终局覆盖采集、定价、AI 生图、属性填充、多店铺上传与多店铺管理。当前首个业务空间聚焦俄罗斯 / Ozon，把用户有权使用的 1688 中文商品资料转换为可审核、可追溯、可批量交付的商品内容；当前阶段仍不提供国家或平台切换。
 
 ## 当前状态
 
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T05` 均已验收；`P0-S01-T06` 待设计确认
-- 当前分支：`codex/p0-s01`
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T08` 均已验收；T09 尚未登记或实施
+- 当前分支：`codex/p0-s01-t08`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、React 管理端壳、锁定依赖、七服务 Docker Compose 拓扑和 Caddy 同源入口。尚未实现 T06 导入任务编排、逐 SKU 制作配置和完整业务页面；不会调用 OpenAI 或写入 Ozon。
+当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API，以及“光序 ERP”中文管理端。管理端可完成登录、清单与素材上传、导入跟踪、SKU 单项/批量配置、409 冲突恢复和实体级脱敏审计；T08 仍不包含真实图片任务、OpenAI 或 Ozon 写入。
 
 ## P0 交付路线
 
@@ -31,6 +31,15 @@
 - 当前实施计划：[`docs/superpowers/plans/2026-07-18-第一阶段子阶段01-资料接收入库与SKU选择.md`](docs/superpowers/plans/2026-07-18-第一阶段子阶段01-资料接收入库与SKU选择.md)
 - 技术选型决策：[`docs/decisions/ADR-0001-首版技术栈与部署边界.md`](docs/decisions/ADR-0001-首版技术栈与部署边界.md)
 - 导入清单契约：[`docs/contracts/import-manifest.schema.json`](docs/contracts/import-manifest.schema.json)
+- T06 实施计划：[`docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md`](docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md)
+- T06 验证记录：[`docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md`](docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md)
+- T07 设计：[`docs/superpowers/specs/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则设计.md`](docs/superpowers/specs/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则设计.md)
+- T07 实施计划：[`docs/superpowers/plans/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则实施计划.md`](docs/superpowers/plans/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则实施计划.md)
+- T07 验证记录：[`docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md`](docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md)
+- T08 书面规格：[`docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md`](docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md)
+- T08 架构决策：[`docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md`](docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md)
+- T08 实施计划：[`docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md`](docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md)
+- T08 验证记录：[`docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md`](docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md)
 
 ## 安全红线
 
@@ -40,9 +49,12 @@
 - 未选择的 SKU 不进入模型任务，不产生模型调用费用。
 - 第一阶段不向 Ozon 生产账号写入任何数据。
 
-## 开始实施的前置条件
+## 当前验收与停止边界
 
-1. [x] 创建项目独立 GitHub Private 仓库并验证可见性为 `PRIVATE`。
-2. [x] 把 `Codex必读/06-当前阶段实施真源.md` 状态更新为“已批准实施”。
+1. [x] `P0-S01-T07` final fix round 2 已补齐严格整数输入、完整资料不足原因响应和 batch item status；后端全量 `750 passed, 90 skipped`。
+2. [x] 修复后的整分支最终复审为规格符合性 PASS、代码质量 PASS，阻塞项和非阻塞项均为零。
+3. [x] 用户已于 2026-07-27 书面验收 T07，并批准 T08 书面规格与 ADR-0004。
+4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `194 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
+5. [x] 本机 `http://127.0.0.1:8080` 提供仅回环地址、合成测试数据的可操作同源预览。
 
-`P0-S01-T01` 至 `P0-S01-T05` 已全部验收。下一主任务是 `P0-S01-T06` 幂等导入 API 与异步 SKU 拆分；完成设计澄清和书面批准前不进入编码。
+`P0-S01-T01` 至 `P0-S01-T08` 已全部验收。T08 已推送至独立分支并通过 PR 合并进入基线后方可登记 T09；当前仍不部署生产域名，也不向 Ozon 写入数据。

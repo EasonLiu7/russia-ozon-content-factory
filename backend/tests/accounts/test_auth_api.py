@@ -306,6 +306,7 @@ def test_production_login_cookie_uses_host_prefix_security_attributes(
         redis_url="redis://redis:6379/0",
         session_cookie_secure=True,
         s3_endpoint_url="https://s3.example.com",
+        s3_public_endpoint_url="https://uploads.example.com",
         s3_bucket="ozon-content-factory",
         s3_region="us-east-1",
         s3_access_key_id="test-access-key",

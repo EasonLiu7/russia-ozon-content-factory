@@ -1,0 +1,17 @@
+from importlib import import_module
+
+
+_MODEL_MODULES = (
+    "app.modules.accounts.models",
+    "app.modules.audit.models",
+    "app.modules.storage.models",
+    "app.modules.catalog.models",
+    "app.modules.imports.models",
+    "app.modules.production.models",
+)
+
+
+def register_models() -> None:
+    """Register every ORM table on the shared SQLAlchemy metadata."""
+    for module_name in _MODEL_MODULES:
+        import_module(module_name)

@@ -34,6 +34,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 2000,
+      "description": "Each asset must have a unique (sha256, content_type) content identity within this manifest. This cross-item composite rule is enforced by backend canonicalization; standard JSON Schema does not express it.",
       "items": {
         "$ref": "#/$defs/asset"
       }

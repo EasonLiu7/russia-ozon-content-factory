@@ -1,0 +1,52 @@
+:18080, :18081 {
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    handle /__storage_e2e/* {
+        reverse_proxy backend:8000
+    }
+
+    handle {
+        reverse_proxy frontend:5173
+    }
+}
+
+:19000 {
+    @preflight method OPTIONS
+    handle @preflight {
+        @allowed_preflight {
+            header Origin http://127.0.0.1:18080
+            header Access-Control-Request-Method PUT
+            header_regexp Access-Control-Request-Headers (?i)^content-type,\s*if-none-match,\s*x-amz-checksum-sha256$
+        }
+        handle @allowed_preflight {
+            header Access-Control-Allow-Origin "http://127.0.0.1:18080"
+            header Access-Control-Allow-Methods "PUT"
+            header Access-Control-Allow-Headers "Content-Type, If-None-Match, x-amz-checksum-sha256"
+            header Access-Control-Max-Age "60"
+            header Vary "Origin"
+            respond "" 204
+        }
+        respond "" 403
+    }
+
+    @allowed_upload {
+        method PUT
+        header Origin http://127.0.0.1:18080
+    }
+    handle @allowed_upload {
+        header Access-Control-Allow-Origin "http://127.0.0.1:18080"
+        header Access-Control-Expose-Headers "ETag"
+        header Vary "Origin"
+        reverse_proxy minio:9000 {
+            header_down -Access-Control-Allow-Origin
+            header_down -Access-Control-Allow-Methods
+            header_down -Access-Control-Allow-Headers
+            header_down -Access-Control-Expose-Headers
+            header_down -Access-Control-Max-Age
+        }
+    }
+
+    respond "" 403
+}

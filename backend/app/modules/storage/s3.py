@@ -50,8 +50,15 @@ class S3Client(Protocol):
 
 
 class S3StorageAdapter:
-    def __init__(self, *, client: S3Client, bucket: str) -> None:
-        self._client = client
+    def __init__(
+        self,
+        *,
+        storage_client: S3Client,
+        presign_client: S3Client,
+        bucket: str,
+    ) -> None:
+        self._storage_client = storage_client
+        self._presign_client = presign_client
         self._bucket = bucket
 
     def create_presigned_put(
@@ -64,18 +71,18 @@ class S3StorageAdapter:
         expires_seconds: int,
         if_none_match: str,
     ) -> PresignedUpload:
+        del byte_size
         if if_none_match != "*":
             raise ValueError("If-None-Match must be the wildcard non-overwrite condition")
         params: dict[str, object] = {
             "Bucket": self._bucket,
             "Key": object_key,
             "ContentType": content_type,
-            "ContentLength": byte_size,
             "ChecksumSHA256": checksum_sha256_base64,
             "IfNoneMatch": "*",
         }
         try:
-            url = self._client.generate_presigned_url(
+            url = self._presign_client.generate_presigned_url(
                 "put_object", Params=params, ExpiresIn=expires_seconds, HttpMethod="PUT"
             )
         except (BotoCoreError, ClientError) as error:
@@ -84,7 +91,6 @@ class S3StorageAdapter:
             url=url,
             required_headers={
                 "Content-Type": content_type,
-                "Content-Length": str(byte_size),
                 "x-amz-checksum-sha256": checksum_sha256_base64,
                 "If-None-Match": "*",
             },
@@ -93,7 +99,7 @@ class S3StorageAdapter:
 
     def head(self, *, object_key: str) -> StoredObjectMetadata:
         try:
-            response = self._client.head_object(
+            response = self._storage_client.head_object(
                 Bucket=self._bucket, Key=object_key, ChecksumMode="ENABLED"
             )
         except (BotoCoreError, ClientError) as error:
@@ -123,7 +129,7 @@ class S3StorageAdapter:
         if not _is_single_complete_object_key(object_key):
             raise ValueError("delete requires one single complete object key")
         try:
-            self._client.delete_object(Bucket=self._bucket, Key=object_key)
+            self._storage_client.delete_object(Bucket=self._bucket, Key=object_key)
         except (BotoCoreError, ClientError) as error:
             raise _storage_error(error) from error
 
@@ -142,7 +148,7 @@ def _is_single_complete_object_key(object_key: str) -> bool:
 def create_s3_client(
     *, endpoint_url: str, region: str, access_key_id: str, secret_access_key: str
 ) -> S3Client:
-    """Construct the only S3 client permitted to create upload signatures."""
+    """Construct one bounded S3 client for an explicitly selected endpoint."""
     return cast(
         S3Client,
         boto3.client(

@@ -18,6 +18,7 @@ def production_values() -> dict[str, object]:
         "session_ttl_seconds": 43_200,
         "session_cookie_secure": True,
         "s3_endpoint_url": "https://s3.example.com",
+        "s3_public_endpoint_url": "https://uploads.example.com",
         "s3_bucket": "ozon-content-factory",
         "s3_region": "us-east-1",
         "s3_access_key_id": "production-access-key",
@@ -99,11 +100,47 @@ def test_production_rejects_example_s3_credentials() -> None:
         Settings(_env_file=None, **values)
 
 
-def test_production_rejects_http_external_s3_endpoint() -> None:
+def test_production_rejects_http_public_s3_endpoint() -> None:
+    values = production_values() | {"s3_public_endpoint_url": "http://uploads.example.com"}
+
+    with pytest.raises(ValidationError, match="public S3 endpoint"):
+        Settings(_env_file=None, **values)
+
+
+def test_production_rejects_http_external_internal_s3_endpoint() -> None:
     values = production_values() | {"s3_endpoint_url": "http://s3.example.com"}
 
     with pytest.raises(ValidationError, match="S3 endpoint"):
         Settings(_env_file=None, **values)
+
+
+@pytest.mark.parametrize(
+    "s3_public_endpoint_url",
+    [
+        "https://minio:9000",
+        "https://localhost:9000",
+        "https://127.0.0.1:9000",
+        "https://10.0.0.10:9000",
+        "https://169.254.1.1:9000",
+    ],
+)
+def test_production_rejects_internal_public_s3_host(
+    s3_public_endpoint_url: str,
+) -> None:
+    values = production_values() | {"s3_public_endpoint_url": s3_public_endpoint_url}
+
+    with pytest.raises(ValidationError, match="public S3 endpoint"):
+        Settings(_env_file=None, **values)
+
+
+def test_development_allows_loopback_public_s3_endpoint_over_http() -> None:
+    settings = Settings(
+        _env_file=None,
+        app_env=AppEnv.DEVELOPMENT,
+        s3_public_endpoint_url="http://127.0.0.1:9000",
+    )
+
+    assert str(settings.s3_public_endpoint_url) == "http://127.0.0.1:9000/"
 
 
 def test_import_manifest_schema_version_selector_only_accepts_v11() -> None:

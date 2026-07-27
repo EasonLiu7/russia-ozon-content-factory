@@ -71,3 +71,5 @@ class CanonicalManifest:
     persisted: dict[str, object]
     semantic_projection: dict[str, object]
     semantic_digest: str
+    legacy_semantic_digest: str
+    has_ambiguous_asset_content_identity: bool

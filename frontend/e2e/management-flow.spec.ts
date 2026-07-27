@@ -1,0 +1,231 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { installManagementApiFixtures } from "./fixtures/api-fixtures";
+
+const manifest = {
+  schema_version: "1.1",
+  source: {
+    platform: "1688",
+    product_url: "https://detail.1688.com/offer/test-product.html",
+    supplier_product_id: "supplier-test-001",
+    captured_at: "2026-07-27T00:00:00Z",
+  },
+  product: { title_zh: "受控测试商品" },
+  skus: [
+    {
+      attributes: [{ name_zh: "颜色", value_zh: "蓝色" }],
+      asset_client_ids: ["asset-test-1"],
+    },
+  ],
+  assets: [
+    {
+      client_id: "asset-test-1",
+      kind: "product_image",
+      filename: "asset-test.jpg",
+      content_type: "image/jpeg",
+      byte_size: 5,
+      sha256:
+        "d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718",
+    },
+  ],
+};
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill("operator@example.test");
+  await page.getByLabel("密码").fill("e2e-only-password");
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(
+    page.getByRole("heading", { name: "资料导入" }),
+  ).toBeVisible();
+}
+
+test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中文管理流程 @desktop", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const api = await installManagementApiFixtures(page);
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await login(page);
+  await expect(page).toHaveTitle("光序 ERP");
+  await page.getByRole("button", { name: "新建导入" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "新建资料导入" }),
+  ).toBeVisible();
+  await page.getByLabel("选择清单 JSON").setInputFiles({
+    name: "manifest.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(manifest)),
+  });
+  await page.getByLabel("选择素材文件").setInputFiles({
+    name: "asset-test.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("asset"),
+  });
+  await page.getByRole("button", { name: "开始导入" }).click();
+  await expect(page.getByText("受控测试商品")).toBeVisible();
+  await expect(page.getByText("已成功")).toBeVisible();
+  await page
+    .getByRole("button", { name: "查看审计 受控测试商品" })
+    .click();
+  const importAudit = page.getByRole("dialog", {
+    name: "审计记录 · 受控测试商品",
+  });
+  await expect(importAudit.getByText("创建导入任务")).toBeVisible();
+  await expect(importAudit.getByText("确认导入任务")).toBeVisible();
+  await importAudit.getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("link", { name: "配置 SKU" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "SKU 制作配置" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "配置 蓝色款" }).click();
+  let editor = page.getByRole("dialog", { name: "配置蓝色款" });
+  await editor.getByRole("radio", { name: "需要制作", exact: true }).check();
+  await editor.getByLabel("主图数量").fill("1");
+  await editor.getByRole("button", { name: "保存此 SKU" }).click();
+  await expect(page.getByText("有未保存的 SKU 草稿")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "配置 红色款" }).click();
+  editor = page.getByRole("dialog", { name: "配置红色款" });
+  await editor.getByRole("radio", { name: "需要制作", exact: true }).check();
+  await editor.getByLabel("主图数量").fill("2");
+  await editor.getByRole("button", { name: "完成编辑" }).click();
+  await page
+    .getByRole("row", { name: /红色款/u })
+    .getByRole("checkbox")
+    .check();
+  await page.getByRole("button", { name: "保存已选草稿" }).click();
+  await expect(
+    page.getByText(/分组顺序保存结果：成功 1/u),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "配置 蓝色款" }).click();
+  editor = page.getByRole("dialog", { name: "配置蓝色款" });
+  await editor.getByLabel("主图数量").fill("3");
+  await editor.getByRole("button", { name: "保存此 SKU" }).click();
+  const conflict = page.getByRole("dialog", {
+    name: "SKU 配置并发冲突",
+  });
+  await expect(conflict.getByText(/本地草稿：3；服务器：1/u)).toBeVisible();
+  await conflict.getByRole("button", { name: "使用服务器值" }).click();
+
+  await page.getByRole("button", { name: "查看审计 蓝色款" }).click();
+  const audit = page.getByRole("dialog", {
+    name: "审计记录 · 蓝色款",
+  });
+  await expect(audit.getByText("更新制作配置")).toBeVisible();
+  await audit.getByRole("button", { name: "关闭" }).click();
+
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  const expectedHandledConflictErrors = consoleErrors.filter((message) =>
+    message.includes("status of 409"),
+  );
+  const unexpectedConsoleErrors = consoleErrors.filter(
+    (message) => !message.includes("status of 409"),
+  );
+  expect(expectedHandledConflictErrors).toHaveLength(1);
+  expect(unexpectedConsoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  api.assertNoUnexpectedRequests();
+});
+
+test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生效 @narrow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+  expect(
+    await page.evaluate(
+      () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
+  ).toBe(true);
+  await expect(page.locator('[data-testid="magic-card"]').first()).toHaveAttribute(
+    "data-motion",
+    "disabled",
+  );
+  const navigationToggle = page.getByRole("button", { name: "展开导航" });
+  expect(
+    await navigationToggle.evaluate((element) => {
+      const shell = element.closest(".gx-app-shell");
+      return shell ? getComputedStyle(shell).transitionDuration : null;
+    }),
+  ).toBe("0s");
+  for (let step = 0; step < 10; step += 1) {
+    if (await navigationToggle.evaluate((element) => element === document.activeElement)) {
+      break;
+    }
+    await page.keyboard.press("Tab");
+  }
+  await expect(navigationToggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建导入" })).toBeVisible();
+  api.assertNoUnexpectedRequests();
+});
+
+test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    (
+      window as unknown as {
+        __setTestVisibility: (state: DocumentVisibilityState) => void;
+      }
+    ).__setTestVisibility = (state) => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  await page.clock.install();
+  const api = await installManagementApiFixtures(page, {
+    initialImportStatus: "QUEUED",
+  });
+  await login(page);
+  const initialCount = api.listRequestCount();
+  await page.clock.fastForward(2_000);
+  await expect.poll(api.listRequestCount).toBeGreaterThan(initialCount);
+
+  await page.clock.fastForward(30_001);
+  const backedOffVisibleCount = api.listRequestCount();
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __setTestVisibility: (state: DocumentVisibilityState) => void;
+      }
+    ).__setTestVisibility("hidden");
+  });
+  const hiddenCount = api.listRequestCount();
+  await page.clock.fastForward(10_000);
+  expect(api.listRequestCount()).toBe(hiddenCount);
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        __setTestVisibility: (state: DocumentVisibilityState) => void;
+      }
+    ).__setTestVisibility("visible");
+  });
+  await expect.poll(api.listRequestCount).toBeGreaterThan(hiddenCount);
+  const visibleRefreshCount = api.listRequestCount();
+  await page.clock.fastForward(4_999);
+  expect(api.listRequestCount()).toBe(visibleRefreshCount);
+  await page.clock.fastForward(1);
+  await expect.poll(api.listRequestCount).toBeGreaterThan(visibleRefreshCount);
+  expect(visibleRefreshCount).toBeGreaterThan(backedOffVisibleCount);
+  api.assertNoUnexpectedRequests();
+});

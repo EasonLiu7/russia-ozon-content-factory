@@ -101,6 +101,7 @@ def get_upload_batch_service(
         repository=UploadBatchRepository(session),
         storage=request.app.state.container.object_storage,
         audit_service=AuditService(),
+        presign_seconds=request.app.state.container.settings.s3_presign_seconds,
     )
 
 

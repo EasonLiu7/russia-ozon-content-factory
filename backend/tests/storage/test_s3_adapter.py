@@ -6,6 +6,8 @@ import boto3
 import pytest
 from botocore.exceptions import ClientError, ConnectTimeoutError
 
+from app.core.config import Settings
+from app.core import container as container_module
 from app.modules.storage.s3 import (
     ObjectAlreadyExists,
     ObjectNotFound,
@@ -25,6 +27,7 @@ class RecordingS3Client:
         self.presign_call: dict[str, Any] | None = None
         self.head_call: dict[str, Any] | None = None
         self.deleted: list[dict[str, str]] = []
+        self.close_count = 0
 
     def generate_presigned_url(self, operation: str, **kwargs: Any) -> str:
         self.presign_call = {"operation": operation, **kwargs}
@@ -37,15 +40,26 @@ class RecordingS3Client:
     def delete_object(self, **kwargs: str) -> None:
         self.deleted.append(kwargs)
 
+    def close(self) -> None:
+        self.close_count += 1
 
-def _adapter(client: RecordingS3Client) -> S3StorageAdapter:
-    return S3StorageAdapter(client=client, bucket="ozon-content-factory")
+
+def _adapter(
+    internal_client: RecordingS3Client,
+    public_client: RecordingS3Client | None = None,
+) -> S3StorageAdapter:
+    return S3StorageAdapter(
+        storage_client=internal_client,
+        presign_client=public_client or internal_client,
+        bucket="ozon-content-factory",
+    )
 
 
-def test_presigned_put_signs_all_integrity_and_non_overwrite_parameters() -> None:
-    client = RecordingS3Client()
+def test_presigned_put_omits_browser_managed_length_and_uses_only_public_client() -> None:
+    internal_client = RecordingS3Client()
+    public_client = RecordingS3Client()
 
-    upload = _adapter(client).create_presigned_put(
+    upload = _adapter(internal_client, public_client).create_presigned_put(
         object_key="original/1688/123/object.jpg",
         content_type="image/jpeg",
         byte_size=123,
@@ -54,22 +68,23 @@ def test_presigned_put_signs_all_integrity_and_non_overwrite_parameters() -> Non
         if_none_match="*",
     )
 
-    assert client.presign_call == {
+    assert public_client.presign_call == {
         "operation": "put_object",
         "Params": {
             "Bucket": "ozon-content-factory",
             "Key": "original/1688/123/object.jpg",
             "ContentType": "image/jpeg",
-            "ContentLength": 123,
             "ChecksumSHA256": "A" * 43 + "=",
             "IfNoneMatch": "*",
         },
         "ExpiresIn": 900,
         "HttpMethod": "PUT",
     }
+    assert internal_client.presign_call is None
+    assert public_client.head_call is None
+    assert public_client.deleted == []
     assert upload.required_headers == {
         "Content-Type": "image/jpeg",
-        "Content-Length": "123",
         "x-amz-checksum-sha256": "A" * 43 + "=",
         "If-None-Match": "*",
     }
@@ -92,7 +107,7 @@ def test_locked_boto3_defaults_to_sigv2_for_custom_endpoint_without_adapter_poli
 
 
 @pytest.mark.filterwarnings("ignore:datetime.datetime.utcnow.*:DeprecationWarning:botocore.auth")
-def test_s3_client_factory_forces_sigv4_and_signs_all_required_headers() -> None:
+def test_s3_client_factory_forces_sigv4_and_signs_browser_settable_headers() -> None:
     s3_module = __import__("app.modules.storage.s3", fromlist=["create_s3_client"])
     client = s3_module.create_s3_client(
         endpoint_url="http://minio:9000",
@@ -109,12 +124,12 @@ def test_s3_client_factory_forces_sigv4_and_signs_all_required_headers() -> None
     assert "AWSAccessKeyId" not in parameter_names
     assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
     assert {
-        "content-length",
         "content-type",
         "host",
         "if-none-match",
         "x-amz-checksum-sha256",
     } <= signed_headers
+    assert "content-length" not in signed_headers
 
 
 def test_s3_client_factory_bounds_real_network_timeouts_and_sdk_attempts() -> None:
@@ -163,21 +178,26 @@ def test_head_returns_only_server_reported_integrity_metadata() -> None:
 
 
 def test_head_enables_server_checksum_mode() -> None:
-    client = RecordingS3Client(
+    internal_client = RecordingS3Client(
         head_response={
             "ContentLength": 123,
             "ContentType": "image/jpeg",
             "ChecksumSHA256": "A" * 43 + "=",
         }
     )
+    public_client = RecordingS3Client()
 
-    _adapter(client).head(object_key="original/1688/123/object.jpg")
+    _adapter(internal_client, public_client).head(
+        object_key="original/1688/123/object.jpg"
+    )
 
-    assert client.head_call == {
+    assert internal_client.head_call == {
         "Bucket": "ozon-content-factory",
         "Key": "original/1688/123/object.jpg",
         "ChecksumMode": "ENABLED",
     }
+    assert public_client.head_call is None
+    assert public_client.presign_call is None
 
 
 @pytest.mark.parametrize("field", ["ContentLength", "ContentType", "ChecksumSHA256"])
@@ -220,14 +240,17 @@ def test_head_maps_server_failure_to_storage_unavailable() -> None:
 
 
 def test_delete_accepts_one_complete_object_key_only() -> None:
-    client = RecordingS3Client()
-    storage = _adapter(client)
+    internal_client = RecordingS3Client()
+    public_client = RecordingS3Client()
+    storage = _adapter(internal_client, public_client)
 
     storage.delete_unconfirmed(object_key="original/1688/123/object.jpg")
 
-    assert client.deleted == [
+    assert internal_client.deleted == [
         {"Bucket": "ozon-content-factory", "Key": "original/1688/123/object.jpg"}
     ]
+    assert public_client.deleted == []
+    assert public_client.presign_call is None
     with pytest.raises(ValueError, match="single complete object key"):
         storage.delete_unconfirmed(object_key="original/1688/123/")
     with pytest.raises(ValueError, match="single complete object key"):
@@ -260,7 +283,6 @@ def _presign_with_required_headers(client: Any) -> str:
             "Bucket": "ozon-content-factory",
             "Key": "probe/object.bin",
             "ContentType": "application/octet-stream",
-            "ContentLength": 1,
             "ChecksumSHA256": "A" * 43 + "=",
             "IfNoneMatch": "*",
         },
@@ -271,3 +293,78 @@ def _presign_with_required_headers(client: Any) -> str:
 
 def _presigned_parameter_names(url: str) -> set[str]:
     return set(parse_qs(urlparse(url).query, keep_blank_values=True))
+
+
+def test_build_container_creates_and_closes_separate_internal_and_public_clients(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    internal_client = RecordingS3Client(
+        head_response={
+            "ContentLength": 1,
+            "ContentType": "image/jpeg",
+            "ChecksumSHA256": "A" * 43 + "=",
+        }
+    )
+    public_client = RecordingS3Client()
+    created_endpoints: list[str] = []
+
+    def create_client(**kwargs: str) -> RecordingS3Client:
+        endpoint_url = kwargs["endpoint_url"]
+        created_endpoints.append(endpoint_url)
+        if endpoint_url == "http://minio:9000":
+            return internal_client
+        if endpoint_url == "http://127.0.0.1:9000":
+            return public_client
+        raise AssertionError(f"unexpected endpoint: {endpoint_url}")
+
+    class Resource:
+        def close(self) -> None:
+            pass
+
+        def dispose(self) -> None:
+            pass
+
+    class RedisFactory:
+        @staticmethod
+        def from_url(*_args: object, **_kwargs: object) -> Resource:
+            return Resource()
+
+    monkeypatch.setattr(container_module, "create_s3_client", create_client)
+    monkeypatch.setattr(
+        container_module, "create_engine_from_settings", lambda _settings: Resource()
+    )
+    monkeypatch.setattr(
+        container_module, "create_session_factory", lambda _engine: object()
+    )
+    monkeypatch.setattr(container_module, "Redis", RedisFactory)
+    container = container_module.build_container(
+        Settings(
+            _env_file=None,
+            s3_endpoint_url="http://minio:9000",
+            s3_public_endpoint_url="http://127.0.0.1:9000",
+        )
+    )
+
+    container.object_storage.create_presigned_put(
+        object_key="original/1688/123/object.jpg",
+        content_type="image/jpeg",
+        byte_size=1,
+        checksum_sha256_base64="A" * 43 + "=",
+        expires_seconds=60,
+        if_none_match="*",
+    )
+    container.object_storage.head(object_key="original/1688/123/object.jpg")
+    container.object_storage.delete_unconfirmed(
+        object_key="original/1688/123/object.jpg"
+    )
+    container.close()
+
+    assert created_endpoints == ["http://minio:9000", "http://127.0.0.1:9000"]
+    assert internal_client.presign_call is None
+    assert internal_client.head_call is not None
+    assert internal_client.deleted
+    assert public_client.presign_call is not None
+    assert public_client.head_call is None
+    assert public_client.deleted == []
+    assert internal_client.close_count == 1
+    assert public_client.close_count == 1

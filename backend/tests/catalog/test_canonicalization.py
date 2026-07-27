@@ -199,6 +199,70 @@ def test_manifest_is_strictly_validated_normalized_and_does_not_mutate_input() -
     assert len(canonical.semantic_digest) == 64
 
 
+def test_manifest_rejects_duplicate_content_identity_without_echoing_asset_values() -> None:
+    manifest = minimal_manifest()
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    duplicate = deepcopy(assets[0])
+    duplicate.update(
+        {
+            "client_id": "same-content-different-client",
+            "filename": "sensitive-duplicate-name.jpg",
+            "source_url": "https://cdn.example.com/sensitive-duplicate.jpg",
+        }
+    )
+    assets.append(duplicate)
+
+    with pytest.raises(CatalogManifestError) as captured:
+        canonicalize_manifest(manifest)
+
+    assert captured.value.code is CatalogErrorCode.CONTRACT_INVALID
+    assert "sensitive-duplicate-name.jpg" not in str(captured.value)
+    assert "https://cdn.example.com/sensitive-duplicate.jpg" not in str(captured.value)
+    assert "a" * 64 not in str(captured.value)
+
+
+def test_manifest_allows_same_content_identity_with_different_content_types() -> None:
+    manifest = minimal_manifest()
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    png_asset = deepcopy(assets[0])
+    png_asset.update(
+        {
+            "client_id": "same-digest-png",
+            "filename": "product.png",
+            "content_type": "image/png",
+        }
+    )
+    assets.append(png_asset)
+
+    canonical = canonicalize_manifest(manifest)
+
+    persisted_assets = canonical.persisted["assets"]
+    assert isinstance(persisted_assets, list)
+    assert {(asset["sha256"], asset["content_type"]) for asset in persisted_assets} == {
+        ("a" * 64, "image/jpeg"),
+        ("a" * 64, "image/png"),
+    }
+
+
+def test_manifest_allows_a_shared_asset_client_id_across_skus() -> None:
+    manifest = minimal_manifest()
+    skus = manifest["skus"]
+    assert isinstance(skus, list)
+    shared_asset_sku = deepcopy(skus[0])
+    shared_asset_sku["supplier_sku_id"] = "sku-2"
+    shared_asset_sku["supplier_sku_name_zh"] = "蓝色款"
+    shared_asset_sku["attributes"] = [{"name_zh": "颜色", "value_zh": "蓝色"}]
+    skus.append(shared_asset_sku)
+
+    canonical = canonicalize_manifest(manifest)
+
+    persisted_skus = canonical.persisted["skus"]
+    assert isinstance(persisted_skus, list)
+    assert [sku["asset_client_ids"] for sku in persisted_skus] == [["img-1"], ["img-1"]]
+
+
 @pytest.mark.parametrize("extra_key", ["upload_batch_id", "snapshot_id", "source_position"])
 def test_contract_external_runtime_metadata_is_rejected(extra_key: str) -> None:
     manifest = minimal_manifest()

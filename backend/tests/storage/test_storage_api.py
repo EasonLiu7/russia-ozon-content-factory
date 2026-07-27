@@ -16,10 +16,7 @@ from app.modules.audit.models import AuditEvent
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.router import get_upload_batch_service
 from app.modules.storage.types import StoredObjectMetadata
-from tests.accounts.conftest import FakeObjectStorage
-
-
-pytest_plugins = ("tests.accounts.conftest",)
+from tests.accounts.fixtures import FakeObjectStorage
 
 
 ORIGIN = "http://127.0.0.1:5173"
@@ -157,6 +154,18 @@ def test_four_authenticated_routes_use_real_service_and_database(
     assert confirmed.json()["items"][0]["result"] == "confirmed"
 
 
+def test_create_uses_presign_ttl_from_runtime_settings(
+    api, fake_object_storage: FakeObjectStorage
+) -> None:
+    client, _factory = api
+    client.app.state.container.settings.s3_presign_seconds = 37
+
+    response = _create_batch(client, idempotency_key="runtime-presign-ttl")
+
+    assert response.status_code == 201
+    assert fake_object_storage.presign_expiration_seconds == [37]
+
+
 def test_create_requires_cookie_session(
     test_settings, session: Session, fake_object_storage: FakeObjectStorage
 ) -> None:
@@ -225,6 +234,32 @@ def test_storage_request_models_reject_extra_fields(api) -> None:
         "message": "请求参数无效",
     }
     assert "raw-credential-must-not-be-echoed" not in create_response.text
+
+
+def test_create_rejects_duplicate_content_identity_without_echoing_item_values(api) -> None:
+    client, _factory = api
+    duplicate = _declaration()
+    duplicate.update(
+        {
+            "client_id": "private-duplicate-client",
+            "filename": "private-duplicate-name.jpg",
+        }
+    )
+
+    response = client.post(
+        "/api/v1/storage/upload-batches",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "duplicate-content-api"},
+        json={"supplier_product_id": "123456", "items": [_declaration(), duplicate]},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "REQUEST_VALIDATION_FAILED",
+        "message": "请求参数无效",
+    }
+    assert "private-duplicate-client" not in response.text
+    assert "private-duplicate-name.jpg" not in response.text
+    assert SHA256 not in response.text
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -118,7 +120,7 @@ def _manifest(
 def _confirmed_batch(
     factory: sessionmaker[Session], account_id: UUID, *, object_suffix: str
 ) -> UploadBatch:
-    now = datetime(2026, 7, 20, tzinfo=UTC)
+    now = datetime.now(UTC)
     batch = UploadBatch(
         id=uuid4(), snapshot_id=uuid4(), account_id=account_id,
         source_platform="1688", supplier_product_id="123456",
@@ -158,8 +160,11 @@ def test_service_commits_three_short_transactions_and_preserves_missing_sku_name
     manifest = _manifest()
     original = deepcopy(manifest)
     batch = _confirmed_batch(factory, account_id, object_suffix="first")
+    snapshot_time = batch.confirmed_at + timedelta(minutes=1)
+
     def clock() -> datetime:
-        return datetime(2026, 7, 20, 1, tzinfo=UTC)
+        return snapshot_time
+
     service = CatalogSnapshotService(factory, clock=clock)
 
     attempt_id = service.begin_attempt(
@@ -388,6 +393,37 @@ def test_snapshot_failure_keeps_pending_attempt_and_can_finish_failed_without_le
         assert attempt is not None and attempt.outcome is CaptureOutcome.FAILED
 
 
+def test_catalog_rejects_a_legacy_ambiguous_digest_before_snapshot_lookup(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    assets = manifest["assets"]
+    assert isinstance(assets, list)
+    png_asset = deepcopy(assets[0])
+    assert isinstance(png_asset, dict)
+    png_asset.update(
+        {"client_id": "image-2", "filename": "two.png", "content_type": "image/png"}
+    )
+    assets.append(png_asset)
+    canonical = canonicalize_manifest(manifest)
+    assert canonical.has_ambiguous_asset_content_identity
+
+    command = replace(
+        _command(manifest, None),
+        submitted_manifest_digest=canonical.legacy_semantic_digest,
+    )
+    service = CatalogSnapshotService(factory)
+    attempt_id = service.begin_attempt(account_id=account_id, command=command)
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.persist_or_reuse_snapshot(
+            account_id=account_id, attempt_id=attempt_id, manifest=manifest
+        )
+
+    assert raised.value.code is CatalogErrorCode.SEMANTIC_DIGEST_CONFLICT
+
+
 def test_preupload_attempt_can_only_reuse_and_duplicate_finish_is_version_conflict(
     catalog_database: tuple[sessionmaker[Session], UUID],
 ) -> None:
@@ -415,6 +451,36 @@ def test_preupload_attempt_can_only_reuse_and_duplicate_finish_is_version_confli
             failure_code=CatalogErrorCode.UPLOAD_NOT_CONFIRMED.value,
         )
     assert raised.value.code is CatalogErrorCode.VERSION_CONFLICT
+
+
+@pytest.mark.parametrize(
+    "changed_command",
+    [
+        lambda command: replace(command, captured_at=command.captured_at + timedelta(seconds=1)),
+        lambda command: replace(command, collector_version="collector-2"),
+        lambda command: replace(command, submitted_manifest_digest="b" * 64),
+    ],
+    ids=["captured-at", "collector-version", "submitted-digest"],
+)
+def test_recovery_attempt_refuses_reuse_when_command_identity_differs(
+    catalog_database: tuple[sessionmaker[Session], UUID],
+    changed_command: Callable[[BeginCapture], BeginCapture],
+) -> None:
+    factory, account_id = catalog_database
+    manifest = _manifest()
+    batch = _confirmed_batch(factory, account_id, object_suffix="recovery-identity")
+    service = CatalogSnapshotService(factory)
+    command = _command(manifest, batch.id)
+
+    service.get_or_begin_attempt(account_id=account_id, command=command)
+
+    with pytest.raises(CatalogServiceError) as raised:
+        service.get_or_begin_attempt(
+            account_id=account_id,
+            command=changed_command(command),
+        )
+
+    assert raised.value.code is CatalogErrorCode.CONTRACT_INVALID
 
 
 @pytest.mark.parametrize("item_status", [UploadItemStatus.UPLOADED, UploadItemStatus.PENDING])

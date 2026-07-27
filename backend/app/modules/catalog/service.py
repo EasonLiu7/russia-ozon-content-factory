@@ -162,7 +162,7 @@ class CatalogSnapshotService:
                 account_id=account_id,
                 source_product_id=source.id,
                 upload_batch_id=command.upload_batch_id,
-                captured_at=command.captured_at,
+                captured_at=_as_utc(command.captured_at),
                 collector_version=command.collector_version,
                 submitted_manifest_digest=command.submitted_manifest_digest,
                 outcome=CaptureOutcome.PENDING,
@@ -170,6 +170,97 @@ class CatalogSnapshotService:
             session.add(attempt)
             session.flush()
             return attempt.id
+
+    def get_or_begin_attempt(self, *, account_id: UUID, command: BeginCapture) -> UUID:
+        if (
+            command.source_platform != "1688"
+            or not command.supplier_product_id
+            or not command.collector_version
+            or command.captured_at.tzinfo is None
+            or not _LOWER_HEX_64.fullmatch(command.submitted_manifest_digest)
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        try:
+            canonical_url = canonicalize_source_url(command.canonical_product_url)
+        except CatalogManifestError as error:
+            raise CatalogServiceError(error.code) from None
+
+        with self._session_factory.begin() as session:
+            repository = CatalogRepository(session)
+            source = repository.source_product_by_identity(
+                account_id=account_id,
+                source_platform=command.source_platform,
+                supplier_product_id=command.supplier_product_id,
+            )
+            if source is None:
+                source = self._create_source_product(
+                    session,
+                    repository,
+                    account_id=account_id,
+                    source_platform=command.source_platform,
+                    supplier_product_id=command.supplier_product_id,
+                    canonical_product_url=canonical_url,
+                )
+
+            if command.upload_batch_id is None:
+                return self._begin_attempt(
+                    session,
+                    account_id=account_id,
+                    source_product_id=source.id,
+                    command=command,
+                )
+
+            batch = repository.upload_batch_by_id(
+                account_id=account_id,
+                upload_batch_id=command.upload_batch_id,
+            )
+            if batch is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            if (
+                batch.source_platform != command.source_platform
+                or batch.supplier_product_id != command.supplier_product_id
+            ):
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+
+            existing = repository.attempt_by_upload_batch(
+                account_id=account_id,
+                upload_batch_id=command.upload_batch_id,
+                for_update=True,
+            )
+            if existing is not None:
+                self._require_matching_attempt(
+                    existing,
+                    account_id=account_id,
+                    source_product_id=source.id,
+                    command=command,
+                )
+                return existing.id
+
+            try:
+                with session.begin_nested():
+                    return self._begin_attempt(
+                        session,
+                        account_id=account_id,
+                        source_product_id=source.id,
+                        command=command,
+                    )
+            except IntegrityError as error:
+                if _constraint_name(error) != "uq_capture_attempts_upload_batch_id":
+                    raise
+                winner = repository.attempt_by_upload_batch(
+                    account_id=account_id,
+                    upload_batch_id=command.upload_batch_id,
+                    for_update=True,
+                )
+                if winner is None:
+                    raise
+                self._require_matching_attempt(
+                    winner,
+                    account_id=account_id,
+                    source_product_id=source.id,
+                    command=command,
+                )
+                return winner.id
 
     def persist_or_reuse_snapshot(
         self,
@@ -275,28 +366,124 @@ class CatalogSnapshotService:
                 raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
             if attempt.outcome is not CaptureOutcome.PENDING:
                 raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
-            if outcome in (CaptureOutcome.CREATED_SNAPSHOT, CaptureOutcome.REUSED_SNAPSHOT):
-                if snapshot_id is None or failure_code is not None:
-                    raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
-                snapshot = session.scalar(
-                    select(CaptureSnapshot).where(
-                        CaptureSnapshot.id == snapshot_id,
-                        CaptureSnapshot.account_id == account_id,
-                        CaptureSnapshot.source_product_id == attempt.source_product_id,
-                        CaptureSnapshot.status == SnapshotStatus.CONFIRMED,
-                    )
+            self._finish_pending_attempt(
+                session,
+                attempt,
+                account_id=account_id,
+                outcome=outcome,
+                snapshot_id=snapshot_id,
+                failure_code=failure_code,
+            )
+
+    def finish_attempt_idempotently(
+        self,
+        *,
+        account_id: UUID,
+        attempt_id: UUID,
+        outcome: CaptureOutcome,
+        snapshot_id: UUID | None,
+        failure_code: str | None,
+    ) -> None:
+        with self._session_factory.begin() as session:
+            repository = CatalogRepository(session)
+            attempt = repository.attempt_by_id(
+                account_id=account_id,
+                attempt_id=attempt_id,
+                for_update=True,
+            )
+            if attempt is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+            if attempt.outcome is CaptureOutcome.PENDING:
+                self._finish_pending_attempt(
+                    session,
+                    attempt,
+                    account_id=account_id,
+                    outcome=outcome,
+                    snapshot_id=snapshot_id,
+                    failure_code=failure_code,
                 )
-                if snapshot is None:
-                    raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
-            elif outcome is CaptureOutcome.FAILED:
-                if snapshot_id is not None or failure_code not in _STABLE_FAILURE_CODES:
-                    raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
-            else:
+                return
+            if (
+                attempt.account_id == account_id
+                and attempt.outcome is outcome
+                and attempt.snapshot_id == snapshot_id
+                and attempt.failure_code == failure_code
+            ):
+                return
+            raise CatalogServiceError(CatalogErrorCode.VERSION_CONFLICT)
+
+    @staticmethod
+    def _require_matching_attempt(
+        attempt: CaptureAttempt,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        command: BeginCapture,
+    ) -> None:
+        if (
+            attempt.account_id != account_id
+            or attempt.source_product_id != source_product_id
+            or attempt.upload_batch_id != command.upload_batch_id
+            or not _same_utc_instant(attempt.captured_at, command.captured_at)
+            or attempt.collector_version != command.collector_version
+            or attempt.submitted_manifest_digest != command.submitted_manifest_digest
+        ):
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+
+    @staticmethod
+    def _begin_attempt(
+        session: Session,
+        *,
+        account_id: UUID,
+        source_product_id: UUID,
+        command: BeginCapture,
+    ) -> UUID:
+        attempt = CaptureAttempt(
+            id=uuid4(),
+            account_id=account_id,
+            source_product_id=source_product_id,
+            upload_batch_id=command.upload_batch_id,
+            captured_at=_as_utc(command.captured_at),
+            collector_version=command.collector_version,
+            submitted_manifest_digest=command.submitted_manifest_digest,
+            outcome=CaptureOutcome.PENDING,
+        )
+        session.add(attempt)
+        session.flush()
+        return attempt.id
+
+    def _finish_pending_attempt(
+        self,
+        session: Session,
+        attempt: CaptureAttempt,
+        *,
+        account_id: UUID,
+        outcome: CaptureOutcome,
+        snapshot_id: UUID | None,
+        failure_code: str | None,
+    ) -> None:
+        if outcome in (CaptureOutcome.CREATED_SNAPSHOT, CaptureOutcome.REUSED_SNAPSHOT):
+            if snapshot_id is None or failure_code is not None:
                 raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
-            attempt.outcome = outcome
-            attempt.snapshot_id = snapshot_id
-            attempt.failure_code = failure_code
-            attempt.completed_at = self._aware_now()
+            snapshot = session.scalar(
+                select(CaptureSnapshot).where(
+                    CaptureSnapshot.id == snapshot_id,
+                    CaptureSnapshot.account_id == account_id,
+                    CaptureSnapshot.source_product_id == attempt.source_product_id,
+                    CaptureSnapshot.status == SnapshotStatus.CONFIRMED,
+                )
+            )
+            if snapshot is None:
+                raise CatalogServiceError(CatalogErrorCode.ACCOUNT_SCOPE_MISMATCH)
+        elif outcome is CaptureOutcome.FAILED:
+            if snapshot_id is not None or failure_code not in _STABLE_FAILURE_CODES:
+                raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        else:
+            raise CatalogServiceError(CatalogErrorCode.CONTRACT_INVALID)
+        attempt.outcome = outcome
+        attempt.snapshot_id = snapshot_id
+        attempt.failure_code = failure_code
+        attempt.completed_at = self._aware_now()
 
     def _create_source_product(
         self,
@@ -1622,6 +1809,14 @@ def _constraint_name(error: IntegrityError) -> str | None:
     diagnostic = getattr(error.orig, "diag", None)
     value = getattr(diagnostic, "constraint_name", None)
     return value if isinstance(value, str) else None
+
+
+def _same_utc_instant(left: datetime, right: datetime) -> bool:
+    return _as_utc(left) == _as_utc(right)
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _optional_str(value: object) -> str | None:

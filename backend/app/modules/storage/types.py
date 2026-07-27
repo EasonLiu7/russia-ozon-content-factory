@@ -39,7 +39,7 @@ class StoredObjectMetadata:
     checksum_sha256_base64: str
 
 
-class ObjectStorage(Protocol):
+class PresignedUploadSigner(Protocol):
     def create_presigned_put(
         self,
         *,
@@ -52,6 +52,8 @@ class ObjectStorage(Protocol):
     ) -> PresignedUpload:
         pass
 
+
+class ObjectStorage(PresignedUploadSigner, Protocol):
     def head(self, *, object_key: str) -> StoredObjectMetadata:
         pass
 

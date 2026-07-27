@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 7,
+  "revision": 31,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T05",
+  "current_main_task_id": "P0-S01-T08",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -87,6 +87,61 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-20T15:44:29Z", "evidence": "git:7632bbf; full Fix B independent re-review PASS; local 427 passed/63 conditional skips; real PostgreSQL remains unverified" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-20T16:41:02Z", "evidence": "git:abad90d; isolated PostgreSQL 16.9 verification 54 passed; local backend 428 passed/63 conditional skips; Ruff, mypy, offline Alembic passed" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-20T16:41:03Z", "evidence": "user:验收通过; technical gate completed by isolated PostgreSQL 16.9 verification after approved Alembic revision correction" }
+      ]
+    },
+    {
+      "id": "P0-S01-T06",
+      "parent_id": "P0-S01",
+      "plan_path": "docs/superpowers/plans/2026-07-25-P0-S01-T06-幂等导入与异步SKU拆分实施计划.md",
+      "acceptance_path": "docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md",
+      "status": "已验收",
+      "status_updated_at": "2026-07-26T11:45:27Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T06 scope" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-25T15:43:50Z", "evidence": "user:批准 T06 书面规格; implementation plan created for separate approval" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-25T16:07:52Z", "evidence": "user:批准 T06 实施计划，选择 1" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-25T16:09:09Z", "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01-t06 worktree" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T11:18:00Z", "evidence": "WP01-WP08 implementation complete at git:52bc6a1; fifth isolated Hostinger gate passed with 545 passed and 14 Windows-controller skips; cleanup triple verified" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T11:18:01Z", "evidence": "WP09 local gates passed: backend 599 passed/80 classified skips, frontend audit/lint/test/build passed; independent final review PASS with no open Critical or Important; docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md" },
+        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T11:45:27Z", "evidence": "user:验收通过; WP09 evidence committed at git:9356300; T07 remains not started" }
+      ]
+    },
+    {
+      "id": "P0-S01-T07",
+      "parent_id": "P0-S01",
+      "plan_path": "docs/superpowers/plans/2026-07-26-P0-S01-T07-SKU制作选择与图片配置领域规则实施计划.md",
+      "acceptance_path": "docs/acceptance/P0-S01-T07-SKU制作选择与图片配置验证记录.md",
+      "status": "已验收",
+      "status_updated_at": "2026-07-26T18:18:05Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-26T12:12:22Z", "evidence": "user:批准 T07 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-26T12:21:40Z", "evidence": "user:批准 T07 书面规格；进入独立测试驱动实施计划编制，计划仍待单独批准" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-26T12:34:44Z", "evidence": "user:批准 T07 实施计划，选择 1；采用 subagent-driven-development" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-26T12:34:45Z", "evidence": "execution:created isolated worktree codex/p0-s01-t07; baseline backend 599 passed/80 classified skips, frontend lint/test/build passed" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T16:54:58Z", "evidence": "WP01-WP08 committed through git:0ffbdac; WP09 fresh local gates captured: backend 695 passed/90 classified skips, frontend audit/lint/test/build passed; awaiting final verification and acceptance-candidate transition" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T16:55:33Z", "evidence": "WP09 final verification: uv lock/ruff/mypy/pytest/alembic, frontend audit/lint/test/build, governance and diff gates passed; isolated PostgreSQL 16 authority 13 passed in 246.11s; independent final review PASS with no Critical/Important" },
+        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-26T17:17:04Z", "previous_status": "已验证待验收", "evidence": "review:P1 external error-code contract mismatch against specification section 13; final fix round 1 required before re-review" },
+        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-26T17:27:54Z", "evidence": "final-fix-round-1: exact ten-code external contract, total-limit mappings and non-insufficient reason combinations verified; backend 699 passed/90 classified skips, production 97 passed/9 classified skips, Ruff and mypy passed; awaiting branch re-review" },
+        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-26T17:46:06Z", "previous_status": "已验证待验收", "evidence": "review:final-branch-rereview P1 strict request typing and response contract gaps; final fix round 2 required" },
+        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-26T17:52:52Z", "evidence": "final-fix-round-2: strict integer requests, normalized insufficient_reason responses, batch item status and trim-before-limit verified; backend 750 passed/90 classified skips, production 148 passed/9 classified skips, frontend lint/test/build, Ruff and mypy passed; awaiting branch re-review" },
+        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T18:18:05Z", "evidence": "user:验收通过; final whole-branch review specification PASS and quality PASS with no blocking or non-blocking findings; acceptance evidence committed through git:e1c7d49" }
+      ]
+    },
+    {
+      "id": "P0-S01-T08",
+      "parent_id": "P0-S01",
+      "plan_path": "docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md",
+      "acceptance_path": "docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md",
+      "status": "已验收",
+      "status_updated_at": "2026-07-27T13:55:47Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-26T19:45:13Z", "evidence": "user:逐项批准 T08 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-26T20:30:28Z", "evidence": "user:批准 T08 书面规格；独立测试驱动实施计划已生成，仍待单独批准" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-26T21:00:00Z", "evidence": "user:批准 T08 实施计划，选择 1；采用 subagent-driven-development" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-26T21:04:26Z", "evidence": "execution:created isolated worktree codex/p0-s01-t08 from git:acff306; subagent-driven-development started" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T11:00:30Z", "evidence": "WP01-WP15 implemented through git:3c5a57d; WP16 route splitting and controlled E2E selector correction completed; awaiting final fresh verification" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-27T11:00:31Z", "evidence": "WP16 final gates: backend 808 passed/93 classified skips, frontend 193 passed, controlled Chromium 3 passed, WP15 contract 11 and real Chromium 5 passed with zero residuals; governance 17 regressions and local 8080 preview verified" },
+        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-27T13:55:47Z", "evidence": "user:验收通过; fixed preview root entry committed at git:6940057; final frontend 194 passed and controlled Chromium 3 passed; T09 not started" }
       ]
     }
   ]

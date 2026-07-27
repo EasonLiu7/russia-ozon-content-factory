@@ -1,0 +1,1 @@
+"""Idempotent import persistence domain."""
