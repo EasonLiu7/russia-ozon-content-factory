@@ -150,7 +150,7 @@ services:
       - |
         password="$$(cat /run/runtime/admin_password)"
         printf '%s\n%s\n' "$${password}" "$${password}" |
-          uv run python -m app.cli create-owner --email staging-owner@example.invalid
+          uv run python -m app.cli create-owner --email staging-owner@example.invalid --allow-existing
     depends_on:
       migrate:
         condition: service_completed_successfully

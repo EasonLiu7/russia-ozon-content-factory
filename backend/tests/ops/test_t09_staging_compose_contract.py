@@ -58,7 +58,9 @@ def test_staging_compose_generates_secrets_on_host_and_runs_bootstrap_jobs() -> 
     assert "/opt/guangxu-erp/p0-s01-staging/frontend" in source
     assert "runtime-secrets:/run/runtime:ro" in source
     assert "uv run alembic upgrade head" in source
-    assert "create-owner --email staging-owner@example.invalid" in source
+    assert (
+        "create-owner --email staging-owner@example.invalid --allow-existing" in source
+    )
     assert "latest" not in source.lower()
 
 
