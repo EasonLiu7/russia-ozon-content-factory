@@ -201,7 +201,7 @@ def login(
         value=issued.raw_token,
         httponly=True,
         secure=settings.session_cookie_secure,
-        samesite="lax",
+        samesite=settings.session_cookie_samesite,
         path="/",
     )
     response.status_code = 204
@@ -223,7 +223,7 @@ def logout(
         path="/",
         httponly=True,
         secure=settings.session_cookie_secure,
-        samesite="lax",
+        samesite=settings.session_cookie_samesite,
     )
     response.status_code = 204
     return response

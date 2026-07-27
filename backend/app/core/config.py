@@ -1,6 +1,7 @@
 from enum import StrEnum
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+from typing import Literal
 from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -10,6 +11,7 @@ from sqlalchemy.exc import ArgumentError
 class AppEnv(StrEnum):
     DEVELOPMENT = "development"
     TEST = "test"
+    STAGING = "staging"
     PRODUCTION = "production"
 
 
@@ -105,6 +107,16 @@ class Settings(BaseSettings):
             raise ValueError("import task hard time limit must exceed soft time limit")
         if self.import_processing_lease_seconds <= self.import_task_time_limit_seconds:
             raise ValueError("import processing lease must exceed hard time limit")
+        if self.app_env is AppEnv.STAGING:
+            if self.session_cookie_secure:
+                raise ValueError("staging session cookie must remain non-Secure behind SSH")
+            if str(self.app_origin).rstrip("/") != "http://127.0.0.1:18080":
+                raise ValueError("staging app origin must be exact loopback endpoint")
+            if (
+                str(self.s3_public_endpoint_url).rstrip("/")
+                != "http://127.0.0.1:19000"
+            ):
+                raise ValueError("staging public S3 endpoint must be exact loopback endpoint")
         if self.app_env is AppEnv.PRODUCTION:
             if not self.session_cookie_secure:
                 raise ValueError("production session cookie must use Secure")
@@ -141,6 +153,10 @@ class Settings(BaseSettings):
     @property
     def session_cookie_name(self) -> str:
         return "__Host-ozon_session" if self.app_env is AppEnv.PRODUCTION else "ozon_session"
+
+    @property
+    def session_cookie_samesite(self) -> Literal["lax", "strict"]:
+        return "strict" if self.app_env is AppEnv.STAGING else "lax"
 
     @property
     def trusted_proxy_networks(self) -> tuple[IPv4Network | IPv6Network, ...]:

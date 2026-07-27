@@ -9,6 +9,7 @@
     "test": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:storage": "playwright test e2e/storage-upload.real.spec.ts --project=storage-chromium",
+    "e2e:staging": "playwright test e2e/staging-flow.spec.ts --project=staging-chromium",
     "lint": "tsc --noEmit --pretty false"
   },
   "dependencies": {

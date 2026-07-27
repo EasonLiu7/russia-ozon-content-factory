@@ -26,6 +26,53 @@ def production_values() -> dict[str, object]:
     }
 
 
+def staging_values() -> dict[str, object]:
+    return {
+        "app_env": AppEnv.STAGING,
+        "database_url": "postgresql+psycopg://app:synthetic@postgres/app",
+        "redis_url": "redis://redis:6379/0",
+        "app_origin": "http://127.0.0.1:18080",
+        "session_ttl_seconds": 43_200,
+        "session_cookie_secure": False,
+        "s3_endpoint_url": "http://minio:9000",
+        "s3_public_endpoint_url": "http://127.0.0.1:19000",
+        "s3_bucket": "guangxu-erp-p0-s01-staging",
+        "s3_region": "us-east-1",
+        "s3_access_key_id": "staging-access-key",
+        "s3_secret_access_key": "staging-secret-key",
+    }
+
+
+def test_staging_allows_only_the_approved_loopback_http_endpoints() -> None:
+    settings = Settings(_env_file=None, **staging_values())
+
+    assert settings.app_env is AppEnv.STAGING
+    assert settings.session_cookie_secure is False
+    assert settings.session_cookie_samesite == "strict"
+    assert str(settings.app_origin) == "http://127.0.0.1:18080/"
+    assert str(settings.s3_public_endpoint_url) == "http://127.0.0.1:19000/"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("app_origin", "http://localhost:18080"),
+        ("app_origin", "http://127.0.0.1:8080"),
+        ("app_origin", "http://staging.example.com"),
+        ("s3_public_endpoint_url", "http://localhost:19000"),
+        ("s3_public_endpoint_url", "http://127.0.0.1:9000"),
+        ("s3_public_endpoint_url", "https://uploads.example.com"),
+        ("session_cookie_secure", True),
+    ],
+)
+def test_staging_rejects_any_endpoint_or_cookie_outside_the_exact_exception(
+    field: str,
+    value: object,
+) -> None:
+    with pytest.raises(ValidationError, match="staging"):
+        Settings(_env_file=None, **(staging_values() | {field: value}))
+
+
 def test_production_requires_secure_cookie() -> None:
     values = production_values() | {"session_cookie_secure": False}
     with pytest.raises(ValidationError, match="Secure"):

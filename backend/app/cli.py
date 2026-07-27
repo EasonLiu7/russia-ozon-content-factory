@@ -19,9 +19,11 @@ from app.modules.audit.service import AuditService
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="俄罗斯 Ozon 商品内容工厂账号管理")
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("create-owner", "reset-password"):
-        subparser = commands.add_parser(command)
-        subparser.add_argument("--email", required=True)
+    create_owner = commands.add_parser("create-owner")
+    create_owner.add_argument("--email", required=True)
+    create_owner.add_argument("--allow-existing", action="store_true")
+    reset_password = commands.add_parser("reset-password")
+    reset_password.add_argument("--email", required=True)
     return parser
 
 
@@ -31,6 +33,15 @@ def read_confirmed_password() -> str:
     if first != second:
         raise SystemExit("两次密码不一致")
     return first
+
+
+def account_already_initialized_exit_code(arguments: argparse.Namespace) -> int:
+    return (
+        0
+        if arguments.command == "create-owner"
+        and bool(getattr(arguments, "allow_existing", False))
+        else 1
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -53,7 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 service.reset_password(email=arguments.email, password=password)
     except AccountAlreadyInitialized:
         print("主管理账号已初始化，未创建第二个账号。")
-        return 1
+        return account_already_initialized_exit_code(arguments)
     except AuthenticationFailed:
         print("账号验证失败，未修改密码。")
         return 1

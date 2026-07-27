@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guangxu.example.invalid/contracts/staging-backup-manifest.schema.json",
+  "title": "光序 ERP 隔离预发布备份清单",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "created_at",
+    "status",
+    "project",
+    "git_sha",
+    "alembic_head",
+    "compose_sha256",
+    "app_images",
+    "postgres",
+    "minio"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "run_id": {
+      "type": "string",
+      "pattern": "^t09-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$"
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "status": { "const": "complete" },
+    "project": { "const": "guangxu-erp-p0-s01-staging" },
+    "git_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "alembic_head": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+    "compose_sha256": { "$ref": "#/$defs/sha256" },
+    "app_images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["backend", "frontend"],
+      "properties": {
+        "backend": { "$ref": "#/$defs/image" },
+        "frontend": { "$ref": "#/$defs/image" }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filename", "format", "byte_size", "sha256", "table_counts"],
+      "properties": {
+        "filename": { "const": "postgres.dump" },
+        "format": { "const": "custom" },
+        "byte_size": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "table_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accounts",
+            "source_products",
+            "skus",
+            "capture_snapshots",
+            "import_jobs",
+            "sku_production_configs",
+            "audit_events"
+          ],
+          "properties": {
+            "accounts": { "$ref": "#/$defs/count" },
+            "source_products": { "$ref": "#/$defs/count" },
+            "skus": { "$ref": "#/$defs/count" },
+            "capture_snapshots": { "$ref": "#/$defs/count" },
+            "import_jobs": { "$ref": "#/$defs/count" },
+            "sku_production_configs": { "$ref": "#/$defs/count" },
+            "audit_events": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    },
+    "minio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filename", "byte_size", "sha256", "object_count", "content_bytes"],
+      "properties": {
+        "filename": { "const": "minio-data.tar.gz" },
+        "byte_size": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "object_count": { "type": "integer", "minimum": 0 },
+        "content_bytes": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "image_id"],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^guangxu-erp-(backend|frontend):[0-9a-f]{40}$"
+        },
+        "image_id": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}
