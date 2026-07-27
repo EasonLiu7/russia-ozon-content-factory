@@ -12,6 +12,11 @@ type ManifestAsset = {
 
 type Manifest = {
   product: { title_zh: string };
+  skus: Array<{ supplier_sku_id?: string }>;
+  source: {
+    product_url: string;
+    supplier_product_id: string;
+  };
   assets: ManifestAsset[];
   [key: string]: unknown;
 };
@@ -35,9 +40,24 @@ const fixtureRoot = fileURLToPath(
 function loadFixture(
   filename: "multi_sku_product.json" | "missing_dimensions.json",
 ): StagingImportFixture {
+  const runId = process.env.STAGING_ACCEPTANCE_RUN_ID;
+  if (!runId) {
+    throw new Error("STAGING_ACCEPTANCE_RUN_ID must be injected at runtime");
+  }
+  const identityDigest = createHash("sha256").update(`${runId}:${filename}`).digest();
+  const identitySuffix = identityDigest.toString("hex").slice(0, 12);
+  const supplierProductId = `9${identityDigest.readUIntBE(0, 6).toString()}`;
   const manifest = JSON.parse(
     readFileSync(`${fixtureRoot}/${filename}`, "utf8"),
   ) as Manifest;
+  manifest.product.title_zh = `${manifest.product.title_zh} [${identitySuffix}]`;
+  manifest.source.supplier_product_id = supplierProductId;
+  manifest.source.product_url = `https://detail.1688.com/offer/${supplierProductId}.html`;
+  manifest.skus.forEach((sku) => {
+    if (sku.supplier_sku_id) {
+      sku.supplier_sku_id = `${sku.supplier_sku_id}-${identitySuffix}`;
+    }
+  });
   const assets = manifest.assets.map((asset) => {
     const buffer = Buffer.from(`t09-${asset.client_id}-synthetic-image`, "utf8");
     asset.byte_size = buffer.byteLength;

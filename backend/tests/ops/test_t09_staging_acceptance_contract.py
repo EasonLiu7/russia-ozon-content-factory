@@ -48,6 +48,7 @@ def test_staging_acceptance_script_is_bounded_and_secret_safe() -> None:
         'export GIT_SHA="${git_sha}"',
         "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro",
         "${project_dir}/frontend/e2e:/app/e2e:ro",
+        "STAGING_ACCEPTANCE_RUN_ID",
         "STAGING_ADMIN_PASSWORD",
         "npm run e2e:staging",
         "STAGING_ACCEPTANCE_PASS",
@@ -65,6 +66,9 @@ def test_real_browser_spec_covers_the_approved_business_flow() -> None:
 
     assert "multi_sku_product.json" in fixture
     assert "missing_dimensions.json" in fixture
+    assert "STAGING_ACCEPTANCE_RUN_ID" in fixture
+    assert "supplier_product_id" in fixture
+    assert "supplier_sku_id" in fixture
     for token in (
         "@staging",
         "当前业务空间",

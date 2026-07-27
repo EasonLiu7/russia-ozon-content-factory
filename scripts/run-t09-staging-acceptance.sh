@@ -72,6 +72,7 @@ compose=(
 )
 run_id="t09-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM"
 echo "STAGING_ACCEPTANCE_RUN=${run_id}"
+export STAGING_ACCEPTANCE_RUN_ID="${run_id}"
 
 "${compose[@]}" config --quiet
 "${compose[@]}" ps --status running
@@ -90,6 +91,7 @@ frontend_image="guangxu-erp-frontend:${git_sha}"
 docker run --rm --network host \
   --env STAGING_ADMIN_EMAIL \
   --env STAGING_ADMIN_PASSWORD \
+  --env STAGING_ACCEPTANCE_RUN_ID \
   --volume "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro" \
   --volume "${project_dir}/frontend/e2e:/app/e2e:ro" \
   --workdir /app \
@@ -98,6 +100,6 @@ docker run --rm --network host \
     npm exec -- playwright install --with-deps chromium >/dev/null 2>&1
     npm run e2e:staging
   '
-unset STAGING_ADMIN_PASSWORD
+unset STAGING_ACCEPTANCE_RUN_ID STAGING_ADMIN_PASSWORD
 
 echo "STAGING_ACCEPTANCE_PASS run=${run_id}"
