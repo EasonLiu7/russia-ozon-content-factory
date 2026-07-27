@@ -32,6 +32,16 @@ export type ManagementApiController = {
   readonly assertNoUnexpectedRequests: () => void;
 };
 
+type ManagementApiFixtureOptions = {
+  initialImportStatus?:
+    | "UPLOADING"
+    | "READY_TO_CONFIRM"
+    | "QUEUED"
+    | "VALIDATING"
+    | "SPLITTING_SKUS"
+    | "FAILED_RETRYABLE";
+};
+
 function fulfillJson(route: Route, body: unknown, status = 200) {
   return route.fulfill({
     body: JSON.stringify(body),
@@ -56,6 +66,7 @@ function productionResult(sku: SafeSku) {
 
 export async function installManagementApiFixtures(
   page: Page,
+  options: ManagementApiFixtureOptions = {},
 ): Promise<ManagementApiController> {
   let importCreated = false;
   let listRequests = 0;
@@ -131,6 +142,26 @@ export async function installManagementApiFixtures(
     }
     if (pathname === "/api/v1/imports" && method === "GET") {
       listRequests += 1;
+      const initialActiveItem = options.initialImportStatus
+        ? [
+            {
+              id: "00000000-0000-0000-0000-000000000202",
+              status: options.initialImportStatus,
+              supplier_product_id: "supplier-polling-test",
+              title_zh: "轮询状态测试商品",
+              declared_asset_count: 1,
+              declared_sku_count: 1,
+              snapshot_id: null,
+              source_product_id: null,
+              retry_count: 0,
+              next_retry_at: null,
+              error_code: null,
+              last_error_request_id: null,
+              created_at: "2026-07-27T00:00:00Z",
+              updated_at: "2026-07-27T00:00:01Z",
+            },
+          ]
+        : [];
       await fulfillJson(route, {
         items: importCreated
           ? [
@@ -152,7 +183,7 @@ export async function installManagementApiFixtures(
                 updated_at: "2026-07-27T00:00:01Z",
               },
             ]
-          : [],
+          : initialActiveItem,
         next_cursor: null,
       });
       return;

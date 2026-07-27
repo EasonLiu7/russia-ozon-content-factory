@@ -149,7 +149,17 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
       () => matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
   ).toBe(true);
+  await expect(page.locator('[data-testid="magic-card"]').first()).toHaveAttribute(
+    "data-motion",
+    "disabled",
+  );
   const navigationToggle = page.getByRole("button", { name: "展开导航" });
+  expect(
+    await navigationToggle.evaluate((element) => {
+      const shell = element.closest(".gx-app-shell");
+      return shell ? getComputedStyle(shell).transitionDuration : null;
+    }),
+  ).toBe("0s");
   for (let step = 0; step < 10; step += 1) {
     if (await navigationToggle.evaluate((element) => element === document.activeElement)) {
       break;
@@ -182,8 +192,16 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
     };
   });
   await page.clock.install();
-  const api = await installManagementApiFixtures(page);
+  const api = await installManagementApiFixtures(page, {
+    initialImportStatus: "QUEUED",
+  });
   await login(page);
+  const initialCount = api.listRequestCount();
+  await page.clock.fastForward(2_000);
+  await expect.poll(api.listRequestCount).toBeGreaterThan(initialCount);
+
+  await page.clock.fastForward(30_001);
+  const backedOffVisibleCount = api.listRequestCount();
   await page.evaluate(() => {
     (
       window as unknown as {
@@ -192,7 +210,7 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
     ).__setTestVisibility("hidden");
   });
   const hiddenCount = api.listRequestCount();
-  await page.clock.fastForward(2_200);
+  await page.clock.fastForward(10_000);
   expect(api.listRequestCount()).toBe(hiddenCount);
   await page.evaluate(() => {
     (
@@ -202,5 +220,11 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
     ).__setTestVisibility("visible");
   });
   await expect.poll(api.listRequestCount).toBeGreaterThan(hiddenCount);
+  const visibleRefreshCount = api.listRequestCount();
+  await page.clock.fastForward(4_999);
+  expect(api.listRequestCount()).toBe(visibleRefreshCount);
+  await page.clock.fastForward(1);
+  await expect.poll(api.listRequestCount).toBeGreaterThan(visibleRefreshCount);
+  expect(visibleRefreshCount).toBeGreaterThan(backedOffVisibleCount);
   api.assertNoUnexpectedRequests();
 });
