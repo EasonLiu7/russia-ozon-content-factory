@@ -35,30 +35,59 @@ function readWithFileReader(
   throwIfAborted(signal);
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
-    const cleanup = () => signal?.removeEventListener("abort", onAbort);
-    const onAbort = () => {
-      reader.abort();
+    let settled = false;
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onSignalAbort);
+      reader.onload = null;
+      reader.onerror = null;
+      reader.onabort = null;
+    };
+    const resolveOnce = (value: ArrayBuffer) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       cleanup();
-      reject(abortError());
+      resolve(value);
+    };
+    const rejectOnce = (error: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const onSignalAbort = () => {
+      if (settled) {
+        return;
+      }
+      reader.abort();
+      rejectOnce(abortError());
     };
     reader.onload = () => {
-      cleanup();
       if (reader.result instanceof ArrayBuffer) {
-        resolve(reader.result);
+        resolveOnce(reader.result);
       } else {
-        reject(new Error("素材读取失败"));
+        rejectOnce(new Error("素材读取失败"));
       }
     };
     reader.onerror = () => {
-      cleanup();
-      reject(new Error("素材读取失败"));
+      rejectOnce(new Error("素材读取失败"));
     };
     reader.onabort = () => {
-      cleanup();
-      reject(abortError());
+      rejectOnce(abortError());
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    reader.readAsArrayBuffer(file);
+    signal?.addEventListener("abort", onSignalAbort, { once: true });
+    if (signal?.aborted) {
+      onSignalAbort();
+      return;
+    }
+    try {
+      reader.readAsArrayBuffer(file);
+    } catch {
+      rejectOnce(new Error("素材读取失败"));
+    }
   });
 }
 
@@ -66,10 +95,13 @@ function readBlobBytes(
   file: Blob,
   signal?: AbortSignal,
 ): Promise<ArrayBuffer> {
-  if (typeof file.arrayBuffer === "function") {
-    return withAbort(file.arrayBuffer(), signal);
+  if (signal) {
+    return readWithFileReader(file, signal);
   }
-  return readWithFileReader(file, signal);
+  if (typeof file.arrayBuffer === "function") {
+    return file.arrayBuffer();
+  }
+  return readWithFileReader(file);
 }
 
 function toHex(bytes: ArrayBuffer): string {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hashFilesWithLimit, sha256File } from "./hashing";
 
@@ -42,6 +42,82 @@ class ReadProbeFile extends File {
     }
   }
 }
+
+class ModernDelayedBlob extends Blob {
+  arrayBufferStarts = 0;
+  activeArrayBufferReads = 0;
+  naturalArrayBufferCompletions = 0;
+  readonly #timers = new Set<ReturnType<typeof setTimeout>>();
+
+  override arrayBuffer(): Promise<ArrayBuffer> {
+    this.arrayBufferStarts += 1;
+    this.activeArrayBufferReads += 1;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.#timers.delete(timer);
+        this.activeArrayBufferReads -= 1;
+        this.naturalArrayBufferCompletions += 1;
+        resolve(new TextEncoder().encode("hello").buffer);
+      }, 250);
+      this.#timers.add(timer);
+    });
+  }
+
+  dispose() {
+    for (const timer of this.#timers) {
+      clearTimeout(timer);
+      this.activeArrayBufferReads -= 1;
+    }
+    this.#timers.clear();
+  }
+}
+
+class ControlledFileReader {
+  static activeReads = 0;
+  static abortCalls = 0;
+  static naturalCompletions = 0;
+  static startedReads = 0;
+
+  result: string | ArrayBuffer | null = null;
+  error: DOMException | null = null;
+  onabort: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onload: (() => void) | null = null;
+  #timer?: ReturnType<typeof setTimeout>;
+
+  static reset() {
+    ControlledFileReader.activeReads = 0;
+    ControlledFileReader.abortCalls = 0;
+    ControlledFileReader.naturalCompletions = 0;
+    ControlledFileReader.startedReads = 0;
+  }
+
+  readAsArrayBuffer(_blob: Blob) {
+    ControlledFileReader.startedReads += 1;
+    ControlledFileReader.activeReads += 1;
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      ControlledFileReader.activeReads -= 1;
+      ControlledFileReader.naturalCompletions += 1;
+      this.result = new TextEncoder().encode("hello").buffer;
+      this.onload?.();
+    }, 250);
+  }
+
+  abort() {
+    ControlledFileReader.abortCalls += 1;
+    if (this.#timer) {
+      clearTimeout(this.#timer);
+      this.#timer = undefined;
+      ControlledFileReader.activeReads -= 1;
+    }
+    this.onabort?.();
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("sha256File", () => {
   it("hashes the bytes read from a real File with browser Web Crypto", async () => {
@@ -125,24 +201,61 @@ describe("hashFilesWithLimit", () => {
   });
 
   it("aborts in-flight work and does not schedule the remaining files", async () => {
-    ReadProbeFile.reset();
+    ControlledFileReader.reset();
+    vi.stubGlobal("FileReader", ControlledFileReader);
     const files = Array.from(
       { length: 8 },
-      (_, index) => new ReadProbeFile("hello", `${index}.png`, 100),
+      (_, index) => new File(["hello"], `${index}.png`),
     );
     const controller = new AbortController();
 
     const hashing = hashFilesWithLimit(files, 2, controller.signal);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await vi.waitFor(() => {
+      expect(ControlledFileReader.startedReads).toBe(2);
+    });
     controller.abort();
     const error = await hashing.catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(DOMException);
     expect(error).toMatchObject({ name: "AbortError" });
-    expect(ReadProbeFile.startedReads).toBe(2);
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    expect(ReadProbeFile.activeReads).toBe(0);
-    expect(ReadProbeFile.startedReads).toBe(2);
+    expect(ControlledFileReader.abortCalls).toBe(2);
+    expect(ControlledFileReader.activeReads).toBe(0);
+    expect(ControlledFileReader.naturalCompletions).toBe(0);
+    expect(ControlledFileReader.startedReads).toBe(2);
+  });
+
+  it("truly cancels a modern Blob read before natural completion and schedules no later work", async () => {
+    ControlledFileReader.reset();
+    vi.stubGlobal("FileReader", ControlledFileReader);
+    const first = new ModernDelayedBlob(["first"]);
+    const second = new ModernDelayedBlob(["second"]);
+    const controller = new AbortController();
+
+    try {
+      const hashing = hashFilesWithLimit([first, second], 1, controller.signal);
+      await vi.waitFor(() => {
+        expect(
+          first.arrayBufferStarts + ControlledFileReader.startedReads,
+        ).toBe(1);
+      });
+
+      controller.abort(new Error("private cancellation reason"));
+      const error = await hashing.catch((reason: unknown) => reason);
+
+      expect(error).toBeInstanceOf(DOMException);
+      expect(error).toMatchObject({ name: "AbortError" });
+      expect(String(error)).not.toContain("private cancellation reason");
+      expect(ControlledFileReader.abortCalls).toBe(1);
+      expect(ControlledFileReader.activeReads).toBe(0);
+      expect(ControlledFileReader.naturalCompletions).toBe(0);
+      expect(first.arrayBufferStarts).toBe(0);
+      expect(first.activeArrayBufferReads).toBe(0);
+      expect(second.arrayBufferStarts).toBe(0);
+      expect(ControlledFileReader.startedReads).toBe(1);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
   });
 
   it.each([0, -1, 1.5, 5])(

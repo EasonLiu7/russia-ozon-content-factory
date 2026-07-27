@@ -30,6 +30,16 @@ export type ImportPreflightErrorCode =
   | "FILE_SIZE_MISMATCH"
   | "FILE_DIGEST_MISMATCH";
 
+export interface ImportPreflightErrorLocation {
+  readonly section:
+    | "sku_attribute"
+    | "product_raw_attribute"
+    | "video_source";
+  readonly index: number;
+  readonly field: "name_zh" | "value_zh" | "source_url";
+  readonly parentIndex?: number;
+}
+
 const ERROR_MESSAGES: Record<ImportPreflightErrorCode, string> = {
   JSON_INVALID: "清单 JSON 无法解析",
   MANIFEST_TOP_LEVEL_INVALID: "清单顶层必须是对象",
@@ -70,20 +80,29 @@ const ASSET_KINDS = new Set<ImportAssetKind>([
 export class ImportPreflightError extends Error {
   readonly code: ImportPreflightErrorCode;
   readonly clientIds: readonly string[];
+  readonly locations: readonly ImportPreflightErrorLocation[];
 
-  constructor(code: ImportPreflightErrorCode, clientIds: readonly string[] = []) {
+  constructor(
+    code: ImportPreflightErrorCode,
+    clientIds: readonly string[] = [],
+    locations: readonly ImportPreflightErrorLocation[] = [],
+  ) {
     super(ERROR_MESSAGES[code]);
     this.name = "ImportPreflightError";
     this.code = code;
     this.clientIds = Object.freeze([...clientIds]);
+    this.locations = Object.freeze(
+      locations.map((location) => Object.freeze({ ...location })),
+    );
   }
 }
 
 function fail(
   code: ImportPreflightErrorCode,
   clientIds: readonly string[] = [],
+  locations: readonly ImportPreflightErrorLocation[] = [],
 ): never {
-  throw new ImportPreflightError(code, clientIds);
+  throw new ImportPreflightError(code, clientIds, locations);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -92,6 +111,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function hasOwn(value: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
+}
+
+function missingAttributeField(
+  value: unknown,
+): "name_zh" | "value_zh" | undefined {
+  if (!isRecord(value) || !hasOwn(value, "name_zh")) {
+    return "name_zh";
+  }
+  if (!hasOwn(value, "value_zh")) {
+    return "value_zh";
+  }
+  return undefined;
 }
 
 function parseAsset(value: unknown): ImportManifestAsset {
@@ -127,6 +158,7 @@ function parseAsset(value: unknown): ImportManifestAsset {
 function parseSku(
   value: unknown,
   declaredClientIds: ReadonlySet<string>,
+  skuIndex: number,
 ): ImportManifestSku {
   if (
     !isRecord(value) ||
@@ -139,6 +171,19 @@ function parseSku(
   ) {
     fail("MANIFEST_SKUS_INVALID");
   }
+  for (const [attributeIndex, attribute] of value.attributes.entries()) {
+    const field = missingAttributeField(attribute);
+    if (field) {
+      fail("MANIFEST_SKUS_INVALID", [], [
+        {
+          section: "sku_attribute",
+          parentIndex: skuIndex,
+          index: attributeIndex,
+          field,
+        },
+      ]);
+    }
+  }
   const clientIds = value.asset_client_ids as string[];
   const unknownClientIds = clientIds.filter(
     (clientId) => !declaredClientIds.has(clientId),
@@ -147,6 +192,46 @@ function parseSku(
     fail("SKU_REFERENCE_INVALID", unknownClientIds);
   }
   return value as unknown as ImportManifestSku;
+}
+
+function validateOptionalNestedRequiredFields(
+  value: Record<string, unknown>,
+): void {
+  const product = value.product as Record<string, unknown>;
+  if (hasOwn(product, "raw_attributes")) {
+    if (!Array.isArray(product.raw_attributes)) {
+      fail("MANIFEST_REQUIRED_FIELD_MISSING");
+    }
+    for (const [index, attribute] of product.raw_attributes.entries()) {
+      const field = missingAttributeField(attribute);
+      if (field) {
+        fail("MANIFEST_REQUIRED_FIELD_MISSING", [], [
+          {
+            section: "product_raw_attribute",
+            index,
+            field,
+          },
+        ]);
+      }
+    }
+  }
+
+  if (hasOwn(value, "video_sources")) {
+    if (!Array.isArray(value.video_sources)) {
+      fail("MANIFEST_REQUIRED_FIELD_MISSING");
+    }
+    for (const [index, videoSource] of value.video_sources.entries()) {
+      if (!isRecord(videoSource) || !hasOwn(videoSource, "source_url")) {
+        fail("MANIFEST_REQUIRED_FIELD_MISSING", [], [
+          {
+            section: "video_source",
+            index,
+            field: "source_url",
+          },
+        ]);
+      }
+    }
+  }
 }
 
 function validateContentIdentities(assets: readonly ImportManifestAsset[]): void {
@@ -212,6 +297,7 @@ export function parseManifestCandidate(
   ) {
     fail("MANIFEST_REQUIRED_FIELD_MISSING");
   }
+  validateOptionalNestedRequiredFields(value);
   if (value.skus.length < 1 || value.skus.length > 500) {
     fail("MANIFEST_SKUS_INVALID");
   }
@@ -238,7 +324,9 @@ export function parseManifestCandidate(
     fail("ASSET_CLIENT_ID_DUPLICATE", duplicateClientIds);
   }
   validateContentIdentities(assets);
-  value.skus.forEach((sku) => parseSku(sku, declaredClientIds));
+  value.skus.forEach((sku, index) =>
+    parseSku(sku, declaredClientIds, index),
+  );
   return value as unknown as ImportManifestCandidate;
 }
 

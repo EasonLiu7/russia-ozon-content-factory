@@ -28,7 +28,7 @@ function makeManifest(
     product: { title_zh: "测试商品" },
     skus: [
       {
-        attributes: [],
+        attributes: [{ name_zh: "颜色", value_zh: "红色" }],
         asset_client_ids: ["asset-main"],
       },
     ],
@@ -111,6 +111,24 @@ describe("parseManifestCandidate", () => {
     expect(parsed).toEqual(candidate);
   });
 
+  it("returns the original manifest object without copying or rewriting valid optional collections", () => {
+    const candidate = makeManifest({
+      product: {
+        title_zh: "测试商品",
+        raw_attributes: [{ name_zh: "材质", value_zh: "木材" }],
+      },
+      video_sources: [{ source_url: "https://video.example/demo.mp4" }],
+    });
+
+    const parsed = parseManifestCandidate(candidate);
+
+    expect(parsed).toBe(candidate);
+    expect(parsed.product.raw_attributes).toBe(
+      candidate.product.raw_attributes,
+    );
+    expect(parsed.video_sources).toBe(candidate.video_sources);
+  });
+
   it("rejects malformed JSON without echoing the source text", () => {
     const secretLikeSource = '{"schema_version":"1.1","token":"do-not-echo"';
 
@@ -190,6 +208,100 @@ describe("parseManifestCandidate", () => {
       );
     },
   );
+
+  it.each(["name_zh", "value_zh"] as const)(
+    "rejects a SKU attribute missing %s with only a safe location",
+    (field) => {
+      const candidate = makeManifest();
+      const attribute = {
+        ...(candidate.skus[0].attributes[0] as Record<string, unknown>),
+      };
+      delete attribute[field];
+
+      const error = expectPreflightError(
+        () =>
+          parseManifestCandidate({
+            ...candidate,
+            skus: [
+              {
+                ...candidate.skus[0],
+                attributes: [attribute],
+              },
+            ],
+          }),
+        "MANIFEST_SKUS_INVALID",
+      );
+
+      expect(error.locations).toEqual([
+        {
+          section: "sku_attribute",
+          parentIndex: 0,
+          index: 0,
+          field,
+        },
+      ]);
+      expect(error.message).not.toContain("颜色");
+      expect(error.message).not.toContain("红色");
+    },
+  );
+
+  it.each(["name_zh", "value_zh"] as const)(
+    "rejects a product raw attribute missing %s while keeping the whole collection optional",
+    (field) => {
+      const attribute: Record<string, unknown> = {
+        name_zh: "材质",
+        value_zh: "木材",
+      };
+      delete attribute[field];
+      const candidate = makeManifest({
+        product: {
+          title_zh: "测试商品",
+          raw_attributes: [attribute],
+        },
+      });
+
+      const error = expectPreflightError(
+        () => parseManifestCandidate(candidate),
+        "MANIFEST_REQUIRED_FIELD_MISSING",
+      );
+
+      expect(error.locations).toEqual([
+        {
+          section: "product_raw_attribute",
+          index: 0,
+          field,
+        },
+      ]);
+      expect(error.message).not.toContain("材质");
+      expect(error.message).not.toContain("木材");
+      expect(() =>
+        parseManifestCandidate(
+          makeManifest({ product: { title_zh: "测试商品" } }),
+        ),
+      ).not.toThrow();
+    },
+  );
+
+  it("rejects a video source missing source_url while keeping the whole collection optional", () => {
+    const candidate = makeManifest({
+      video_sources: [{ private_url: "https://secret.example/video.mp4" }],
+    });
+
+    const error = expectPreflightError(
+      () => parseManifestCandidate(candidate),
+      "MANIFEST_REQUIRED_FIELD_MISSING",
+    );
+
+    expect(error.locations).toEqual([
+      {
+        section: "video_source",
+        index: 0,
+        field: "source_url",
+      },
+    ]);
+    expect(error.message).not.toContain("secret.example");
+    expect(() => parseManifestCandidate(makeManifest())).not.toThrow();
+  });
 
   it.each([0, 201])(
     "enforces the current single-batch asset count limit: %s",
