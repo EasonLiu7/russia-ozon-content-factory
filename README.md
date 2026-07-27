@@ -12,7 +12,7 @@
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
 - 当前门禁：`P0-S01-T01` 至 `P0-S01-T09` 均已验收
-- 当前分支：`codex/p0-s01-t09`
+- 当前基线分支：`codex/p0-s01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
 当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API，以及“光序 ERP”中文管理端。管理端可完成登录、清单与素材上传、导入跟踪、SKU 单项/批量配置、409 冲突恢复和实体级脱敏审计；T08 仍不包含真实图片任务、OpenAI 或 Ozon 写入。
