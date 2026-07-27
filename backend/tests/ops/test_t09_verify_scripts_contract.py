@@ -98,6 +98,7 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
         "UV_PROJECT_ENVIRONMENT=/app/.venv",
         "RUFF_CACHE_DIR=/tmp/ruff-cache",
         "MYPY_CACHE_DIR=/tmp/mypy-cache",
+        '"${candidate##*/}" == "verify.ps1"',
     ):
         assert token in source
     assert "cleanup_verify_resources\n  trap cleanup_verify_resources EXIT" in source

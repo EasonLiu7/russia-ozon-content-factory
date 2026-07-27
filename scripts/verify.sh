@@ -102,13 +102,16 @@ check_chunks() {
 }
 
 governance_check() {
-  local validator validator_relative
+  local candidate validator="" validator_relative
   # The validator's stable content avoids relying on its legacy Chinese filename.
-  validator="$(
-    grep -l -F "task-registry.yaml" "${project_root}"/scripts/*.ps1 |
-      xargs grep -l -F "status_history" |
-      head -n 1
-  )"
+  for candidate in "${project_root}"/scripts/*.ps1; do
+    [[ "${candidate##*/}" == "verify.ps1" ]] && continue
+    if grep -q -F "task-registry.yaml" "${candidate}" &&
+      grep -q -F "status_history" "${candidate}"; then
+      validator="${candidate}"
+      break
+    fi
+  done
   [[ -n "${validator}" ]]
   if [[ "${mode}" == "hostinger" ]]; then
     validator_relative="${validator#"${project_root}/"}"
