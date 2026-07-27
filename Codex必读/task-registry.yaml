@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 32,
+  "revision": 33,
   "current_stage_id": "P0-S01",
   "current_main_task_id": "P0-S01-T09",
   "main_tasks": [
@@ -147,12 +147,13 @@
     {
       "id": "P0-S01-T09",
       "parent_id": "P0-S01",
-      "plan_path": null,
+      "plan_path": "docs/superpowers/plans/2026-07-27-P0-S01-T09-端到端验收与Hostinger隔离预发布实施计划.md",
       "acceptance_path": null,
-      "status": "草拟中",
-      "status_updated_at": "2026-07-27T14:45:00Z",
+      "status": "待批准",
+      "status_updated_at": "2026-07-27T15:40:33Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-27T14:45:00Z", "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09" }
+        { "from": null, "to": "草拟中", "at": "2026-07-27T14:45:00Z", "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-27T15:40:33Z", "evidence": "user:批准 T09 v1.1 正式书面规格；快速交付实施计划已生成，等待整体批准" }
       ]
     }
   ]
