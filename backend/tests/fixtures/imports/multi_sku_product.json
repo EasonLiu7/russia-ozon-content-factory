@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.1",
+  "source": {
+    "platform": "1688",
+    "product_url": "https://detail.1688.com/offer/900000000001.html",
+    "supplier_product_id": "900000000001",
+    "captured_at": "2026-07-27T00:00:00Z",
+    "collector_version": "t09-synthetic-1"
+  },
+  "product": {
+    "title_zh": "合成验收用旅行收纳袋",
+    "description_zh": "仅用于自动化验收的合成商品，不对应任何真实供应商。",
+    "category_text_zh": "合成收纳用品",
+    "raw_attributes": [
+      {
+        "name_zh": "材质",
+        "value_zh": "合成纤维",
+        "source_locator": "synthetic://product/material"
+      }
+    ]
+  },
+  "skus": [
+    {
+      "supplier_sku_id": "SYN-RED-S",
+      "supplier_sku_name_zh": "红色 S",
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "红色",
+          "source_locator": "synthetic://sku/color/red"
+        },
+        {
+          "name_zh": "尺码",
+          "value_zh": "S",
+          "source_locator": "synthetic://sku/size/s"
+        }
+      ],
+      "asset_client_ids": [
+        "asset-red"
+      ],
+      "price_cny": "12.80",
+      "minimum_order_quantity": 1
+    },
+    {
+      "supplier_sku_id": "SYN-RED-M",
+      "supplier_sku_name_zh": "红色 M",
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "红色",
+          "source_locator": "synthetic://sku/color/red"
+        },
+        {
+          "name_zh": "尺码",
+          "value_zh": "M",
+          "source_locator": "synthetic://sku/size/m"
+        }
+      ],
+      "asset_client_ids": [
+        "asset-red"
+      ],
+      "price_cny": "13.20",
+      "minimum_order_quantity": 1
+    },
+    {
+      "supplier_sku_name_zh": "蓝色 S（无稳定供应商 SKU ID）",
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "蓝色",
+          "source_locator": "synthetic://mapping/confidence/low"
+        },
+        {
+          "name_zh": "尺码",
+          "value_zh": "S",
+          "source_locator": "synthetic://sku/size/s"
+        }
+      ],
+      "asset_client_ids": [
+        "asset-blue"
+      ],
+      "price_cny": "12.80",
+      "minimum_order_quantity": 1
+    },
+    {
+      "supplier_sku_id": "SYN-BLUE-M",
+      "supplier_sku_name_zh": "蓝色 M（验收时不制作）",
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "蓝色",
+          "source_locator": "synthetic://sku/color/blue"
+        },
+        {
+          "name_zh": "尺码",
+          "value_zh": "M",
+          "source_locator": "synthetic://sku/size/m"
+        }
+      ],
+      "asset_client_ids": [],
+      "price_cny": "13.20",
+      "minimum_order_quantity": 1
+    }
+  ],
+  "assets": [
+    {
+      "client_id": "asset-red",
+      "kind": "sku_image",
+      "filename": "synthetic-red.png",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "content_type": "image/png",
+      "byte_size": 68,
+      "source_url": "https://assets.example.invalid/synthetic-red.png",
+      "width_px": 1,
+      "height_px": 1
+    },
+    {
+      "client_id": "asset-blue",
+      "kind": "sku_image",
+      "filename": "synthetic-blue.png",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "content_type": "image/png",
+      "byte_size": 68,
+      "source_url": "https://assets.example.invalid/synthetic-blue.png",
+      "width_px": 1,
+      "height_px": 1
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="local"
+dry_run=0
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+max_chunk_bytes=512000
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --mode)
+      mode="${2:?--mode requires local or hostinger}"
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ "${mode}" != "local" && "${mode}" != "hostinger" ]]; then
+  echo "--mode must be local or hostinger" >&2
+  exit 2
+fi
+
+run_stage() {
+  local name="$1"
+  shift
+  echo "T09_VERIFY_STAGE=${name}"
+  if [[ "${dry_run}" == "0" ]]; then
+    "$@"
+  fi
+}
+
+check_chunks() {
+  local file size
+  while IFS= read -r -d '' file; do
+    size="$(wc -c <"${file}")"
+    if (( size > max_chunk_bytes )); then
+      echo "JavaScript chunk exceeds 500 KiB: ${file}" >&2
+      return 1
+    fi
+  done < <(find "${project_root}/frontend/dist/assets" -type f -name '*.js' -print0)
+}
+
+cd "${project_root}/backend"
+# Command contracts: uv lock --check; ruff check; mypy app
+run_stage BACKEND_LOCK uv lock --check
+run_stage BACKEND_RUFF uv run ruff check app tests
+run_stage BACKEND_MYPY uv run mypy app
+run_stage BACKEND_TESTS uv run pytest \
+  --cov=app/accounts \
+  --cov=app/audit \
+  --cov=app/storage \
+  --cov=app/catalog \
+  --cov=app/imports \
+  --cov=app/production \
+  --cov-branch \
+  --cov-report=term-missing \
+  --cov-fail-under=90
+
+cd "${project_root}/frontend"
+# Command contracts: npm ci --no-audit; npm audit --offline --audit-level=high
+run_stage FRONTEND_INSTALL npm ci --no-audit
+run_stage FRONTEND_AUDIT npm audit --offline --audit-level=high
+run_stage FRONTEND_TESTS npm test -- --run
+run_stage FRONTEND_LINT npm run lint
+run_stage FRONTEND_BUILD npm run build
+run_stage FRONTEND_CHUNK_BUDGET check_chunks
+
+cd "${project_root}"
+# Command contracts: docker compose; git diff --check
+run_stage ALEMBIC_HEADS uv --directory backend run alembic heads
+run_stage ALEMBIC_OFFLINE_SQL sh -c 'uv --directory backend run alembic upgrade head --sql >/dev/null'
+run_stage COMPOSE_CONFIG docker compose config --quiet
+run_stage GOVERNANCE powershell.exe -NoProfile -ExecutionPolicy Bypass \
+  -File "${project_root}/scripts/验证-任务编号与状态.ps1" -ProjectRoot "${project_root}"
+run_stage SECRET_SCAN sh -c \
+  '! git grep -n -I -E "BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}"'
+run_stage DIFF_CHECK git diff --check
+
+if [[ "${mode}" == "local" ]]; then
+  echo "T09_VERIFY_SKIP_CLASSIFIED=Hostinger Linux/PostgreSQL/MinIO/Chromium scopes require hostinger mode; SKIP is never counted as PASS."
+fi
+echo "T09_VERIFY_PASS mode=${mode} dry-run=${dry_run}"

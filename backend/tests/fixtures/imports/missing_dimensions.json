@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.1",
+  "source": {
+    "platform": "1688",
+    "product_url": "https://detail.1688.com/offer/900000000002.html",
+    "supplier_product_id": "900000000002",
+    "captured_at": "2026-07-27T00:00:00Z",
+    "collector_version": "t09-synthetic-1"
+  },
+  "product": {
+    "title_zh": "合成验收用无尺寸证据挂件",
+    "description_zh": "用于验证尺寸图配置必须被阻塞。",
+    "category_text_zh": "合成挂件"
+  },
+  "skus": [
+    {
+      "supplier_sku_id": "SYN-GREEN",
+      "supplier_sku_name_zh": "绿色",
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "绿色",
+          "source_locator": "synthetic://sku/color/green"
+        }
+      ],
+      "asset_client_ids": [
+        "asset-green"
+      ],
+      "price_cny": "3.50",
+      "minimum_order_quantity": 2
+    }
+  ],
+  "assets": [
+    {
+      "client_id": "asset-green",
+      "kind": "sku_image",
+      "filename": "synthetic-green.png",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "content_type": "image/png",
+      "byte_size": 68,
+      "source_url": "https://assets.example.invalid/synthetic-green.png",
+      "width_px": 1,
+      "height_px": 1
+    }
+  ]
+}
