@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 35,
+  "revision": 36,
   "current_stage_id": "P0-S01",
   "current_main_task_id": "P0-S01-T09",
   "main_tasks": [
@@ -148,14 +148,15 @@
       "id": "P0-S01-T09",
       "parent_id": "P0-S01",
       "plan_path": "docs/superpowers/plans/2026-07-27-P0-S01-T09-端到端验收与Hostinger隔离预发布实施计划.md",
-      "acceptance_path": null,
-      "status": "实施中",
-      "status_updated_at": "2026-07-27T15:50:31Z",
+      "acceptance_path": "docs/acceptance/P0-S01-阶段验收记录.md",
+      "status": "已实施待验证",
+      "status_updated_at": "2026-07-27T19:18:00Z",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-27T14:45:00Z", "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09" },
         { "from": "草拟中", "to": "待批准", "at": "2026-07-27T15:40:33Z", "evidence": "user:批准 T09 v1.1 正式书面规格；快速交付实施计划已生成，等待整体批准" },
         { "from": "待批准", "to": "已批准待实施", "at": "2026-07-27T15:49:55Z", "evidence": "user:批准 T09 快速交付实施计划；授权连续执行 WP01-WP05" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-27T15:50:31Z", "evidence": "execution:在独立工作树 codex/p0-s01-t09 启动 executing-plans；按快速交付模式连续执行" }
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-27T15:50:31Z", "evidence": "execution:在独立工作树 codex/p0-s01-t09 启动 executing-plans；按快速交付模式连续执行" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T19:18:00Z", "evidence": "git:26fc611; WP01-WP05 实施及证据归档完成" }
       ]
     }
   ]
