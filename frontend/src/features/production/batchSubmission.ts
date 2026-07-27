@@ -30,6 +30,7 @@ export interface FailedSubmissionGroup {
 
 export interface BatchSubmissionResult {
   counts: BatchSubmissionCounts;
+  maxExecutedGroupNumber: number;
   ambiguousGroups: readonly AmbiguousSubmissionGroup[];
   failedGroups: readonly FailedSubmissionGroup[];
   failedItems: readonly ProductionSubmissionItem[];
@@ -92,9 +93,14 @@ export async function runBatchSubmission(
   const failureResults: BatchProductionItemResponse[] = [];
   const succeededSkuIds: string[] = [];
   let unsubmittedGroups: readonly BatchSubmissionGroup[] = [];
+  let maxExecutedGroupNumber = 0;
 
   for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
     const group = groups[groupIndex];
+    maxExecutedGroupNumber = Math.max(
+      maxExecutedGroupNumber,
+      group.groupNumber,
+    );
     let response: BatchProductionResponse;
     try {
       response = await submitGroup(group, signal);
@@ -157,6 +163,7 @@ export async function runBatchSubmission(
 
   return {
     counts,
+    maxExecutedGroupNumber,
     ambiguousGroups,
     failedGroups,
     failedItems,
@@ -196,6 +203,7 @@ export function mergeRetriedBatchResult(
   );
   const maxPreviousGroupNumber = Math.max(
     0,
+    previous.maxExecutedGroupNumber,
     ...previous.failedGroups.map((group) => group.groupNumber),
     ...previous.ambiguousGroups.map((entry) => entry.group.groupNumber),
     ...previous.unsubmittedGroups.map((group) => group.groupNumber),
@@ -247,6 +255,8 @@ export function mergeRetriedBatchResult(
         0,
       ),
     },
+    maxExecutedGroupNumber:
+      maxPreviousGroupNumber + retry.maxExecutedGroupNumber,
     ambiguousGroups: mergedAmbiguousGroups,
     failedGroups: [
       ...(retriedEveryPreviousGroupFailure ? [] : previous.failedGroups),
@@ -279,10 +289,11 @@ export async function retryFailedSubmissionItems(
   const refreshed: ProductionSubmissionItem[] = [];
   for (const item of failedItems) {
     const latest = await getLatest(item.skuId);
-    refreshed.push({
-      ...item,
-      expectedVersion: latest.expectedVersion,
-    });
+    refreshed.push(latest);
   }
-  return run(buildBatchSubmissionGroups(refreshed, keyFactory));
+  const result = await run(buildBatchSubmissionGroups(refreshed, keyFactory));
+  return {
+    result,
+    submittedItems: refreshed,
+  };
 }

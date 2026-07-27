@@ -499,6 +499,10 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       const priorConfirmedFailed = batchResult.counts.failed;
       const merged: BatchSubmissionResult = {
         ...replay,
+        maxExecutedGroupNumber: Math.max(
+          batchResult.maxExecutedGroupNumber,
+          replay.maxExecutedGroupNumber,
+        ),
         counts: {
           succeeded: priorConfirmedSucceeded + replay.counts.succeeded,
           failed: priorConfirmedFailed + replay.counts.failed,
@@ -559,7 +563,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     activeWriteControllers.current.add(controller);
     setBatchSaving(true);
     try {
-      const result = await retryFailedSubmissionItems(retryable, {
+      const retry = await retryFailedSubmissionItems(retryable, {
         getLatest: async (skuId) => {
           const latest = await getProductSkus({
             productId,
@@ -586,6 +590,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
             signal: controller.signal,
           }),
       });
+      const { result, submittedItems } = retry;
       const retriedSkuIds = new Set(retryable.map((item) => item.skuId));
       setBatchResult((current) =>
         current
@@ -594,7 +599,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       );
       const succeededIds = new Set(result.succeededSkuIds);
       clearSubmittedDrafts(
-        retryable.filter((item) => succeededIds.has(item.skuId)),
+        submittedItems.filter((item) => succeededIds.has(item.skuId)),
       );
       if (result.succeededSkuIds.length > 0) {
         await queryClient.invalidateQueries({

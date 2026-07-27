@@ -278,6 +278,7 @@ describe("batch submission", () => {
     const retriedItem = item(3);
     const previous: BatchSubmissionResult = {
       counts: { succeeded: 1, failed: 2, ambiguous: 1, unsubmitted: 1 },
+      maxExecutedGroupNumber: 2,
       ambiguousGroups: [
         {
           group: {
@@ -312,6 +313,7 @@ describe("batch submission", () => {
     };
     const retry: BatchSubmissionResult = {
       counts: { succeeded: 0, failed: 1, ambiguous: 0, unsubmitted: 0 },
+      maxExecutedGroupNumber: 1,
       ambiguousGroups: [],
       failedGroups: [
         { groupNumber: 1, itemCount: 1, reason: "REQUEST_REJECTED" },
@@ -340,6 +342,57 @@ describe("batch submission", () => {
     ]);
     expect(merged.ambiguousGroups).toEqual(previous.ambiguousGroups);
     expect(merged.unsubmittedGroups).toEqual(previous.unsubmittedGroups);
+    expect(merged.maxExecutedGroupNumber).toBe(4);
+  });
+
+  it("rebases a retry group after the executed maximum even when prior group projections are empty", () => {
+    const retriedItem = item(3);
+    const previous: BatchSubmissionResult = {
+      counts: { succeeded: 2, failed: 1, ambiguous: 0, unsubmitted: 0 },
+      maxExecutedGroupNumber: 3,
+      ambiguousGroups: [],
+      failedGroups: [],
+      failedItems: [retriedItem],
+      failureResults: [
+        {
+          sku_id: retriedItem.skuId,
+          status: "FAILED",
+          result: null,
+          error_code: "SKU_CONFIG_QUANTITY_INVALID",
+          current_version: null,
+        },
+      ],
+      succeededSkuIds: [item(1).skuId, item(2).skuId],
+      unsubmittedGroups: [],
+    };
+    const retry: BatchSubmissionResult = {
+      counts: { succeeded: 0, failed: 0, ambiguous: 1, unsubmitted: 0 },
+      maxExecutedGroupNumber: 1,
+      ambiguousGroups: [
+        {
+          group: {
+            groupNumber: 1,
+            idempotencyKey: "retry-ambiguous",
+            items: [retriedItem],
+          },
+          resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
+        },
+      ],
+      failedGroups: [],
+      failedItems: [],
+      failureResults: [],
+      succeededSkuIds: [],
+      unsubmittedGroups: [],
+    };
+
+    const merged = mergeRetriedBatchResult(
+      previous,
+      retry,
+      new Set([retriedItem.skuId]),
+    );
+
+    expect(merged.ambiguousGroups[0].group.groupNumber).toBe(4);
+    expect(merged.maxExecutedGroupNumber).toBe(4);
   });
 
   it("counts partial results without rollback and retries only failures after authoritative GET", async () => {
@@ -374,6 +427,13 @@ describe("batch submission", () => {
     const getLatest = vi.fn(async (skuId: string) => ({
       ...item(Number(skuId.slice(-1))),
       expectedVersion: skuId === "sku-002" ? 8 : 4,
+      draft: {
+        ...item(Number(skuId.slice(-1))).draft,
+        quantities: {
+          ...item(Number(skuId.slice(-1))).draft.quantities,
+          main: skuId === "sku-002" ? 8 : 4,
+        },
+      },
     }));
     const retrySubmit = vi.fn(async (retryGroups) => ({
       counts: {
@@ -382,6 +442,7 @@ describe("batch submission", () => {
         ambiguous: 0,
         unsubmitted: 0,
       },
+      maxExecutedGroupNumber: 1,
       ambiguousGroups: [],
       failedGroups: [],
       failedItems: [],
@@ -406,10 +467,14 @@ describe("batch submission", () => {
     expect(retrySubmit.mock.calls[0][0][0].items.map((entry: ProductionSubmissionItem) => [
       entry.skuId,
       entry.expectedVersion,
+      entry.draft.quantities.main,
     ])).toEqual([
-      ["sku-002", 8],
-      ["sku-003", 4],
+      ["sku-002", 8, 8],
+      ["sku-003", 4, 4],
     ]);
-    expect(retried.counts.succeeded).toBe(2);
+    expect(retried.result.counts.succeeded).toBe(2);
+    expect(retried.submittedItems).toEqual(
+      retrySubmit.mock.calls[0][0][0].items,
+    );
   });
 });

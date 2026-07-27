@@ -684,6 +684,18 @@ describe("ProductSkusPage", () => {
     );
     expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "配置 测试 SKU 10" }));
+    const failedDraftDrawer = screen.getByRole("dialog", {
+      name: "配置测试 SKU 10",
+    });
+    const failedDraftMain =
+      within(failedDraftDrawer).getByLabelText("主图数量");
+    await user.clear(failedDraftMain);
+    await user.type(failedDraftMain, "4");
+    fireEvent.click(
+      within(failedDraftDrawer).getByRole("button", { name: "完成编辑" }),
+    );
+
     fireEvent.click(screen.getByRole("button", { name: "仅重试失败项" }));
 
     expect(
@@ -701,7 +713,7 @@ describe("ProductSkusPage", () => {
           sku_id: initial[3].sku_id,
           expected_version: 1,
           selection_status: "SELECTED",
-          quantities: { ...ZERO_QUANTITIES, main: 2 },
+          quantities: { ...ZERO_QUANTITIES, main: 4 },
           insufficient_reason: null,
         },
       ],
