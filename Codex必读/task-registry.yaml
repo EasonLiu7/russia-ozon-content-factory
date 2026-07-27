@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 31,
+  "revision": 32,
   "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T08",
+  "current_main_task_id": "P0-S01-T09",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -142,6 +142,17 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T11:00:30Z", "evidence": "WP01-WP15 implemented through git:3c5a57d; WP16 route splitting and controlled E2E selector correction completed; awaiting final fresh verification" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-27T11:00:31Z", "evidence": "WP16 final gates: backend 808 passed/93 classified skips, frontend 193 passed, controlled Chromium 3 passed, WP15 contract 11 and real Chromium 5 passed with zero residuals; governance 17 regressions and local 8080 preview verified" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-27T13:55:47Z", "evidence": "user:验收通过; fixed preview root entry committed at git:6940057; final frontend 194 passed and controlled Chromium 3 passed; T09 not started" }
+      ]
+    },
+    {
+      "id": "P0-S01-T09",
+      "parent_id": "P0-S01",
+      "plan_path": null,
+      "acceptance_path": null,
+      "status": "草拟中",
+      "status_updated_at": "2026-07-27T14:45:00Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-27T14:45:00Z", "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09" }
       ]
     }
   ]

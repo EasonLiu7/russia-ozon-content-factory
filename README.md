@@ -7,8 +7,8 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T08` 均已验收；T09 尚未登记或实施
-- 当前分支：`codex/p0-s01-t08`
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T08` 均已验收；T09 已正式登记为“草拟中”，尚未进入实现
+- 当前分支：`codex/p0-s01-t09`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
 当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API，以及“光序 ERP”中文管理端。管理端可完成登录、清单与素材上传、导入跟踪、SKU 单项/批量配置、409 冲突恢复和实体级脱敏审计；T08 仍不包含真实图片任务、OpenAI 或 Ozon 写入。
@@ -57,4 +57,4 @@
 4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `194 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
 5. [x] 本机 `http://127.0.0.1:8080` 提供仅回环地址、合成测试数据的可操作同源预览。
 
-`P0-S01-T01` 至 `P0-S01-T08` 已全部验收。T08 已推送至独立分支并通过 PR 合并进入基线后方可登记 T09；当前仍不部署生产域名，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T08` 已全部验收并经 PR #2 合并进入 `codex/p0-s01` 基线。T09 已登记，范围为端到端验收、单机云部署 dry-run 与阶段冻结；书面规格和独立实施计划获批前不执行实现、生产域名部署或 Ozon 写入。
