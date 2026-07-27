@@ -127,6 +127,7 @@ if [[ "${mode}" == "hostinger" && "${dry_run}" == "0" ]]; then
   backend_verify_image="guangxu-t09-verify-backend:${verify_id}"
   frontend_verify_image="guangxu-t09-verify-frontend:${verify_id}"
   frontend_verify_container="guangxu-t09-verify-frontend-${verify_id}"
+  cleanup_verify_resources
   trap cleanup_verify_resources EXIT
   docker build --target test -t "${backend_verify_image}" "${project_root}/backend"
   docker build -t "${frontend_verify_image}" "${project_root}/frontend"

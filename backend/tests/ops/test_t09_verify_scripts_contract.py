@@ -96,4 +96,5 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
         "status_history",
     ):
         assert token in source
+    assert "cleanup_verify_resources\n  trap cleanup_verify_resources EXIT" in source
     assert "run_stage GOVERNANCE powershell.exe" not in source
