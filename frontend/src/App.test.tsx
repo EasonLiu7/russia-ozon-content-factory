@@ -108,18 +108,64 @@ describe("App", () => {
   });
 
   it("maps the protected product SKU route with its entity identifier", async () => {
-    const fetcher = vi.fn(async () =>
-      Response.json(
-        authenticatedUser(["product:read", "sku:configure"]),
-      ),
+    installMatchMedia();
+    vi.stubGlobal(
+      "getComputedStyle",
+      vi.fn((element: Element) => nativeGetComputedStyle(element)),
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const productId = "bfd520c0-56cc-46e2-8934-8a4e3f6fd30e";
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser(["product:read", "sku:configure"]))
+        : Response.json({
+            product_id: productId,
+            skus: [
+              {
+                sku_id: "9f937d0f-06cc-45ae-bcc9-9841a4b22cd7",
+                supplier_sku_id: "supplier-sku-1",
+                supplier_sku_name_zh: "测试 SKU",
+                attributes: [{ name: "颜色", value: "蓝色" }],
+                lifecycle_status: "ACTIVE",
+                identity_needs_review: false,
+                has_confirmed_snapshot: true,
+                version: 0,
+                selection_status: "PENDING",
+                quantities: {
+                  main: 0,
+                  scene: 0,
+                  benefit: 0,
+                  dimension: 0,
+                  usage: 0,
+                  package: 0,
+                  comparison: 0,
+                },
+                insufficient_reason: null,
+                requires_revalidation: false,
+                blockers: [],
+                dimension_evidence_status: "NOT_REQUIRED",
+              },
+            ],
+          }),
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus");
+    renderApp(`/products/${productId}/skus`);
 
     expect(
       await screen.findByRole("heading", { name: "SKU 制作配置" }),
     ).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledWith(
+      `/api/v1/products/${productId}/skus`,
+      expect.objectContaining({ credentials: "include" }),
+    );
   });
 
   it("blocks a direct imports URL before the business API when import capability is missing", async () => {

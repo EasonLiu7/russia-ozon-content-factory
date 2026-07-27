@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { Outlet, Route, Routes } from "react-router-dom";
 
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -12,11 +13,16 @@ import { sessionQueryKey } from "./queryClient";
 import { RequireCapability } from "./RequireCapability";
 import { RequireSession } from "./RequireSession";
 
+const ProductSkusPage = lazy(async () => {
+  const module = await import("@/features/production/ProductSkusPage");
+  return { default: module.ProductSkusPage };
+});
+
 function ProductSkusRoute() {
   return (
-    <main>
-      <h1>SKU 制作配置</h1>
-    </main>
+    <Suspense fallback={<p role="status">正在加载 SKU 制作配置…</p>}>
+      <ProductSkusPage />
+    </Suspense>
   );
 }
 
