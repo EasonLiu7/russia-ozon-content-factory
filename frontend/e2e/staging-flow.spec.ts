@@ -185,7 +185,7 @@ test.describe("@staging Hostinger isolated acceptance", () => {
       },
     );
     expect(reused.status).toBe(409);
-    expect(reused.body?.code).toBe("IDEMPOTENCY_KEY_REUSED");
+    expect(reused.body?.code).toBe("SKU_CONFIG_IDEMPOTENCY_KEY_REUSED");
 
     const stale = await api(
       page,

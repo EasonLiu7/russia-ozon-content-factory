@@ -79,7 +79,7 @@ def test_real_browser_spec_covers_the_approved_business_flow() -> None:
         "开始导入",
         "SUCCEEDED",
         "production-config",
-        "IDEMPOTENCY_KEY_REUSED",
+        "SKU_CONFIG_IDEMPOTENCY_KEY_REUSED",
         "SKU_CONFIG_VERSION_CONFLICT",
         "SKU_CONFIG_DIMENSION_EVIDENCE_REQUIRED",
         "audit-events",
