@@ -39,6 +39,14 @@ def test_host_script_has_explicit_safe_subcommands_and_guards() -> None:
     assert "vm.swappiness=10" in source
 
 
+def test_host_verify_uses_valid_extended_regular_expressions() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    assert r"grep -Eq '(^|\[)127\.0\.0\.1:18080$|(^|\[)127\.0\.0\.1:19000$'" in source
+    assert r"grep -Eq '(^|\[)(0\.0\.0\.0|\[::\]):(18080|19000)$'" in source
+    assert r"grep -Eq '(^|\\[)" not in source
+
+
 def test_runbook_keeps_hostinger_primary_and_secrets_out_of_git() -> None:
     source = RUNBOOK_PATH.read_text(encoding="utf-8")
 

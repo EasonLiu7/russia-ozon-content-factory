@@ -207,8 +207,8 @@ host_verify() {
   grep -Fq "PermitTTY no" "${ssh_dropin}"
   sshd -t
   ufw status | grep -Fq "${ssh_port}/tcp"
-  ss -ltnH | awk '{print $4}' | grep -Eq '(^|\\[)127\\.0\\.0\\.1:18080$|(^|\\[)127\\.0\\.0\\.1:19000$'
-  if ss -ltnH | awk '{print $4}' | grep -Eq '(^|\\[)(0\\.0\\.0\\.0|\\[::\\]):(18080|19000)$'; then
+  ss -ltnH | awk '{print $4}' | grep -Eq '(^|\[)127\.0\.0\.1:18080$|(^|\[)127\.0\.0\.1:19000$'
+  if ss -ltnH | awk '{print $4}' | grep -Eq '(^|\[)(0\.0\.0\.0|\[::\]):(18080|19000)$'; then
     echo "Staging port is exposed beyond loopback." >&2
     return 1
   fi
