@@ -556,6 +556,7 @@ restore_verify() {
   minio_sha="$(manifest_value "${manifest}" minio.sha256)"
   [[ "$(sha256sum "${source}/postgres.dump" | awk '{print $1}')" == "${postgres_sha}" ]]
   [[ "$(sha256sum "${source}/minio-data.tar.gz" | awk '{print $1}')" == "${minio_sha}" ]]
+  echo "RESTORE_STAGE=manifest-verified"
 
   run_id="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   prefix="guangxu-t09-restore-${run_id}"
@@ -584,6 +585,7 @@ restore_verify() {
   docker exec -i "${postgres_container}" pg_restore \
     --username guangxu \
     --dbname guangxu_staging <"${source}/postgres.dump"
+  echo "RESTORE_STAGE=postgres-restored"
 
   docker run --rm \
     --volume "${minio_volume}:/data" \
@@ -601,6 +603,7 @@ restore_verify() {
     minio/minio:RELEASE.2025-04-22T22-12-26Z \
     server /data --console-address :9001 >/dev/null
   wait_minio_ready "${minio_container}"
+  echo "RESTORE_STAGE=minio-restored"
   docker run -d \
     --name "${redis_container}" \
     --network "${network}" \
@@ -627,6 +630,7 @@ restore_verify() {
     "${backend_ref}" \
     -euc 'export S3_ACCESS_KEY_ID="$(cat /run/runtime/minio_user)"; export S3_SECRET_ACCESS_KEY="$(cat /run/runtime/minio_password)"; exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000' >/dev/null
   wait_backend_ready "${backend_container}"
+  echo "RESTORE_STAGE=backend-ready"
 
   alembic_head="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
     'SELECT version_num FROM alembic_version')"
@@ -646,6 +650,7 @@ restore_verify() {
     sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
   [[ "${restored_objects}" == "$(manifest_value "${manifest}" minio.object_count)" ]]
   [[ "${restored_bytes}" == "$(manifest_value "${manifest}" minio.content_bytes)" ]]
+  echo "RESTORE_STAGE=metadata-verified"
 
   docker exec -i "${backend_container}" uv run python - <<'PY'
 import http.cookiejar
@@ -675,6 +680,7 @@ with client.open(f"{base}/api/v1/audit-events?limit=100", timeout=10) as respons
     assert json.load(response)["items"]
 print(f"RESTORE_API_READ_PASS imports={len(imports)}")
 PY
+  echo "RESTORE_STAGE=api-verified"
 
   cleanup_restore_resources "${prefix}"
   trap - EXIT
