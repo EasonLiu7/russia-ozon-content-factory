@@ -551,8 +551,32 @@ describe("ProductSkusPage", () => {
 
   it("closes the real batch HTTP boundary with per-item versions, partial success, safe reasons, and multiple conflict entries", async () => {
     const initial = [sku(7), sku(8), sku(9), sku(10)];
+    let postAttempts = 0;
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
+        postAttempts += 1;
+        if (postAttempts > 1) {
+          return jsonResponse({
+            items: [
+              {
+                sku_id: initial[3].sku_id,
+                status: "SUCCEEDED",
+                result: {
+                  version: 2,
+                  selection_status: "SELECTED",
+                  quantities: { ...ZERO_QUANTITIES, main: 2 },
+                  insufficient_reason: null,
+                  requires_revalidation: false,
+                  blockers: [],
+                  dimension_evidence_status: "NOT_REQUIRED",
+                  quantities_cleared: false,
+                },
+                error_code: null,
+                current_version: null,
+              },
+            ],
+          });
+        }
         return jsonResponse({
           items: [
             {
@@ -660,6 +684,41 @@ describe("ProductSkusPage", () => {
     );
     expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "仅重试失败项" }));
+
+    expect(
+      await screen.findByText(
+        "分组顺序保存结果：成功 2，失败 2，结果待确认 0，未提交 0。各组独立处理，不保证跨组原子成功。",
+      ),
+    ).toBeInTheDocument();
+    expect(postAttempts).toBe(2);
+    const retryPostCall = fetcher.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .at(-1);
+    expect(JSON.parse(String(retryPostCall?.[1]?.body))).toEqual({
+      items: [
+        {
+          sku_id: initial[3].sku_id,
+          expected_version: 1,
+          selection_status: "SELECTED",
+          quantities: { ...ZERO_QUANTITIES, main: 2 },
+          insufficient_reason: null,
+        },
+      ],
+    });
+    expect(
+      screen.getByRole("button", { name: "处理冲突 测试 SKU 8" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "处理冲突 测试 SKU 9" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("测试 SKU 10：图片数量不符合规则"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "仅重试失败项" }),
+    ).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "配置 测试 SKU 7" }));
     const succeededDrawer = screen.getByRole("dialog", { name: "配置测试 SKU 7" });
     expect(within(succeededDrawer).getByLabelText("主图数量")).toHaveValue("0");
@@ -668,8 +727,8 @@ describe("ProductSkusPage", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "配置 测试 SKU 10" }));
-    const failedDrawer = screen.getByRole("dialog", { name: "配置测试 SKU 10" });
-    expect(within(failedDrawer).getByLabelText("主图数量")).toHaveValue("2");
+    const retriedDrawer = screen.getByRole("dialog", { name: "配置测试 SKU 10" });
+    expect(within(retriedDrawer).getByLabelText("主图数量")).toHaveValue("0");
   }, 30_000);
 
   it("replays an unknown real batch POST only with its original key and never offers ordinary failed-item retry", async () => {

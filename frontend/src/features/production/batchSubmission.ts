@@ -166,6 +166,102 @@ export async function runBatchSubmission(
   };
 }
 
+function uniqueItemsBySkuId(
+  items: readonly ProductionSubmissionItem[],
+): ProductionSubmissionItem[] {
+  return [...new Map(items.map((item) => [item.skuId, item])).values()];
+}
+
+function uniqueGroupsByKey(
+  groups: readonly BatchSubmissionGroup[],
+): BatchSubmissionGroup[] {
+  return [
+    ...new Map(groups.map((group) => [group.idempotencyKey, group])).values(),
+  ];
+}
+
+export function mergeRetriedBatchResult(
+  previous: BatchSubmissionResult,
+  retry: BatchSubmissionResult,
+  retriedSkuIds: ReadonlySet<string>,
+): BatchSubmissionResult {
+  const previousFailureResultIds = new Set(
+    previous.failureResults.map((failure) => failure.sku_id),
+  );
+  const previousGroupFailureIds = previous.failedItems
+    .filter((item) => !previousFailureResultIds.has(item.skuId))
+    .map((item) => item.skuId);
+  const retriedEveryPreviousGroupFailure = previousGroupFailureIds.every(
+    (skuId) => retriedSkuIds.has(skuId),
+  );
+  const maxPreviousGroupNumber = Math.max(
+    0,
+    ...previous.failedGroups.map((group) => group.groupNumber),
+    ...previous.ambiguousGroups.map((entry) => entry.group.groupNumber),
+    ...previous.unsubmittedGroups.map((group) => group.groupNumber),
+  );
+  const rebaseGroup = (group: BatchSubmissionGroup): BatchSubmissionGroup => ({
+    ...group,
+    groupNumber: maxPreviousGroupNumber + group.groupNumber,
+  });
+  const rebasedRetryAmbiguousGroups = retry.ambiguousGroups.map((entry) => ({
+    ...entry,
+    group: rebaseGroup(entry.group),
+  }));
+  const rebasedRetryUnsubmittedGroups = retry.unsubmittedGroups.map(rebaseGroup);
+  const mergedFailedItems = uniqueItemsBySkuId([
+    ...previous.failedItems.filter((item) => !retriedSkuIds.has(item.skuId)),
+    ...retry.failedItems,
+  ]);
+  const mergedFailureResults = [
+    ...previous.failureResults.filter(
+      (failure) => !retriedSkuIds.has(failure.sku_id),
+    ),
+    ...retry.failureResults,
+  ];
+  const mergedSucceededSkuIds = [
+    ...new Set([...previous.succeededSkuIds, ...retry.succeededSkuIds]),
+  ];
+  const mergedAmbiguousGroups = [
+    ...new Map(
+      [...previous.ambiguousGroups, ...rebasedRetryAmbiguousGroups].map(
+        (entry) => [entry.group.idempotencyKey, entry],
+      ),
+    ).values(),
+  ];
+  const mergedUnsubmittedGroups = uniqueGroupsByKey([
+    ...previous.unsubmittedGroups,
+    ...rebasedRetryUnsubmittedGroups,
+  ]);
+
+  return {
+    counts: {
+      succeeded: mergedSucceededSkuIds.length,
+      failed: mergedFailedItems.length,
+      ambiguous: mergedAmbiguousGroups.reduce(
+        (total, entry) => total + entry.group.items.length,
+        0,
+      ),
+      unsubmitted: mergedUnsubmittedGroups.reduce(
+        (total, group) => total + group.items.length,
+        0,
+      ),
+    },
+    ambiguousGroups: mergedAmbiguousGroups,
+    failedGroups: [
+      ...(retriedEveryPreviousGroupFailure ? [] : previous.failedGroups),
+      ...retry.failedGroups.map((group) => ({
+        ...group,
+        groupNumber: maxPreviousGroupNumber + group.groupNumber,
+      })),
+    ],
+    failedItems: mergedFailedItems,
+    failureResults: mergedFailureResults,
+    succeededSkuIds: mergedSucceededSkuIds,
+    unsubmittedGroups: mergedUnsubmittedGroups,
+  };
+}
+
 export async function retryFailedSubmissionItems(
   failedItems: readonly ProductionSubmissionItem[],
   {

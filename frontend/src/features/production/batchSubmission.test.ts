@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildBatchSubmissionGroups,
+  mergeRetriedBatchResult,
   retryFailedSubmissionItems,
   runBatchSubmission,
 } from "./batchSubmission";
-import type { BatchSubmissionGroup } from "./batchSubmission";
+import type {
+  BatchSubmissionGroup,
+  BatchSubmissionResult,
+} from "./batchSubmission";
 import { batchUpdateSkuProductionConfigs } from "./api";
 import type { ProductionSubmissionItem } from "./types";
 
@@ -267,6 +271,75 @@ describe("batch submission", () => {
     expect(JSON.stringify(result.failedGroups)).not.toMatch(
       /SQL|private|object-key|group-secret-key/u,
     );
+  });
+
+  it("merges a retry without dropping conflicts and rebases new group numbers after preserved state", () => {
+    const conflictItem = item(2);
+    const retriedItem = item(3);
+    const previous: BatchSubmissionResult = {
+      counts: { succeeded: 1, failed: 2, ambiguous: 1, unsubmitted: 1 },
+      ambiguousGroups: [
+        {
+          group: {
+            groupNumber: 2,
+            idempotencyKey: "existing-ambiguous",
+            items: [item(4)],
+          },
+          resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
+        },
+      ],
+      failedGroups: [
+        { groupNumber: 1, itemCount: 1, reason: "REQUEST_REJECTED" },
+      ],
+      failedItems: [retriedItem, conflictItem],
+      failureResults: [
+        {
+          sku_id: conflictItem.skuId,
+          status: "FAILED",
+          result: null,
+          error_code: "SKU_CONFIG_VERSION_CONFLICT",
+          current_version: 9,
+        },
+      ],
+      succeededSkuIds: [item(1).skuId],
+      unsubmittedGroups: [
+        {
+          groupNumber: 3,
+          idempotencyKey: "existing-unsubmitted",
+          items: [item(5)],
+        },
+      ],
+    };
+    const retry: BatchSubmissionResult = {
+      counts: { succeeded: 0, failed: 1, ambiguous: 0, unsubmitted: 0 },
+      ambiguousGroups: [],
+      failedGroups: [
+        { groupNumber: 1, itemCount: 1, reason: "REQUEST_REJECTED" },
+      ],
+      failedItems: [retriedItem],
+      failureResults: [],
+      succeededSkuIds: [],
+      unsubmittedGroups: [],
+    };
+
+    const merged = mergeRetriedBatchResult(
+      previous,
+      retry,
+      new Set([retriedItem.skuId]),
+    );
+
+    expect(merged.counts).toEqual({
+      succeeded: 1,
+      failed: 2,
+      ambiguous: 1,
+      unsubmitted: 1,
+    });
+    expect(merged.failureResults).toEqual(previous.failureResults);
+    expect(merged.failedGroups).toEqual([
+      { groupNumber: 4, itemCount: 1, reason: "REQUEST_REJECTED" },
+    ]);
+    expect(merged.ambiguousGroups).toEqual(previous.ambiguousGroups);
+    expect(merged.unsubmittedGroups).toEqual(previous.unsubmittedGroups);
   });
 
   it("counts partial results without rollback and retries only failures after authoritative GET", async () => {

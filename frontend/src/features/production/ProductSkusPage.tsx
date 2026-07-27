@@ -23,6 +23,7 @@ import {
 } from "./api";
 import {
   buildBatchSubmissionGroups,
+  mergeRetriedBatchResult,
   retryFailedSubmissionItems,
   runBatchSubmission,
 } from "./batchSubmission";
@@ -585,8 +586,16 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
             signal: controller.signal,
           }),
       });
-      setBatchResult(result);
-      clearDrafts(result.succeededSkuIds);
+      const retriedSkuIds = new Set(retryable.map((item) => item.skuId));
+      setBatchResult((current) =>
+        current
+          ? mergeRetriedBatchResult(current, result, retriedSkuIds)
+          : result,
+      );
+      const succeededIds = new Set(result.succeededSkuIds);
+      clearSubmittedDrafts(
+        retryable.filter((item) => succeededIds.has(item.skuId)),
+      );
       if (result.succeededSkuIds.length > 0) {
         await queryClient.invalidateQueries({
           queryKey: productionQueryKeys.productSkus(productId),
