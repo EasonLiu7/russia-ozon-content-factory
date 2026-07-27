@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +35,15 @@ function renderApp(route: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function authenticatedUser(capabilities: string[]) {
+  return {
+    account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+    email: "owner@example.com",
+    roles: ["operator"],
+    capabilities,
+  };
 }
 
 afterEach(() => {
@@ -78,13 +87,10 @@ describe("App", () => {
         disconnect() {}
       },
     );
-    const fetcher = vi.fn(async () =>
-      Response.json({
-        account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
-        email: "owner@example.com",
-        roles: ["operator"],
-        capabilities: ["import:create"],
-      }),
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser(["import:create"]))
+        : Response.json({ items: [], next_cursor: null }),
     );
     vi.stubGlobal("fetch", fetcher);
 
@@ -95,16 +101,17 @@ describe("App", () => {
       "/api/v1/auth/me",
       expect.objectContaining({ credentials: "include" }),
     );
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/imports?limit=20",
+      expect.objectContaining({ credentials: "include" }),
+    );
   });
 
   it("maps the protected product SKU route with its entity identifier", async () => {
     const fetcher = vi.fn(async () =>
-      Response.json({
-        account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
-        email: "owner@example.com",
-        roles: ["operator"],
-        capabilities: ["product:read"],
-      }),
+      Response.json(
+        authenticatedUser(["product:read", "sku:configure"]),
+      ),
     );
     vi.stubGlobal("fetch", fetcher);
 
@@ -113,5 +120,44 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { name: "SKU 制作配置" }),
     ).toBeInTheDocument();
+  });
+
+  it("blocks a direct imports URL before the business API when import capability is missing", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser([]))
+        : Response.json({ items: [], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/imports");
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "资料导入" }),
+    ).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("blocks a direct product SKU URL unless both navigation capabilities are present", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json(authenticatedUser(["product:read"])),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp("/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus");
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "SKU 制作配置" }),
+    ).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

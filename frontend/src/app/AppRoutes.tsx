@@ -9,6 +9,7 @@ import { NotFoundPage } from "@/pages/NotFoundPage";
 import { AppShell } from "./AppShell";
 import { IMPORTS_ROUTE } from "./navigation";
 import { sessionQueryKey } from "./queryClient";
+import { RequireCapability } from "./RequireCapability";
 import { RequireSession } from "./RequireSession";
 
 function ProductSkusRoute() {
@@ -36,11 +37,19 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireSession />}>
         <Route element={<ProtectedAppShell />}>
-          <Route path={IMPORTS_ROUTE} element={<ImportListPage />} />
+          <Route element={<RequireCapability navigationItemId="imports" />}>
+            <Route path={IMPORTS_ROUTE} element={<ImportListPage />} />
+          </Route>
           <Route
-            path="/products/:productId/skus"
-            element={<ProductSkusRoute />}
-          />
+            element={
+              <RequireCapability navigationItemId="product-skus" />
+            }
+          >
+            <Route
+              path="/products/:productId/skus"
+              element={<ProductSkusRoute />}
+            />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />

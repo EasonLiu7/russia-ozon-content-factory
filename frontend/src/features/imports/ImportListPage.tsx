@@ -85,6 +85,9 @@ function queryErrorMessage(error: unknown): {
   description?: string;
 } {
   if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return { message: "当前账号能力不足" };
+    }
     return {
       message: "导入任务加载失败，请稍后重试",
       ...(error.requestId
@@ -107,15 +110,21 @@ export function ImportListPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const pollingStartedAtRef = useRef<number | null>(null);
+  const pollingQueryIdentityRef = useRef<string | null>(null);
   const { cursorStack, pageIndex } = cursorNavigation;
   const cursor = cursorStack[pageIndex] ?? null;
   const status = statusFilter === "ALL" ? null : statusFilter;
+  const pollingQueryIdentity = JSON.stringify([status, cursor]);
 
   const importsQuery = useQuery({
     queryKey: importQueryKeys.list(status, cursor),
     queryFn: ({ signal }) =>
       listImports({ cursor, limit: PAGE_SIZE, signal, status }),
     refetchInterval: (query) => {
+      if (pollingQueryIdentityRef.current !== pollingQueryIdentity) {
+        pollingQueryIdentityRef.current = pollingQueryIdentity;
+        pollingStartedAtRef.current = null;
+      }
       if (document.visibilityState !== "visible") {
         return false;
       }
@@ -138,7 +147,6 @@ export function ImportListPage() {
       if (document.visibilityState !== "visible") {
         return;
       }
-      pollingStartedAtRef.current = Date.now();
       void importsQuery.refetch();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -307,6 +315,9 @@ export function ImportListPage() {
   const queryError = importsQuery.error
     ? queryErrorMessage(importsQuery.error)
     : null;
+  const capabilityDenied =
+    importsQuery.error instanceof ApiError &&
+    importsQuery.error.status === 403;
   const paginationTotal =
     (pageIndex + 1) * PAGE_SIZE +
     (importsQuery.data?.next_cursor ? 1 : 0);
@@ -320,9 +331,11 @@ export function ImportListPage() {
             查看上传、校验、SKU 拆分和自动恢复状态。
           </Typography.Paragraph>
         </div>
-        <Button onClick={() => setDrawerOpen(true)} type="primary">
-          新建导入
-        </Button>
+        {capabilityDenied ? null : (
+          <Button onClick={() => setDrawerOpen(true)} type="primary">
+            新建导入
+          </Button>
+        )}
       </Flex>
 
       <Flex gap="middle" style={{ marginBlockEnd: 20 }} wrap>
@@ -356,13 +369,18 @@ export function ImportListPage() {
         {queryError ? (
           <Alert
             action={
-              <Button onClick={() => void importsQuery.refetch()} size="small">
-                重新加载
-              </Button>
+              capabilityDenied ? null : (
+                <Button
+                  onClick={() => void importsQuery.refetch()}
+                  size="small"
+                >
+                  重新加载
+                </Button>
+              )
             }
             description={queryError.description}
-            message={queryError.message}
             showIcon
+            title={queryError.message}
             type="error"
           />
         ) : null}
@@ -421,7 +439,7 @@ export function ImportListPage() {
             queryKey: importQueryKeys.lists(),
           });
         }}
-        open={drawerOpen}
+        open={drawerOpen && !capabilityDenied}
       />
     </main>
   );

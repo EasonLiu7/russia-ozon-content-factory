@@ -230,6 +230,14 @@ export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   },
 ] as const;
 
+export function getNavigationItemById(
+  navigationItemId: string,
+): NavigationItem | undefined {
+  return ERP_NAVIGATION_GROUPS.flatMap((group) => group.items).find(
+    (navigationItem) => navigationItem.id === navigationItemId,
+  );
+}
+
 export function resolveNavigationItems(
   context: NavigationContext,
 ): ResolvedNavigationGroup[] {

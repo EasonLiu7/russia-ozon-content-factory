@@ -245,6 +245,34 @@ describe("ImportListPage", () => {
     expect(screen.getByRole("button", { name: "开始导入" })).toBeDisabled();
   });
 
+  it("maps a list 403 to capability denial and hides the create action", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            code: "CAPABILITY_REQUIRED",
+            message: "backend capability detail must stay hidden",
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("当前账号能力不足")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "新建导入" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "重新加载" }),
+    ).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(
+      "backend capability detail must stay hidden",
+    );
+  });
+
   it("does not refresh while hidden and refreshes immediately when visible again", async () => {
     let visibility: DocumentVisibilityState = "hidden";
     const originalVisibility = Object.getOwnPropertyDescriptor(
@@ -341,5 +369,81 @@ describe("ImportListPage", () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps wall-clock backoff after a hidden pause and one immediate visible refresh", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-27T00:00:00Z"));
+    let visibility: DocumentVisibilityState = "visible";
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "visibilityState",
+    );
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    const fetcher = vi.fn(async () =>
+      jsonResponse(page([item("active-wall-clock", "VALIDATING")])),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    try {
+      renderPage();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date("2026-07-27T00:00:30Z"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      visibility = "hidden";
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      visibility = "visible";
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_999);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(fetcher).toHaveBeenCalledTimes(4);
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(
+          document,
+          "visibilityState",
+          originalVisibility,
+        );
+      } else {
+        Reflect.deleteProperty(document, "visibilityState");
+      }
+    }
   });
 });
