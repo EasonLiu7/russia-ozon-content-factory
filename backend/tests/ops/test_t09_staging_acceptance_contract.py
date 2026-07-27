@@ -5,10 +5,30 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_PATH = PROJECT_ROOT / "scripts" / "run-t09-staging-acceptance.sh"
+IMAGE_BUILD_SCRIPT_PATH = PROJECT_ROOT / "scripts" / "staging-image-build.sh"
 FIXTURE_PATH = PROJECT_ROOT / "frontend" / "e2e" / "fixtures" / "stagingAcceptanceFixture.ts"
 SPEC_PATH = PROJECT_ROOT / "frontend" / "e2e" / "staging-flow.spec.ts"
 PLAYWRIGHT_CONFIG = PROJECT_ROOT / "frontend" / "playwright.config.ts"
 PACKAGE_JSON = PROJECT_ROOT / "frontend" / "package.json"
+
+
+def test_hostinger_image_build_script_uses_an_exact_checkout_and_immutable_tags() -> None:
+    source = IMAGE_BUILD_SCRIPT_PATH.read_text(encoding="utf-8")
+
+    for token in (
+        "set -euo pipefail",
+        "/opt/guangxu-erp/p0-s01-staging",
+        "^[0-9a-f]{12,40}$",
+        "rev-parse HEAD",
+        "docker compose",
+        "build",
+        "guangxu-erp-backend:${git_sha}",
+        "guangxu-erp-frontend:${git_sha}",
+        "STAGING_IMAGE_BUILD_PASS",
+    ):
+        assert token in source
+    assert ":latest" not in source
+    assert "git pull" not in source
 
 
 def test_staging_acceptance_script_is_bounded_and_secret_safe() -> None:
