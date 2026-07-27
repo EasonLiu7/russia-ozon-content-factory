@@ -8,6 +8,13 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 POWERSHELL_GATE = PROJECT_ROOT / "scripts" / "verify.ps1"
 BASH_GATE = PROJECT_ROOT / "scripts" / "verify.sh"
+GOVERNANCE_VALIDATOR = next(
+    path
+    for path in (PROJECT_ROOT / "scripts").glob("*.ps1")
+    if path != POWERSHELL_GATE
+    and "task-registry.yaml" in path.read_text(encoding="utf-8")
+    and "status_history" in path.read_text(encoding="utf-8")
+)
 
 
 @pytest.mark.parametrize(
@@ -103,3 +110,9 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
         assert token in source
     assert "cleanup_verify_resources\n  trap cleanup_verify_resources EXIT" in source
     assert "run_stage GOVERNANCE powershell.exe" not in source
+
+
+def test_governance_validator_preserves_iso_timestamps_as_strings_on_pwsh() -> None:
+    source = GOVERNANCE_VALIDATOR.read_text(encoding="utf-8")
+    assert "DateKind" in source
+    assert "ConvertFrom-Json -DateKind String" in source
