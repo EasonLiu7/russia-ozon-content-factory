@@ -9,35 +9,69 @@ export interface UploadBatchDeclaration {
   sha256: string;
 }
 
+export type UploadBatchStatus =
+  | "open"
+  | "partially_uploaded"
+  | "ready_to_confirm"
+  | "confirmed"
+  | "blocked"
+  | "expired";
+
+export type UploadBatchItemStatus =
+  | "pending"
+  | "uploaded"
+  | "confirmed"
+  | "failed_integrity"
+  | "expired"
+  | "cleanup_pending"
+  | "cleaned";
+
+export type UploadBatchItemResult =
+  | "confirmed"
+  | "failed_integrity"
+  | "object_not_found"
+  | "storage_unavailable"
+  | "invalid_state";
+
 export interface UploadBatchItemResponse {
   client_id: string;
   object_key: string;
   checksum_sha256_base64: string;
-  status: string;
-  failure_code?: string | null;
-  result?: string | null;
-  upload_url?: string | null;
-  required_headers?: Readonly<Record<string, string>> | null;
-  expires_at?: string | null;
+  status: UploadBatchItemStatus;
+  failure_code?: string;
+  result?: UploadBatchItemResult;
+  upload_url?: string;
+  required_headers?: Readonly<Record<string, string>>;
+  expires_at?: string;
 }
 
 export interface UploadBatchResponse {
   batch_id: string;
   snapshot_id: string;
-  status: string;
+  status: UploadBatchStatus;
   cleanup_after: string;
   items: readonly UploadBatchItemResponse[];
 }
 
+export type ImportJobStatus =
+  | "UPLOADING"
+  | "READY_TO_CONFIRM"
+  | "QUEUED"
+  | "VALIDATING"
+  | "SPLITTING_SKUS"
+  | "SUCCEEDED"
+  | "FAILED_RETRYABLE"
+  | "FAILED_BLOCKED";
+
 export interface ImportJobResponse {
   id: string;
-  status: string;
+  status: ImportJobStatus;
   status_url: string;
   retry_count: number;
-  next_retry_at: string | null;
-  snapshot_id: string | null;
-  snapshot_reused: boolean | null;
-  error: { code: string } | null;
+  next_retry_at?: string;
+  snapshot_id?: string;
+  snapshot_reused?: boolean;
+  error?: { code: string };
   created_at: string;
   updated_at: string;
 }

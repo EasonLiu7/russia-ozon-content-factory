@@ -1,5 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+  vi,
+} from "vitest";
 
 import { apiClient } from "@/shared/api/client";
 import type {
@@ -14,7 +21,11 @@ import {
   getImport,
   refreshUploadBatch,
   type ImportJobResponse,
+  type ImportJobStatus,
+  type UploadBatchItemStatus,
+  type UploadBatchItemResult,
   type UploadBatchResponse,
+  type UploadBatchStatus,
 } from "./api";
 import { importQueryKeys } from "./queryKeys";
 import {
@@ -93,27 +104,22 @@ function confirmedUploadBatch(count = 1): UploadBatchResponse {
   return {
     ...batch,
     status: "confirmed",
-    items: batch.items.map((item) => ({
-      ...item,
-      status: "confirmed",
-      result: "confirmed",
-      upload_url: null,
-      required_headers: null,
-      expires_at: null,
-    })),
+    items: batch.items.map(
+      ({ upload_url, required_headers, expires_at, ...item }) => ({
+        ...item,
+        status: "confirmed",
+        result: "confirmed",
+      }),
+    ),
   };
 }
 
-function importJob(status = "DRAFT"): ImportJobResponse {
+function importJob(status: ImportJobStatus = "UPLOADING"): ImportJobResponse {
   return {
     id: "33333333-3333-4333-8333-333333333333",
     status,
     status_url: "/api/v1/imports/33333333-3333-4333-8333-333333333333",
     retry_count: 0,
-    next_retry_at: null,
-    snapshot_id: null,
-    snapshot_reused: null,
-    error: null,
     created_at: "2026-07-27T10:00:00Z",
     updated_at: "2026-07-27T10:00:00Z",
   };
@@ -247,6 +253,72 @@ describe("imports API", () => {
     ]);
     expect(JSON.stringify(importQueryKeys)).not.toContain("X-Amz");
     expect(JSON.stringify(importQueryKeys)).not.toContain("object_key");
+  });
+
+  test("mirrors backend status enums and accepts response_model_exclude_none payloads", () => {
+    const batch: UploadBatchResponse = {
+      batch_id: "11111111-1111-4111-8111-111111111111",
+      snapshot_id: "22222222-2222-4222-8222-222222222222",
+      status: "open",
+      cleanup_after: "2026-07-27T12:00:00Z",
+      items: [
+        {
+          client_id: "asset-1",
+          object_key: "private/asset-1",
+          checksum_sha256_base64: "private-checksum",
+          status: "pending",
+        },
+      ],
+    };
+    const job: ImportJobResponse = {
+      id: "33333333-3333-4333-8333-333333333333",
+      status: "UPLOADING",
+      status_url: "/api/v1/imports/33333333-3333-4333-8333-333333333333",
+      retry_count: 0,
+      created_at: "2026-07-27T10:00:00Z",
+      updated_at: "2026-07-27T10:00:00Z",
+    };
+
+    expectTypeOf<UploadBatchStatus>().toEqualTypeOf<
+      | "open"
+      | "partially_uploaded"
+      | "ready_to_confirm"
+      | "confirmed"
+      | "blocked"
+      | "expired"
+    >();
+    expectTypeOf<UploadBatchItemStatus>().toEqualTypeOf<
+      | "pending"
+      | "uploaded"
+      | "confirmed"
+      | "failed_integrity"
+      | "expired"
+      | "cleanup_pending"
+      | "cleaned"
+    >();
+    expectTypeOf<UploadBatchItemResult>().toEqualTypeOf<
+      | "confirmed"
+      | "failed_integrity"
+      | "object_not_found"
+      | "storage_unavailable"
+      | "invalid_state"
+    >();
+    expectTypeOf<ImportJobStatus>().toEqualTypeOf<
+      | "UPLOADING"
+      | "READY_TO_CONFIRM"
+      | "QUEUED"
+      | "VALIDATING"
+      | "SPLITTING_SKUS"
+      | "SUCCEEDED"
+      | "FAILED_RETRYABLE"
+      | "FAILED_BLOCKED"
+    >();
+    expectTypeOf(importQueryKeys.list)
+      .parameter(0)
+      .toEqualTypeOf<ImportJobStatus | null>();
+    expect(batch.items[0].result).toBeUndefined();
+    expect(job.error).toBeUndefined();
+    expect(job.next_retry_at).toBeUndefined();
   });
 });
 
@@ -472,18 +544,96 @@ describe("runImportUploadWorkflow", () => {
     expect(createIdempotencyKey).toHaveBeenCalledTimes(6);
   });
 
+  test.each([409, 412])(
+    "lets confirm adjudicate a lost successful PUT when same-URL retry returns %s",
+    async (retryStatus) => {
+      const workflowServices = services();
+      const firstError = new TypeError("response lost after object write");
+      const fetcher = vi
+        .fn()
+        .mockRejectedValueOnce(firstError)
+        .mockResolvedValueOnce(new Response(null, { status: retryStatus }));
+
+      const result = await runImportUploadWorkflow({
+        supplierProductId: "16881234",
+        manifest,
+        preflight: async () => preflightResult(),
+        services: workflowServices,
+        fetcher,
+      });
+
+      expect(result.stage).toBe("COMPLETED");
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls[1][0]).toBe(fetcher.mock.calls[0][0]);
+      expect(fetcher.mock.calls[1][1]?.headers).toBe(
+        fetcher.mock.calls[0][1]?.headers,
+      );
+      expect(workflowServices.confirmUploadBatch).toHaveBeenCalledTimes(1);
+      expect(workflowServices.createImport).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test("retries 5xx with the same URL and lets confirm adjudicate after the finite retry is exhausted", async () => {
+    const workflowServices = services();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }));
+
+    const result = await runImportUploadWorkflow({
+      supplierProductId: "16881234",
+      manifest,
+      preflight: async () => preflightResult(),
+      services: workflowServices,
+      fetcher,
+    });
+
+    expect(result.stage).toBe("COMPLETED");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1][0]).toBe(fetcher.mock.calls[0][0]);
+    expect(fetcher.mock.calls[1][1]?.headers).toBe(
+      fetcher.mock.calls[0][1]?.headers,
+    );
+    expect(workflowServices.confirmUploadBatch).toHaveBeenCalledTimes(1);
+  });
+
+  test("fails a deterministic non-expiry 4xx without confirm or delete", async () => {
+    const workflowServices = services();
+
+    const result = await runImportUploadWorkflow({
+      supplierProductId: "16881234",
+      manifest,
+      preflight: async () => preflightResult(),
+      services: workflowServices,
+      fetcher: vi.fn(async () => new Response(null, { status: 400 })),
+    });
+
+    expect(result).toEqual({
+      stage: "FAILED",
+      error: {
+        code: "UPLOAD_FAILED",
+        message: "素材上传失败，请检查网络后重试",
+      },
+    });
+    expect(workflowServices.confirmUploadBatch).not.toHaveBeenCalled();
+    expect(workflowServices.createImport).not.toHaveBeenCalled();
+    expect(Object.keys(workflowServices)).not.toContain("deleteUploadBatch");
+  });
+
   test("lets upload confirmation reject ambiguous PUTs before any import write", async () => {
     const workflowServices = services({
-      confirmUploadBatch: vi.fn(async () => ({
-        ...uploadBatch(),
-        status: "open",
-        items: uploadBatch().items.map((item) => ({
-          ...item,
-          upload_url: null,
-          required_headers: null,
-          result: "object_not_found",
-        })),
-      })),
+      confirmUploadBatch: vi.fn(
+        async (): Promise<UploadBatchResponse> => ({
+          ...uploadBatch(),
+          status: "open",
+          items: uploadBatch().items.map(
+            ({ upload_url, required_headers, ...item }) => ({
+              ...item,
+              result: "object_not_found",
+            }),
+          ),
+        }),
+      ),
     });
     const fetcher = vi
       .fn()
@@ -601,5 +751,80 @@ describe("runImportUploadWorkflow", () => {
     expect(result).toEqual({ stage: "CANCELLED" });
     expect(workflowServices.createImport).not.toHaveBeenCalled();
     expect(workflowServices.confirmImport).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    {
+      stage: "CREATING_BATCH",
+      expected: [0, 0, 0, 0, 0],
+    },
+    {
+      stage: "UPLOADING",
+      expected: [1, 0, 0, 0, 0],
+    },
+    {
+      stage: "CONFIRMING_UPLOAD",
+      expected: [1, 1, 0, 0, 0],
+    },
+    {
+      stage: "CREATING_IMPORT",
+      expected: [1, 1, 1, 0, 0],
+    },
+    {
+      stage: "CONFIRMING_IMPORT",
+      expected: [1, 1, 1, 1, 0],
+    },
+  ] as const)(
+    "fails closed when onTransition aborts synchronously at $stage",
+    async ({ stage, expected }) => {
+      const controller = new AbortController();
+      const workflowServices = services();
+      const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+
+      const result = await runImportUploadWorkflow({
+        supplierProductId: "16881234",
+        manifest,
+        preflight: async () => preflightResult(),
+        services: workflowServices,
+        fetcher,
+        signal: controller.signal,
+        onTransition: (snapshot) => {
+          if (snapshot.stage === stage) {
+            controller.abort();
+          }
+        },
+      });
+
+      expect(result).toEqual({ stage: "CANCELLED" });
+      expect([
+        vi.mocked(workflowServices.createUploadBatch).mock.calls.length,
+        fetcher.mock.calls.length,
+        vi.mocked(workflowServices.confirmUploadBatch).mock.calls.length,
+        vi.mocked(workflowServices.createImport).mock.calls.length,
+        vi.mocked(workflowServices.confirmImport).mock.calls.length,
+      ]).toEqual(expected);
+    },
+  );
+
+  test("does not start a second PUT after the first 5xx synchronously cancels", async () => {
+    const controller = new AbortController();
+    const workflowServices = services();
+    const fetcher = vi.fn(async () => {
+      controller.abort();
+      return new Response(null, { status: 503 });
+    });
+
+    const result = await runImportUploadWorkflow({
+      supplierProductId: "16881234",
+      manifest,
+      preflight: async () => preflightResult(),
+      services: workflowServices,
+      fetcher,
+      signal: controller.signal,
+    });
+
+    expect(result).toEqual({ stage: "CANCELLED" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(workflowServices.confirmUploadBatch).not.toHaveBeenCalled();
   });
 });

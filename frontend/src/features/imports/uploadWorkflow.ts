@@ -11,6 +11,7 @@ import {
   type CreateImportInput,
   type CreateUploadBatchInput,
   type GetImportInput,
+  type ImportJobStatus,
   type ImportJobResponse,
   type UploadBatchActionInput,
   type UploadBatchItemResponse,
@@ -47,7 +48,7 @@ export type ImportUploadWorkflowResult =
   | {
       stage: "COMPLETED";
       importId: string;
-      importStatus: string;
+      importStatus: ImportJobStatus;
     }
   | { stage: "FAILED"; error: SanitizedWorkflowError }
   | { stage: "CANCELLED" };
@@ -111,6 +112,16 @@ const BROWSER_HEADER_NAMES = new Map<string, string>([
   ["if-none-match", "If-None-Match"],
 ]);
 
+function standardAbortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw standardAbortError();
+  }
+}
+
 function isAbort(error: unknown, signal: AbortSignal): boolean {
   return (
     signal.aborted ||
@@ -140,20 +151,18 @@ async function retryAmbiguous<T>(
   operation: () => Promise<T>,
   signal: AbortSignal,
 ): Promise<T> {
+  throwIfAborted(signal);
   try {
     const result = await operation();
-    if (signal.aborted) {
-      throw new DOMException("Operation cancelled", "AbortError");
-    }
+    throwIfAborted(signal);
     return result;
   } catch (error) {
     if (isAbort(error, signal) || error instanceof ApiError) {
       throw error;
     }
+    throwIfAborted(signal);
     const result = await operation();
-    if (signal.aborted) {
-      throw new DOMException("Operation cancelled", "AbortError");
-    }
+    throwIfAborted(signal);
     return result;
   }
 }
@@ -233,13 +242,24 @@ async function uploadOne(
     signal,
   };
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    throwIfAborted(signal);
     try {
       const response = await fetcher(uploadUrl, request);
+      throwIfAborted(signal);
       if (response.ok) {
         return "COMPLETED";
       }
       if (response.status === 401 || response.status === 403) {
         return "EXPIRED";
+      }
+      if (response.status === 409 || response.status === 412) {
+        return "AMBIGUOUS";
+      }
+      if (response.status >= 500) {
+        if (attempt === 1) {
+          return "AMBIGUOUS";
+        }
+        continue;
       }
       throw new WorkflowFailure(
         "UPLOAD_FAILED",
@@ -288,7 +308,7 @@ async function uploadWithLimit(
     Array.from({ length: Math.min(3, items.length) }, () => worker()),
   );
   if (signal.aborted) {
-    throw new DOMException("Upload cancelled", "AbortError");
+    throw standardAbortError();
   }
   if (failures.length > 0) {
     throw failures[0];
@@ -380,7 +400,7 @@ export async function runImportUploadWorkflow({
     preflightData = await preflight(controller.signal);
     preflightCompleted = true;
     if (controller.signal.aborted) {
-      throw new DOMException("Preflight cancelled", "AbortError");
+      throw standardAbortError();
     }
 
     emit({ stage: "CREATING_BATCH" });
