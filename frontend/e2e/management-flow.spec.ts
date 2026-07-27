@@ -55,6 +55,7 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await login(page);
+  await expect(page).toHaveTitle("光序 ERP");
   await page.getByRole("button", { name: "新建导入" }).click();
   await expect(
     page.getByRole("dialog", { name: "新建资料导入" }),

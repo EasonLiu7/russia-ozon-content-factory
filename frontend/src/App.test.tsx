@@ -53,14 +53,16 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("maps the public login route without probing the session", () => {
+  it("maps the public login route without probing the session", async () => {
     installMatchMedia();
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
 
     renderApp("/login");
 
-    expect(screen.getByRole("heading", { name: "登录光序 ERP" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "登录光序 ERP" }),
+    ).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
   });
 

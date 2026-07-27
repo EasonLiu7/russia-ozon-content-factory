@@ -15,7 +15,7 @@ import {
 const ALLOWED_ORIGIN = "http://127.0.0.1:18080";
 const DISALLOWED_ORIGIN = "http://127.0.0.1:18081";
 
-test.describe("@storage real browser object storage gate", () => {
+test.describe("@storage @real-storage real browser object storage gate", () => {
   test.setTimeout(45_000);
 
   test("allowed origin uploads and confirms without a required Content-Length header", async ({

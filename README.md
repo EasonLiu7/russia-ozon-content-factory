@@ -7,11 +7,11 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已在独立 worktree 中实施中，WP01 正在修复独立审查问题
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已完成技术验证并进入“已验证待验收”
 - 当前分支：`codex/p0-s01-t08`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
-当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API、React 管理端壳、锁定依赖、八服务 Docker Compose 拓扑和 Caddy 同源入口。T07 不包含中文业务页面、真实图片任务、OpenAI 或 Ozon 写入。
+当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API，以及“光序 ERP”中文管理端。管理端可完成登录、清单与素材上传、导入跟踪、SKU 单项/批量配置、409 冲突恢复和实体级脱敏审计；T08 仍不包含真实图片任务、OpenAI 或 Ozon 写入。
 
 ## P0 交付路线
 
@@ -39,6 +39,7 @@
 - T08 书面规格：[`docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md`](docs/superpowers/specs/2026-07-27-P0-S01-T08-光序ERP中文管理端设计.md)
 - T08 架构决策：[`docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md`](docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md)
 - T08 实施计划：[`docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md`](docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md)
+- T08 验证记录：[`docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md`](docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md)
 
 ## 安全红线
 
@@ -53,6 +54,7 @@
 1. [x] `P0-S01-T07` final fix round 2 已补齐严格整数输入、完整资料不足原因响应和 batch item status；后端全量 `750 passed, 90 skipped`。
 2. [x] 修复后的整分支最终复审为规格符合性 PASS、代码质量 PASS，阻塞项和非阻塞项均为零。
 3. [x] 用户已于 2026-07-27 书面验收 T07，并批准 T08 书面规格与 ADR-0004。
-4. [x] T08 独立实施计划已批准并选择方案 1；独立执行 worktree 已创建，进入 WP01 测试驱动实施。
+4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `193 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
+5. [x] 本机 `http://127.0.0.1:8080` 提供仅回环地址、合成测试数据的可操作同源预览。
 
-`P0-S01-T01` 至 `P0-S01-T07` 已全部验收。T08 已在独立 worktree 中进入实施，WP01 已完成并等待独立复审；当前不部署 VPS，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T07` 已全部验收。T08 当前等待用户在本地预览完成业务验收；用户验收前不合并、不推送、不进入 T09，不部署生产域名，也不向 Ozon 写入数据。

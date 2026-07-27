@@ -1,10 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Outlet, Route, Routes } from "react-router-dom";
 
-import { LoginPage } from "@/features/auth/LoginPage";
 import type { AuthenticatedUser } from "@/features/auth/types";
-import { ImportListPage } from "@/features/imports/ImportListPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
 import { AppShell } from "./AppShell";
@@ -13,15 +11,31 @@ import { sessionQueryKey } from "./queryClient";
 import { RequireCapability } from "./RequireCapability";
 import { RequireSession } from "./RequireSession";
 
+const LoginPage = lazy(async () => {
+  const module = await import("@/features/auth/LoginPage");
+  return { default: module.LoginPage };
+});
+
+const ImportListPage = lazy(async () => {
+  const module = await import("@/features/imports/ImportListPage");
+  return { default: module.ImportListPage };
+});
+
 const ProductSkusPage = lazy(async () => {
   const module = await import("@/features/production/ProductSkusPage");
   return { default: module.ProductSkusPage };
 });
 
-function ProductSkusRoute() {
+function LazyRoute({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label: string;
+}) {
   return (
-    <Suspense fallback={<p role="status">正在加载 SKU 制作配置…</p>}>
-      <ProductSkusPage />
+    <Suspense fallback={<p role="status">{label}</p>}>
+      {children}
     </Suspense>
   );
 }
@@ -40,11 +54,25 @@ function ProtectedAppShell() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/login"
+        element={
+          <LazyRoute label="正在加载登录页面…">
+            <LoginPage />
+          </LazyRoute>
+        }
+      />
       <Route element={<RequireSession />}>
         <Route element={<ProtectedAppShell />}>
           <Route element={<RequireCapability navigationItemId="imports" />}>
-            <Route path={IMPORTS_ROUTE} element={<ImportListPage />} />
+            <Route
+              path={IMPORTS_ROUTE}
+              element={
+                <LazyRoute label="正在加载导入任务…">
+                  <ImportListPage />
+                </LazyRoute>
+              }
+            />
           </Route>
           <Route
             element={
@@ -53,7 +81,11 @@ export function AppRoutes() {
           >
             <Route
               path="/products/:productId/skus"
-              element={<ProductSkusRoute />}
+              element={
+                <LazyRoute label="正在加载 SKU 制作配置…">
+                  <ProductSkusPage />
+                </LazyRoute>
+              }
             />
           </Route>
         </Route>
