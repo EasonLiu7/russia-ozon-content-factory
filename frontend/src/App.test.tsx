@@ -134,7 +134,7 @@ describe("App", () => {
                 sku_id: "9f937d0f-06cc-45ae-bcc9-9841a4b22cd7",
                 supplier_sku_id: "supplier-sku-1",
                 supplier_sku_name_zh: "测试 SKU",
-                attributes: [{ name: "颜色", value: "蓝色" }],
+                attributes: [{ name_zh: "颜色", value_zh: "蓝色" }],
                 lifecycle_status: "ACTIVE",
                 identity_needs_review: false,
                 has_confirmed_snapshot: true,

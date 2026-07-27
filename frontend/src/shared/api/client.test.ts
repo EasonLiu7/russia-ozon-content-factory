@@ -102,6 +102,36 @@ describe("ApiClient", () => {
     expect(JSON.stringify(error)).not.toContain("private");
   });
 
+  it.each([
+    [400, "SKU_CONFIG_VERSION_CONFLICT"],
+    [409, "SKU_CONFIG_QUANTITY_INVALID"],
+  ])(
+    "drops current_version outside an actual 409 version conflict: %s %s",
+    async (status, code) => {
+      const fetcher = vi.fn(async () =>
+        Response.json(
+          {
+            code,
+            message: "request rejected",
+            current_version: 99,
+          },
+          { status },
+        ),
+      );
+      const client = new ApiClient(fetcher);
+
+      const error = await client
+        .request("/api/v1/skus/sku-1/production-config")
+        .catch((reason: unknown) => reason);
+
+      expect(error).toMatchObject({
+        code,
+        currentVersion: null,
+        status,
+      });
+    },
+  );
+
   it("notifies exactly once for SESSION_INVALID and still rejects with the original ApiError when the handler fails", async () => {
     const fetcher = vi.fn(async () =>
       Response.json(

@@ -86,6 +86,8 @@ export class ApiClient {
       const apiError = new ApiError({
         code: error.code,
         currentVersion:
+          response.status === 409 &&
+          error.code === "SKU_CONFIG_VERSION_CONFLICT" &&
           Number.isInteger(error.current_version) &&
           (error.current_version as number) >= 0
             ? (error.current_version as number)

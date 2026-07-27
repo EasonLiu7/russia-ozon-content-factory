@@ -37,6 +37,7 @@ import {
 } from "./productionLabels";
 import { productionQueryKeys } from "./queryKeys";
 import type {
+  BatchProductionItemResponse,
   ProductSku,
   ProductionDraft,
   ProductionSubmissionItem,
@@ -59,8 +60,8 @@ function includesFilter(sku: ProductSku, normalizedFilter: string) {
   }
   return sku.attributes.some(
     (attribute) =>
-      attribute.name.toLocaleLowerCase().includes(normalizedFilter) ||
-      attribute.value.toLocaleLowerCase().includes(normalizedFilter),
+      attribute.name_zh.toLocaleLowerCase().includes(normalizedFilter) ||
+      attribute.value_zh.toLocaleLowerCase().includes(normalizedFilter),
   );
 }
 
@@ -72,6 +73,25 @@ function safeLoadMessage(error: unknown) {
     return "未找到该商品或商品暂无 SKU";
   }
   return "SKU 数据暂时无法加载，请稍后重试";
+}
+
+function skuDisplayName(sku: ProductSku | undefined, skuId: string) {
+  return sku?.supplier_sku_name_zh ?? sku?.supplier_sku_id ?? skuId;
+}
+
+function batchFailureReason(errorCode: string | null) {
+  const labels: Record<string, string> = {
+    SKU_CONFIG_VERSION_CONFLICT: "配置版本已变化，请逐项处理",
+    SKU_CONFIG_NOT_FOUND: "SKU 不存在或当前账号不可访问",
+    SKU_CONFIG_SELECTION_INVALID: "制作选择不符合规则",
+    SKU_CONFIG_QUANTITY_INVALID: "图片数量不符合规则",
+    SKU_CONFIG_TOTAL_LIMIT_EXCEEDED: "图片总数超过限制",
+    SKU_CONFIG_INSUFFICIENT_REASON_REQUIRED: "请填写资料不足原因",
+    SKU_CONFIG_NOT_ELIGIBLE: "当前 SKU 不允许配置制作任务",
+    SKU_CONFIG_DIMENSION_EVIDENCE_REQUIRED: "尺寸图缺少权威证据",
+    SKU_CONFIG_DIMENSION_EVIDENCE_STALE: "尺寸证据需要重新确认",
+  };
+  return labels[errorCode ?? ""] ?? "保存未完成，请读取最新状态后再处理";
 }
 
 type ProductSkusPageProps = {
@@ -91,6 +111,12 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchResult, setBatchResult] = useState<BatchSubmissionResult | null>(null);
   const [writeMessage, setWriteMessage] = useState<string | null>(null);
+  const [ambiguousSingle, setAmbiguousSingle] = useState<{
+    expectedVersion: number;
+    idempotencyKey: string;
+    item: ProductionSubmissionItem;
+    resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION";
+  } | null>(null);
   const [conflict, setConflict] = useState<{
     draft: ProductionDraft;
     hintVersion: number | null;
@@ -180,11 +206,11 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     });
   }
 
-  async function saveSingle(
+  async function submitSingleWithIdentity(
     item: ProductionSubmissionItem,
-    expectedVersion = item.expectedVersion,
+    expectedVersion: number,
+    idempotencyKey: string,
   ) {
-    const key = crypto.randomUUID();
     const controller = new AbortController();
     activeWriteControllers.current.add(controller);
     setSavingSkuId(item.skuId);
@@ -192,7 +218,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     try {
       const request = () =>
         updateSkuProductionConfig({
-          idempotencyKey: key,
+          idempotencyKey,
           item: { ...item, expectedVersion },
           signal: controller.signal,
         });
@@ -200,12 +226,26 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         await request();
       } catch (error) {
         if (error instanceof TypeError) {
-          await request();
+          try {
+            await request();
+          } catch (replayError) {
+            if (replayError instanceof TypeError) {
+              setAmbiguousSingle({
+                expectedVersion,
+                idempotencyKey,
+                item,
+                resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
+              });
+              return;
+            }
+            throw replayError;
+          }
         } else {
           throw error;
         }
       }
       clearDrafts([item.skuId]);
+      setAmbiguousSingle(null);
       setConflict(null);
       setEditingSkuId(null);
       await queryClient.invalidateQueries({
@@ -237,6 +277,51 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     } finally {
       activeWriteControllers.current.delete(controller);
       setSavingSkuId(null);
+    }
+  }
+
+  async function saveSingle(
+    item: ProductionSubmissionItem,
+    expectedVersion = item.expectedVersion,
+  ) {
+    await submitSingleWithIdentity(
+      item,
+      expectedVersion,
+      crypto.randomUUID(),
+    );
+  }
+
+  async function resolveSingleAmbiguityByRead() {
+    if (!ambiguousSingle) {
+      return;
+    }
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    try {
+      const latest = await getProductSkus({
+        productId,
+        signal: controller.signal,
+      });
+      queryClient.setQueryData(productionQueryKeys.productSkus(productId), latest);
+      const server = latest.skus.find(
+        (sku) => sku.sku_id === ambiguousSingle.item.skuId,
+      );
+      if (
+        server &&
+        JSON.stringify(draftFromSku(server)) ===
+          JSON.stringify(ambiguousSingle.item.draft)
+      ) {
+        clearDrafts([server.sku_id]);
+      }
+      setAmbiguousSingle(null);
+    } catch (error) {
+      const requestId =
+        error instanceof ApiError && error.requestId
+          ? `（请求 ID：${error.requestId}）`
+          : "";
+      setWriteMessage(`权威状态暂时无法读取，请稍后再试${requestId}`);
+    } finally {
+      activeWriteControllers.current.delete(controller);
     }
   }
 
@@ -272,26 +357,100 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           queryKey: productionQueryKeys.productSkus(productId),
         });
       }
-      const conflictResult = result.failureResults.find(
-        (failure) => failure.error_code === "SKU_CONFIG_VERSION_CONFLICT",
-      );
-      const conflictItem = conflictResult
-        ? items.find((item) => item.skuId === conflictResult.sku_id)
-        : undefined;
-      if (conflictResult && conflictItem) {
-        await loadAuthoritativeConflict(
-          conflictItem.skuId,
-          conflictItem.draft,
-          conflictResult.current_version,
-          controller.signal,
-        );
-      }
     } catch (error) {
       const requestId =
         error instanceof ApiError && error.requestId
           ? `（请求 ID：${error.requestId}）`
           : "";
       setWriteMessage(`批量保存暂时无法完成，未开始的分组没有提交${requestId}`);
+    } finally {
+      activeWriteControllers.current.delete(controller);
+      setBatchSaving(false);
+    }
+  }
+
+  async function openBatchConflict(failure: BatchProductionItemResponse) {
+    const fallbackDraft = draftsRef.current[failure.sku_id];
+    if (!fallbackDraft) {
+      setWriteMessage("本地草稿已不可用，请重新读取页面后处理");
+      return;
+    }
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    try {
+      await loadAuthoritativeConflict(
+        failure.sku_id,
+        fallbackDraft,
+        failure.current_version,
+        controller.signal,
+      );
+    } catch (error) {
+      const requestId =
+        error instanceof ApiError && error.requestId
+          ? `（请求 ID：${error.requestId}）`
+          : "";
+      setWriteMessage(`冲突后的权威配置暂时无法读取，请稍后重试${requestId}`);
+    } finally {
+      activeWriteControllers.current.delete(controller);
+    }
+  }
+
+  async function replayAmbiguousBatchGroups() {
+    if (!batchResult || batchResult.ambiguousGroups.length === 0) {
+      return;
+    }
+    const controller = new AbortController();
+    activeWriteControllers.current.add(controller);
+    setBatchSaving(true);
+    try {
+      const groups = [
+        ...batchResult.ambiguousGroups.map((entry) => entry.group),
+        ...batchResult.unsubmittedGroups,
+      ];
+      const replay = await runBatchSubmission(groups, {
+        signal: controller.signal,
+        submitGroup: (group, signal) =>
+          batchUpdateSkuProductionConfigs({
+            idempotencyKey: group.idempotencyKey,
+            items: group.items,
+            signal,
+          }),
+      });
+      const priorConfirmedSucceeded =
+        batchResult.counts.succeeded;
+      const priorConfirmedFailed = batchResult.counts.failed;
+      const merged: BatchSubmissionResult = {
+        ...replay,
+        counts: {
+          succeeded: priorConfirmedSucceeded + replay.counts.succeeded,
+          failed: priorConfirmedFailed + replay.counts.failed,
+          ambiguous: replay.counts.ambiguous,
+          unsubmitted: replay.counts.unsubmitted,
+        },
+        failedGroups: [...batchResult.failedGroups, ...replay.failedGroups],
+        failedItems: [...batchResult.failedItems, ...replay.failedItems],
+        failureResults: [
+          ...batchResult.failureResults,
+          ...replay.failureResults,
+        ],
+        succeededSkuIds: [
+          ...batchResult.succeededSkuIds,
+          ...replay.succeededSkuIds,
+        ],
+      };
+      setBatchResult(merged);
+      clearDrafts(replay.succeededSkuIds);
+      if (replay.succeededSkuIds.length > 0) {
+        await queryClient.invalidateQueries({
+          queryKey: productionQueryKeys.productSkus(productId),
+        });
+      }
+    } catch (error) {
+      const requestId =
+        error instanceof ApiError && error.requestId
+          ? `（请求 ID：${error.requestId}）`
+          : "";
+      setWriteMessage(`结果待确认分组暂时无法继续确认${requestId}`);
     } finally {
       activeWriteControllers.current.delete(controller);
       setBatchSaving(false);
@@ -401,7 +560,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           </Typography.Text>
           <Typography.Text type="secondary">
             {sku.attributes
-              .map((attribute) => `${attribute.name}：${attribute.value}`)
+              .map((attribute) => `${attribute.name_zh}：${attribute.value_zh}`)
               .join("；")}
           </Typography.Text>
         </Space>
@@ -508,26 +667,110 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         <Alert title="有未保存的 SKU 草稿" showIcon type="warning" />
       ) : null}
       {writeMessage ? <Alert title={writeMessage} showIcon type="error" /> : null}
+      {ambiguousSingle ? (
+        <Alert
+          action={
+            <Space wrap>
+              <Button
+                loading={savingSkuId === ambiguousSingle.item.skuId}
+                onClick={() =>
+                  void submitSingleWithIdentity(
+                    ambiguousSingle.item,
+                    ambiguousSingle.expectedVersion,
+                    ambiguousSingle.idempotencyKey,
+                  )
+                }
+              >
+                使用原请求继续确认
+              </Button>
+              <Button onClick={() => void resolveSingleAmbiguityByRead()}>
+                放弃重放并读取权威状态
+              </Button>
+            </Space>
+          }
+          description="原请求可能已经成功；后续确认只会复用原幂等身份，不会进入普通失败项或生成新请求。"
+          title="本次保存结果待确认，不能作为普通失败重新提交"
+          showIcon
+          type="warning"
+        />
+      ) : null}
       {batchResult ? (
         <Alert
           action={
-            batchResult.failedItems.some(
-              (item) =>
-                !batchResult.failureResults.some(
-                  (failure) =>
-                    failure.sku_id === item.skuId &&
-                    failure.error_code === "SKU_CONFIG_VERSION_CONFLICT",
-                ),
-            ) ? (
-              <Button loading={batchSaving} onClick={() => void retryExplicitBatchFailures()}>
-                仅重试失败项
-              </Button>
-            ) : null
+            <Space wrap>
+              {batchResult.ambiguousGroups.length > 0 ? (
+                <Button
+                  loading={batchSaving}
+                  onClick={() => void replayAmbiguousBatchGroups()}
+                >
+                  使用原请求继续确认待确认分组
+                </Button>
+              ) : null}
+              {batchResult.failedItems.some(
+                (item) =>
+                  !batchResult.failureResults.some(
+                    (failure) =>
+                      failure.sku_id === item.skuId &&
+                      failure.error_code === "SKU_CONFIG_VERSION_CONFLICT",
+                  ),
+              ) ? (
+                <Button
+                  loading={batchSaving}
+                  onClick={() => void retryExplicitBatchFailures()}
+                >
+                  仅重试失败项
+                </Button>
+              ) : null}
+            </Space>
           }
-          title={`分组顺序保存结果：成功 ${batchResult.counts.succeeded}，失败 ${batchResult.counts.failed}，未提交 ${batchResult.counts.unsubmitted}。各组独立处理，不保证跨组原子成功。`}
+          description={
+            batchResult.counts.ambiguous > 0
+              ? "结果待确认分组可能已经成功；只能复用原幂等身份继续确认，不能进入普通失败项。"
+              : undefined
+          }
+          title={`分组顺序保存结果：成功 ${batchResult.counts.succeeded}，失败 ${batchResult.counts.failed}，结果待确认 ${batchResult.counts.ambiguous}，未提交 ${batchResult.counts.unsubmitted}。各组独立处理，不保证跨组原子成功。`}
           showIcon
-          type={batchResult.counts.failed > 0 ? "warning" : "success"}
+          type={
+            batchResult.counts.failed > 0 || batchResult.counts.ambiguous > 0
+              ? "warning"
+              : "success"
+          }
         />
+      ) : null}
+      {batchResult &&
+      (batchResult.failedGroups.length > 0 ||
+        batchResult.failureResults.length > 0) ? (
+        <Card title="失败明细">
+          <Space orientation="vertical" size="small" style={{ width: "100%" }}>
+            {batchResult.failedGroups.map((group) => (
+              <Typography.Text key={`group-${group.groupNumber}`}>
+                第 {group.groupNumber} 组（{group.itemCount} 项）：请求未完成，请先读取最新状态再重试
+              </Typography.Text>
+            ))}
+            {batchResult.failureResults.map((failure) => {
+              const sku = allSkus.find(
+                (item) => item.sku_id === failure.sku_id,
+              );
+              const label = skuDisplayName(sku, failure.sku_id);
+              return (
+                <Space key={failure.sku_id} wrap>
+                  <Typography.Text>
+                    {label}：{batchFailureReason(failure.error_code)}
+                  </Typography.Text>
+                  {failure.error_code === "SKU_CONFIG_VERSION_CONFLICT" ? (
+                    <Button
+                      aria-label={`处理冲突 ${label}`}
+                      onClick={() => void openBatchConflict(failure)}
+                      size="small"
+                    >
+                      处理冲突
+                    </Button>
+                  ) : null}
+                </Space>
+              );
+            })}
+          </Space>
+        </Card>
       ) : null}
 
       <Card>

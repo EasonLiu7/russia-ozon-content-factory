@@ -5,6 +5,8 @@ import {
   retryFailedSubmissionItems,
   runBatchSubmission,
 } from "./batchSubmission";
+import type { BatchSubmissionGroup } from "./batchSubmission";
+import { batchUpdateSkuProductionConfigs } from "./api";
 import type { ProductionSubmissionItem } from "./types";
 
 const ZERO = {
@@ -41,6 +43,7 @@ describe("batch submission", () => {
     const groups = buildBatchSubmissionGroups(values, keyFactory);
 
     expect(groups.map((group) => group.items.length)).toEqual([100, 100, 5]);
+    expect(groups.map((group) => group.groupNumber)).toEqual([1, 2, 3]);
     expect(groups.map((group) => group.idempotencyKey)).toEqual([
       "key-1",
       "key-2",
@@ -48,6 +51,63 @@ describe("batch submission", () => {
     ]);
     expect(groups.flatMap((group) => group.items.map((entry) => entry.skuId))).toEqual(
       values.map((entry) => entry.skuId),
+    );
+  });
+
+  it("sends each 100-item group through the real HTTP client with independent keys and item versions", async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as {
+        items: Array<{ sku_id: string; expected_version: number }>;
+      };
+      return Response.json({
+        items: body.items.map((entry) => ({
+          sku_id: entry.sku_id,
+          status: "SUCCEEDED",
+          result: null,
+          error_code: null,
+          current_version: null,
+        })),
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const controller = new AbortController();
+    const groups = buildBatchSubmissionGroups(
+      Array.from({ length: 101 }, (_, index) => item(index + 1)),
+      vi.fn().mockReturnValueOnce("http-group-a").mockReturnValueOnce("http-group-b"),
+    );
+
+    await runBatchSubmission(groups, {
+      signal: controller.signal,
+      submitGroup: (group, signal) =>
+        batchUpdateSkuProductionConfigs({
+          idempotencyKey: group.idempotencyKey,
+          items: group.items,
+          signal,
+        }),
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const calls = fetcher.mock.calls.map(([, init]) => ({
+      body: JSON.parse(String(init?.body)) as {
+        items: Array<{ sku_id: string; expected_version: number }>;
+      },
+      key: new Headers(init?.headers).get("Idempotency-Key"),
+      method: init?.method,
+      signal: init?.signal,
+    }));
+    expect(calls.map((call) => call.body.items.length)).toEqual([100, 1]);
+    expect(calls.map((call) => call.key)).toEqual(["http-group-a", "http-group-b"]);
+    expect(calls.map((call) => call.method)).toEqual(["POST", "POST"]);
+    expect(calls.every((call) => call.signal === controller.signal)).toBe(true);
+    expect(
+      calls.flatMap((call) =>
+        call.body.items.map((entry) => [entry.sku_id, entry.expected_version]),
+      ),
+    ).toEqual(
+      Array.from({ length: 101 }, (_, index) => [
+        `sku-${String(index + 1).padStart(3, "0")}`,
+        index + 1,
+      ]),
     );
   });
 
@@ -89,7 +149,124 @@ describe("batch submission", () => {
     const result = await runBatchSubmission(groups, { submitGroup });
 
     expect(calls).toEqual(["group-a", "group-a", "group-b"]);
-    expect(result.counts).toEqual({ succeeded: 101, failed: 0, unsubmitted: 0 });
+    expect(result.counts).toEqual({
+      succeeded: 101,
+      failed: 0,
+      ambiguous: 0,
+      unsubmitted: 0,
+    });
+  });
+
+  it("keeps repeated unknown results separate from failures and only replays the original group identity", async () => {
+    const groups = buildBatchSubmissionGroups(
+      Array.from({ length: 101 }, (_, index) => item(index + 1)),
+      vi.fn().mockReturnValueOnce("original-group-key").mockReturnValueOnce("never-started-key"),
+    );
+    const observedKeys: string[] = [];
+    const alwaysUnknown = vi.fn(async (group: { idempotencyKey: string }) => {
+      observedKeys.push(group.idempotencyKey);
+      throw new TypeError("response lost after send");
+    });
+
+    const first = await runBatchSubmission(groups, { submitGroup: alwaysUnknown });
+
+    expect(first.counts).toEqual({
+      succeeded: 0,
+      failed: 0,
+      ambiguous: 100,
+      unsubmitted: 1,
+    });
+    expect(first.failedItems).toEqual([]);
+    expect(first.ambiguousGroups).toEqual([
+      expect.objectContaining({
+        resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
+        group: expect.objectContaining({ idempotencyKey: "original-group-key" }),
+      }),
+    ]);
+    expect(first.unsubmittedGroups).toEqual([
+      expect.objectContaining({ idempotencyKey: "never-started-key" }),
+    ]);
+    expect(observedKeys).toEqual(["original-group-key", "original-group-key"]);
+
+    const replay = await runBatchSubmission(
+      first.ambiguousGroups.map((entry) => entry.group),
+      { submitGroup: alwaysUnknown },
+    );
+
+    expect(replay.counts.ambiguous).toBe(100);
+    expect(replay.failedItems).toEqual([]);
+    expect(observedKeys).toEqual([
+      "original-group-key",
+      "original-group-key",
+      "original-group-key",
+      "original-group-key",
+    ]);
+  });
+
+  it("preserves the original group number when an ambiguous group is replayed", async () => {
+    const groups = buildBatchSubmissionGroups(
+      Array.from({ length: 101 }, (_, index) => item(index + 1)),
+      vi.fn().mockReturnValueOnce("group-a").mockReturnValueOnce("group-b"),
+    );
+    const first = await runBatchSubmission(groups, {
+      submitGroup: vi.fn(async (group: BatchSubmissionGroup) => {
+        if (group.groupNumber === 2) {
+          throw new TypeError("response lost after send");
+        }
+        return {
+          items: group.items.map((entry) => ({
+            sku_id: entry.skuId,
+            status: "SUCCEEDED" as const,
+            result: null,
+            error_code: null,
+            current_version: null,
+          })),
+        };
+      }),
+    });
+
+    expect(first.ambiguousGroups[0]?.group.groupNumber).toBe(2);
+
+    const replay = await runBatchSubmission(
+      first.ambiguousGroups.map((entry) => entry.group),
+      {
+        submitGroup: async () => {
+          throw new Error("deterministic failure");
+        },
+      },
+    );
+
+    expect(replay.failedGroups).toEqual([
+      {
+        groupNumber: 2,
+        itemCount: 1,
+        reason: "REQUEST_REJECTED",
+      },
+    ]);
+  });
+
+  it("records a stable failed-group projection without retaining internal error details", async () => {
+    const groups = buildBatchSubmissionGroups(
+      [item(1), item(2)],
+      () => "group-secret-key",
+    );
+
+    const result = await runBatchSubmission(groups, {
+      submitGroup: async () => {
+        throw new Error("SQL https://private/object-key");
+      },
+    });
+
+    expect(result.failedGroups).toEqual([
+      {
+        groupNumber: 1,
+        itemCount: 2,
+        reason: "REQUEST_REJECTED",
+      },
+    ]);
+    expect(JSON.stringify(result.failedGroups)).not.toMatch(
+      /SQL|private|object-key|group-secret-key/u,
+    );
   });
 
   it("counts partial results without rollback and retries only failures after authoritative GET", async () => {
@@ -126,10 +303,18 @@ describe("batch submission", () => {
       expectedVersion: skuId === "sku-002" ? 8 : 4,
     }));
     const retrySubmit = vi.fn(async (retryGroups) => ({
-      counts: { succeeded: retryGroups[0].items.length, failed: 0, unsubmitted: 0 },
+      counts: {
+        succeeded: retryGroups[0].items.length,
+        failed: 0,
+        ambiguous: 0,
+        unsubmitted: 0,
+      },
+      ambiguousGroups: [],
+      failedGroups: [],
       failedItems: [],
       failureResults: [],
       succeededSkuIds: retryGroups[0].items.map((entry: ProductionSubmissionItem) => entry.skuId),
+      unsubmittedGroups: [],
     }));
 
     const retried = await retryFailedSubmissionItems(first.failedItems, {
@@ -138,7 +323,12 @@ describe("batch submission", () => {
       run: retrySubmit,
     });
 
-    expect(first.counts).toEqual({ succeeded: 1, failed: 2, unsubmitted: 0 });
+    expect(first.counts).toEqual({
+      succeeded: 1,
+      failed: 2,
+      ambiguous: 0,
+      unsubmitted: 0,
+    });
     expect(getLatest).toHaveBeenCalledTimes(2);
     expect(retrySubmit.mock.calls[0][0][0].items.map((entry: ProductionSubmissionItem) => [
       entry.skuId,

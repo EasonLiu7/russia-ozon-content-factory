@@ -27,8 +27,8 @@ export interface ProductionDraft {
 }
 
 export interface SkuAttribute {
-  name: string;
-  value: string;
+  name_zh: string;
+  value_zh: string;
 }
 
 export interface ProductSku {

@@ -5,6 +5,7 @@ import type {
 } from "./types";
 
 export interface BatchSubmissionGroup {
+  groupNumber: number;
   idempotencyKey: string;
   items: readonly ProductionSubmissionItem[];
 }
@@ -12,14 +13,29 @@ export interface BatchSubmissionGroup {
 export interface BatchSubmissionCounts {
   succeeded: number;
   failed: number;
+  ambiguous: number;
   unsubmitted: number;
+}
+
+export interface AmbiguousSubmissionGroup {
+  group: BatchSubmissionGroup;
+  resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION";
+}
+
+export interface FailedSubmissionGroup {
+  groupNumber: number;
+  itemCount: number;
+  reason: "REQUEST_REJECTED";
 }
 
 export interface BatchSubmissionResult {
   counts: BatchSubmissionCounts;
+  ambiguousGroups: readonly AmbiguousSubmissionGroup[];
+  failedGroups: readonly FailedSubmissionGroup[];
   failedItems: readonly ProductionSubmissionItem[];
   failureResults: readonly BatchProductionItemResponse[];
   succeededSkuIds: readonly string[];
+  unsubmittedGroups: readonly BatchSubmissionGroup[];
 }
 
 type SubmitGroup = (
@@ -38,6 +54,7 @@ export function buildBatchSubmissionGroups(
   const groups: BatchSubmissionGroup[] = [];
   for (let offset = 0; offset < items.length; offset += 100) {
     groups.push({
+      groupNumber: groups.length + 1,
       idempotencyKey: keyFactory(),
       items: items.slice(offset, offset + 100),
     });
@@ -66,11 +83,15 @@ export async function runBatchSubmission(
   const counts: BatchSubmissionCounts = {
     succeeded: 0,
     failed: 0,
+    ambiguous: 0,
     unsubmitted: 0,
   };
+  const ambiguousGroups: AmbiguousSubmissionGroup[] = [];
+  const failedGroups: FailedSubmissionGroup[] = [];
   const failedItems: ProductionSubmissionItem[] = [];
   const failureResults: BatchProductionItemResponse[] = [];
   const succeededSkuIds: string[] = [];
+  let unsubmittedGroups: readonly BatchSubmissionGroup[] = [];
 
   for (let groupIndex = 0; groupIndex < groups.length; groupIndex += 1) {
     const group = groups[groupIndex];
@@ -81,19 +102,37 @@ export async function runBatchSubmission(
       if (!isAmbiguousNetworkFailure(firstError) || signal?.aborted) {
         counts.failed += group.items.length;
         failedItems.push(...group.items);
-        counts.unsubmitted += groups
-          .slice(groupIndex + 1)
+        failedGroups.push({
+          groupNumber: group.groupNumber,
+          itemCount: group.items.length,
+          reason: "REQUEST_REJECTED",
+        });
+        unsubmittedGroups = groups.slice(groupIndex + 1);
+        counts.unsubmitted += unsubmittedGroups
           .reduce((total, pending) => total + pending.items.length, 0);
         break;
       }
       try {
         // The payload and key are intentionally identical because the first result is unknown.
         response = await submitGroup(group, signal);
-      } catch {
-        counts.failed += group.items.length;
-        failedItems.push(...group.items);
-        counts.unsubmitted += groups
-          .slice(groupIndex + 1)
+      } catch (secondError) {
+        if (isAmbiguousNetworkFailure(secondError) && !signal?.aborted) {
+          counts.ambiguous += group.items.length;
+          ambiguousGroups.push({
+            group,
+            resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
+          });
+        } else {
+          counts.failed += group.items.length;
+          failedItems.push(...group.items);
+          failedGroups.push({
+            groupNumber: group.groupNumber,
+            itemCount: group.items.length,
+            reason: "REQUEST_REJECTED",
+          });
+        }
+        unsubmittedGroups = groups.slice(groupIndex + 1);
+        counts.unsubmitted += unsubmittedGroups
           .reduce((total, pending) => total + pending.items.length, 0);
         break;
       }
@@ -116,7 +155,15 @@ export async function runBatchSubmission(
     }
   }
 
-  return { counts, failedItems, failureResults, succeededSkuIds };
+  return {
+    counts,
+    ambiguousGroups,
+    failedGroups,
+    failedItems,
+    failureResults,
+    succeededSkuIds,
+    unsubmittedGroups,
+  };
 }
 
 export async function retryFailedSubmissionItems(
