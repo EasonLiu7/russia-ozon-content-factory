@@ -90,6 +90,7 @@ frontend_image="guangxu-erp-frontend:${git_sha}"
 docker run --rm --network host \
   --env STAGING_ADMIN_EMAIL \
   --env STAGING_ADMIN_PASSWORD \
+  --volume "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro" \
   --workdir /app \
   "${frontend_image}" \
   sh -euc '

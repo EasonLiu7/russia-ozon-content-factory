@@ -46,6 +46,7 @@ def test_staging_acceptance_script_is_bounded_and_secret_safe() -> None:
         "^[0-9a-f]{12,40}$",
         ":latest",
         'export GIT_SHA="${git_sha}"',
+        "${project_dir}/backend/tests/fixtures/imports:/backend/tests/fixtures/imports:ro",
         "STAGING_ADMIN_PASSWORD",
         "npm run e2e:staging",
         "STAGING_ACCEPTANCE_PASS",
