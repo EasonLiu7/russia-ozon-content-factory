@@ -54,7 +54,14 @@ cleanup_verify_resources() {
 
 backend_run() {
   if [[ "${mode}" == "hostinger" ]]; then
-    docker run --rm "${backend_verify_image}" "$@"
+    docker run --rm \
+      -v "${project_root}:/workspace:ro" \
+      -w /workspace/backend \
+      -e UV_PROJECT_ENVIRONMENT=/app/.venv \
+      -e UV_NO_SYNC=1 \
+      -e PYTHONDONTWRITEBYTECODE=1 \
+      -e COVERAGE_FILE=/tmp/.coverage \
+      "${backend_verify_image}" "$@"
   else
     "$@"
   fi
@@ -142,12 +149,12 @@ run_stage BACKEND_LOCK backend_run uv lock --check
 run_stage BACKEND_RUFF backend_run uv run ruff check app tests
 run_stage BACKEND_MYPY backend_run uv run mypy app
 run_stage BACKEND_TESTS backend_run uv run pytest \
-  --cov=app/accounts \
-  --cov=app/audit \
-  --cov=app/storage \
-  --cov=app/catalog \
-  --cov=app/imports \
-  --cov=app/production \
+  --cov=app/modules/accounts \
+  --cov=app/modules/audit \
+  --cov=app/modules/storage \
+  --cov=app/modules/catalog \
+  --cov=app/modules/imports \
+  --cov=app/modules/production \
   --cov-branch \
   --cov-report=term-missing \
   --cov-fail-under=90

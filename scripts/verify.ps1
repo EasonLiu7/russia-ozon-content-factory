@@ -42,12 +42,12 @@ try {
     Invoke-Stage "BACKEND_MYPY" { & uv run mypy app }
     Invoke-Stage "BACKEND_TESTS" {
         & uv run pytest `
-            --cov=app/accounts `
-            --cov=app/audit `
-            --cov=app/storage `
-            --cov=app/catalog `
-            --cov=app/imports `
-            --cov=app/production `
+            --cov=app/modules/accounts `
+            --cov=app/modules/audit `
+            --cov=app/modules/storage `
+            --cov=app/modules/catalog `
+            --cov=app/modules/imports `
+            --cov=app/modules/production `
             --cov-branch `
             --cov-report=term-missing `
             --cov-fail-under=90

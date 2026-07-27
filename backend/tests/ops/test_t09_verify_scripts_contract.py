@@ -20,7 +20,7 @@ BASH_GATE = PROJECT_ROOT / "scripts" / "verify.sh"
                 "uv lock --check",
                 "ruff check",
                 "mypy app",
-                "--cov=app/accounts",
+                "--cov=app/modules/accounts",
                 "--cov-branch",
                 "--cov-fail-under=90",
                 "npm ci --no-audit",
@@ -41,7 +41,7 @@ BASH_GATE = PROJECT_ROOT / "scripts" / "verify.sh"
                 "uv lock --check",
                 "ruff check",
                 "mypy app",
-                "--cov=app/accounts",
+                "--cov=app/modules/accounts",
                 "--cov-branch",
                 "--cov-fail-under=90",
                 "npm ci --no-audit",
@@ -94,6 +94,8 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
         "compose.staging.yaml",
         "cleanup_verify_resources",
         "status_history",
+        ":/workspace:ro",
+        "UV_PROJECT_ENVIRONMENT=/app/.venv",
     ):
         assert token in source
     assert "cleanup_verify_resources\n  trap cleanup_verify_resources EXIT" in source
