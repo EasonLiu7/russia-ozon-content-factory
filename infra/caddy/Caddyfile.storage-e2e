@@ -31,7 +31,10 @@
         respond "" 403
     }
 
-    @allowed_upload header Origin http://127.0.0.1:18080
+    @allowed_upload {
+        method PUT
+        header Origin http://127.0.0.1:18080
+    }
     handle @allowed_upload {
         header Access-Control-Allow-Origin "http://127.0.0.1:18080"
         header Access-Control-Expose-Headers "ETag"

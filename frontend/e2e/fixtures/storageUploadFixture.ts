@@ -16,15 +16,70 @@ type BrowserResult = {
   body?: Record<string, unknown>;
 };
 
+type StorageE2EWindow = typeof window & {
+  __storageE2eConsole?: string[];
+  __storageE2eSerializeConsoleValue?: (value: unknown) => string;
+};
+
+export function installConsoleSerializerInBrowser(): void {
+  const safeString = (value: unknown): string => {
+    try {
+      return String(value);
+    } catch {
+      return "[unserializable]";
+    }
+  };
+  const serialize = (
+    value: unknown,
+    ancestors: Set<object> = new Set<object>(),
+  ): string => {
+    if (
+      value === null
+      || typeof value === "string"
+      || typeof value === "number"
+      || typeof value === "boolean"
+      || typeof value === "bigint"
+      || typeof value === "undefined"
+      || typeof value === "symbol"
+      || typeof value === "function"
+    ) {
+      return safeString(value);
+    }
+    if (ancestors.has(value)) {
+      return `[Circular:${safeString(value)}]`;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(value);
+    let keys: string[];
+    try {
+      keys = Object.getOwnPropertyNames(value).sort();
+    } catch {
+      return safeString(value);
+    }
+    const entries = keys.map((key) => {
+      try {
+        return `${key}:${serialize((value as Record<string, unknown>)[key], nextAncestors)}`;
+      } catch (error) {
+        return `${key}:[Thrown:${safeString(error)}]`;
+      }
+    });
+    return `{${entries.join(",")}}`;
+  };
+  (window as StorageE2EWindow).__storageE2eSerializeConsoleValue = serialize;
+}
+
 export async function installApplicationConsoleCapture(page: Page): Promise<void> {
+  await page.addInitScript(installConsoleSerializerInBrowser);
   await page.addInitScript(() => {
-    const state = window as typeof window & { __storageE2eConsole?: string[] };
+    const state = window as StorageE2EWindow;
     state.__storageE2eConsole = [];
     for (const method of ["debug", "error", "info", "log", "warn"] as const) {
       const original = console[method].bind(console);
       console[method] = (...values: unknown[]) => {
         state.__storageE2eConsole?.push(
-          values.map((value) => (typeof value === "string" ? value : "[non-string]")).join(" "),
+          values
+            .map((value) => state.__storageE2eSerializeConsoleValue?.(value) ?? String(value))
+            .join(" "),
         );
         original(...values);
       };

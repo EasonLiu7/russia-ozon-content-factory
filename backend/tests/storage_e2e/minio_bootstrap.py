@@ -50,17 +50,30 @@ def bootstrap() -> None:
         if _error_status(error) != 404:
             raise
         client.create_bucket(Bucket=bucket)
+    configure_bucket_cors(
+        client,
+        bucket=bucket,
+        configuration=build_cors_configuration(app_origin),
+        allow_proxy_fallback=os.environ.get("STORAGE_E2E_CORS_PROXY_FALLBACK") == "1",
+    )
+
+
+def configure_bucket_cors(
+    client: Any,
+    *,
+    bucket: str,
+    configuration: dict[str, object],
+    allow_proxy_fallback: bool,
+) -> None:
     try:
         client.put_bucket_cors(
             Bucket=bucket,
-            CORSConfiguration=build_cors_configuration(app_origin),
+            CORSConfiguration=configuration,
         )
     except ClientError as error:
-        if not (
-            _error_code(error) == "NotImplemented"
-            and os.environ.get("STORAGE_E2E_CORS_PROXY_FALLBACK") == "1"
-        ):
-            raise
+        if _error_code(error) == "NotImplemented" and allow_proxy_fallback:
+            return
+        raise
 
 
 def _required_environment(name: str) -> str:

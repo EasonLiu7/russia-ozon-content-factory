@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(
     os.environ.get("STORAGE_E2E_PROJECT_ROOT", Path(__file__).resolve().parents[2])
 )
 COMPOSE_PATH = PROJECT_ROOT / "compose.storage-e2e.yaml"
+CADDY_PATH = PROJECT_ROOT / "infra" / "caddy" / "Caddyfile.storage-e2e"
 
 
 def _compose() -> dict[str, object]:
@@ -62,3 +63,21 @@ def test_storage_e2e_contract_uses_fixed_origins_endpoints_and_ttl() -> None:
         "127.0.0.1:19000:19000",
     ]
     assert "ports" not in minio
+
+
+def test_caddy_upload_contract_requires_exact_put_origin_and_headers() -> None:
+    caddyfile = CADDY_PATH.read_text(encoding="utf-8")
+    upload_matcher = caddyfile.split("@allowed_upload {", 1)[1].split("}", 1)[0]
+    preflight_matcher = caddyfile.split("@allowed_preflight {", 1)[1].split("}", 1)[0]
+
+    assert "method PUT" in upload_matcher
+    assert "header Origin http://127.0.0.1:18080" in upload_matcher
+    assert "header Origin http://127.0.0.1:18080" in preflight_matcher
+    assert "header Access-Control-Request-Method PUT" in preflight_matcher
+    assert (
+        r"(?i)^content-type,\s*if-none-match,\s*x-amz-checksum-sha256$"
+        in preflight_matcher
+    )
+    assert 'Access-Control-Allow-Origin "*"' not in caddyfile
+    assert 'Access-Control-Allow-Methods "*"' not in caddyfile
+    assert 'Access-Control-Allow-Headers "*"' not in caddyfile

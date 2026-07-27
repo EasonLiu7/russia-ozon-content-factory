@@ -64,7 +64,8 @@
       },
       "volumes": [
         "./compose.storage-e2e.yaml:/workspace/compose.storage-e2e.yaml:ro",
-        "./infra/caddy/Caddyfile.storage-e2e:/workspace/infra/caddy/Caddyfile.storage-e2e:ro"
+        "./infra/caddy/Caddyfile.storage-e2e:/workspace/infra/caddy/Caddyfile.storage-e2e:ro",
+        "./scripts/验证-T08-真实存储门禁.sh:/workspace/scripts/验证-T08-真实存储门禁.sh:ro"
       ],
       "depends_on": {"minio-init": {"condition": "service_completed_successfully"}},
       "healthcheck": {
