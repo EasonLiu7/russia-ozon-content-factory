@@ -639,17 +639,31 @@ restore_verify() {
     expected="$(manifest_value "${manifest}" "postgres.table_counts.${table}")"
     actual="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
       "SELECT count(*) FROM ${table}")"
-    [[ "${actual}" == "${expected}" ]]
+    [[ "${actual}" == "${expected}" ]] || {
+      echo "RESTORE_COUNT_MISMATCH table=${table} expected=${expected} actual=${actual}" >&2
+      return 1
+    }
   done
   actual="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
     "SELECT count(*) FROM pg_constraint WHERE conname IN ('uq_capture_snapshots_account_platform_supplier_product','uq_production_config_commands_account_key')")"
-  (( actual >= 2 ))
+  (( actual >= 2 )) || {
+    echo "RESTORE_CONSTRAINT_MISMATCH expected_at_least=2 actual=${actual}" >&2
+    return 1
+  }
   restored_objects="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
     sh -euc 'find /data -type f | wc -l')"
   restored_bytes="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
     sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
-  [[ "${restored_objects}" == "$(manifest_value "${manifest}" minio.object_count)" ]]
-  [[ "${restored_bytes}" == "$(manifest_value "${manifest}" minio.content_bytes)" ]]
+  expected="$(manifest_value "${manifest}" minio.object_count)"
+  [[ "${restored_objects}" == "${expected}" ]] || {
+    echo "RESTORE_OBJECT_COUNT_MISMATCH expected=${expected} actual=${restored_objects}" >&2
+    return 1
+  }
+  expected="$(manifest_value "${manifest}" minio.content_bytes)"
+  [[ "${restored_bytes}" == "${expected}" ]] || {
+    echo "RESTORE_OBJECT_BYTES_MISMATCH expected=${expected} actual=${restored_bytes}" >&2
+    return 1
+  }
   echo "RESTORE_STAGE=metadata-verified"
 
   docker exec -i "${backend_container}" uv run python - <<'PY'
