@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:storage": "playwright test e2e/storage-upload.real.spec.ts --project=storage-chromium",
     "lint": "tsc --noEmit --pretty false"
   },
   "dependencies": {

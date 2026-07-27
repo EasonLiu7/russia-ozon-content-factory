@@ -1,0 +1,119 @@
+{
+  "name": "ozon-t08-storage-e2e",
+  "services": {
+    "minio": {
+      "image": "minio/minio:RELEASE.2025-04-22T22-12-26Z",
+      "command": ["server", "/data"],
+      "environment": {
+        "MINIO_ROOT_USER": "${STORAGE_E2E_MINIO_USER:?set runtime user}",
+        "MINIO_ROOT_PASSWORD": "${STORAGE_E2E_MINIO_PASSWORD:?set runtime password}"
+      },
+      "volumes": ["storage-e2e-minio-data:/data"],
+      "healthcheck": {
+        "test": ["CMD", "mc", "ready", "local"],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 30
+      },
+      "restart": "no"
+    },
+    "minio-init": {
+      "image": "${STORAGE_E2E_BACKEND_IMAGE:-ozon-content-factory-backend:t08-storage-e2e}",
+      "build": {"context": "./backend", "target": "test"},
+      "command": ["uv", "run", "python", "-m", "tests.storage_e2e.minio_bootstrap"],
+      "environment": {
+        "APP_ORIGIN": "http://127.0.0.1:18080",
+        "S3_ENDPOINT_URL": "http://minio:9000",
+        "S3_BUCKET": "ozon-t08-storage-e2e",
+        "S3_REGION": "us-east-1",
+        "S3_ACCESS_KEY_ID": "${STORAGE_E2E_MINIO_USER:?set runtime user}",
+        "S3_SECRET_ACCESS_KEY": "${STORAGE_E2E_MINIO_PASSWORD:?set runtime password}",
+        "STORAGE_E2E_CORS_PROXY_FALLBACK": "1"
+      },
+      "depends_on": {"minio": {"condition": "service_healthy"}},
+      "restart": "no"
+    },
+    "backend": {
+      "image": "${STORAGE_E2E_BACKEND_IMAGE:-ozon-content-factory-backend:t08-storage-e2e}",
+      "build": {"context": "./backend", "target": "test"},
+      "command": [
+        "uv",
+        "run",
+        "uvicorn",
+        "tests.storage_e2e.app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000"
+      ],
+      "environment": {
+        "APP_ENV": "test",
+        "APP_ORIGIN": "http://127.0.0.1:18080",
+        "DATABASE_URL": "sqlite+pysqlite:///:memory:",
+        "REDIS_URL": "redis://127.0.0.1:1/0",
+        "SESSION_COOKIE_SECURE": "false",
+        "S3_ENDPOINT_URL": "http://minio:9000",
+        "S3_PUBLIC_ENDPOINT_URL": "http://127.0.0.1:19000",
+        "S3_PRESIGN_SECONDS": "3",
+        "S3_BUCKET": "ozon-t08-storage-e2e",
+        "S3_REGION": "us-east-1",
+        "S3_ACCESS_KEY_ID": "${STORAGE_E2E_MINIO_USER:?set runtime user}",
+        "S3_SECRET_ACCESS_KEY": "${STORAGE_E2E_MINIO_PASSWORD:?set runtime password}",
+        "STORAGE_E2E_CONTROL_TOKEN": "${STORAGE_E2E_CONTROL_TOKEN:?set runtime token}",
+        "STORAGE_E2E_PROJECT_ROOT": "/workspace"
+      },
+      "volumes": [
+        "./compose.storage-e2e.yaml:/workspace/compose.storage-e2e.yaml:ro",
+        "./infra/caddy/Caddyfile.storage-e2e:/workspace/infra/caddy/Caddyfile.storage-e2e:ro"
+      ],
+      "depends_on": {"minio-init": {"condition": "service_completed_successfully"}},
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 30
+      },
+      "restart": "no"
+    },
+    "frontend": {
+      "image": "${STORAGE_E2E_FRONTEND_IMAGE:-ozon-content-factory-frontend:t08-storage-e2e}",
+      "build": {"context": "./frontend"},
+      "command": ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"],
+      "environment": {},
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "interval": "2s",
+        "timeout": "2s",
+        "retries": 30
+      },
+      "restart": "no"
+    },
+    "caddy": {
+      "image": "caddy:2.10.0-alpine",
+      "ports": [
+        "127.0.0.1:18080:18080",
+        "127.0.0.1:18081:18081",
+        "127.0.0.1:19000:19000"
+      ],
+      "volumes": [
+        "./infra/caddy/Caddyfile.storage-e2e:/etc/caddy/Caddyfile:ro"
+      ],
+      "depends_on": {
+        "backend": {"condition": "service_healthy"},
+        "frontend": {"condition": "service_healthy"}
+      },
+      "restart": "no"
+    }
+  },
+  "volumes": {"storage-e2e-minio-data": {}}
+}
