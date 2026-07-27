@@ -1,0 +1,88 @@
+import { ApiError } from "./errors";
+
+type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+const URL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
+
+export type ApiRequestOptions = Omit<RequestInit, "body"> & {
+  json?: unknown;
+};
+
+type StructuredError = {
+  code: string;
+  message: string;
+};
+
+function isStructuredError(value: unknown): value is StructuredError {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.code === "string" && typeof candidate.message === "string";
+}
+
+function ensureRelativePath(path: string) {
+  if (
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path.includes("\\") ||
+    URL_CONTROL_CHARACTERS.test(path)
+  ) {
+    throw new Error("API 路径必须是站内绝对路径");
+  }
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return undefined;
+  }
+
+  return response.json();
+}
+
+export class ApiClient {
+  constructor(
+    private readonly fetcher: Fetcher = (input, init) => globalThis.fetch(input, init),
+  ) {}
+
+  async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+    ensureRelativePath(path);
+
+    const { headers: providedHeaders, json, ...requestOptions } = options;
+    const headers = new Headers(providedHeaders);
+    let body: BodyInit | undefined;
+    if (json !== undefined) {
+      headers.set("Content-Type", "application/json");
+      body = JSON.stringify(json);
+    }
+
+    const response = await this.fetcher(path, {
+      ...requestOptions,
+      body,
+      credentials: "include",
+      headers,
+    });
+
+    if (!response.ok) {
+      const payload = await readJson(response);
+      const error = isStructuredError(payload)
+        ? payload
+        : { code: "REQUEST_FAILED", message: "请求失败，请稍后重试" };
+      throw new ApiError({
+        code: error.code,
+        message: error.message,
+        requestId: response.headers.get("X-Request-ID"),
+        status: response.status,
+      });
+    }
+
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    return (await readJson(response)) as T;
+  }
+}
+
+export const apiClient = new ApiClient();
