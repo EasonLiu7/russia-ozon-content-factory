@@ -462,6 +462,60 @@ wait_container_health() {
   return 1
 }
 
+wait_postgres_ready() {
+  local container="$1"
+  local attempt
+  for attempt in $(seq 1 60); do
+    if docker exec "${container}" pg_isready -U guangxu -d guangxu_staging >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Temporary PostgreSQL did not become ready." >&2
+  return 1
+}
+
+wait_minio_ready() {
+  local container="$1"
+  local attempt
+  for attempt in $(seq 1 60); do
+    if docker exec "${container}" mc ready local >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Temporary MinIO did not become ready." >&2
+  return 1
+}
+
+wait_redis_ready() {
+  local container="$1"
+  local attempt
+  for attempt in $(seq 1 60); do
+    if docker exec "${container}" redis-cli ping 2>/dev/null | grep -Fxq PONG; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Temporary Redis did not become ready." >&2
+  return 1
+}
+
+wait_backend_ready() {
+  local container="$1"
+  local attempt
+  for attempt in $(seq 1 60); do
+    if docker exec "${container}" python -c \
+      "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)" \
+      >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Temporary backend did not become ready." >&2
+  return 1
+}
+
 cleanup_restore_resources() {
   local prefix="$1"
   [[ "${prefix}" =~ ^guangxu-t09-restore-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$ ]] || {
@@ -510,7 +564,7 @@ restore_verify() {
   minio_container="${prefix}-minio"
   redis_container="${prefix}-redis"
   backend_container="${prefix}-backend"
-  trap 'cleanup_restore_resources "${prefix}"' EXIT
+  trap "cleanup_restore_resources '${prefix}'" EXIT
 
   docker network create "${network}" >/dev/null
   docker volume create "${postgres_volume}" >/dev/null
@@ -524,7 +578,7 @@ restore_verify() {
     --env POSTGRES_PASSWORD=restore-only \
     --volume "${postgres_volume}:/var/lib/postgresql/data" \
     postgres:16.9-alpine >/dev/null
-  wait_container_health "${postgres_container}"
+  wait_postgres_ready "${postgres_container}"
   docker exec -i "${postgres_container}" pg_restore \
     --username guangxu \
     --dbname guangxu_staging <"${source}/postgres.dump"
@@ -544,13 +598,13 @@ restore_verify() {
     --volume "${project_name}_runtime-secrets:/run/runtime:ro" \
     minio/minio:RELEASE.2025-04-22T22-12-26Z \
     server /data --console-address :9001 >/dev/null
-  wait_container_health "${minio_container}"
+  wait_minio_ready "${minio_container}"
   docker run -d \
     --name "${redis_container}" \
     --network "${network}" \
     --network-alias redis \
     redis:7.4.2-alpine redis-server --appendonly yes >/dev/null
-  wait_container_health "${redis_container}"
+  wait_redis_ready "${redis_container}"
 
   backend_ref="$(manifest_value "${manifest}" app_images.backend.ref)"
   docker image inspect "${backend_ref}" >/dev/null
@@ -570,7 +624,7 @@ restore_verify() {
     --entrypoint /bin/sh \
     "${backend_ref}" \
     -euc 'export S3_ACCESS_KEY_ID="$(cat /run/runtime/minio_user)"; export S3_SECRET_ACCESS_KEY="$(cat /run/runtime/minio_password)"; exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000' >/dev/null
-  wait_container_health "${backend_container}"
+  wait_backend_ready "${backend_container}"
 
   alembic_head="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
     'SELECT version_num FROM alembic_version')"
