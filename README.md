@@ -7,7 +7,7 @@
 - 风险等级：L3
 - 总体设计：已批准
 - 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T07` 均已验收；`P0-S01-T08` 已完成技术验证并进入“已验证待验收”
+- 当前门禁：`P0-S01-T01` 至 `P0-S01-T08` 均已验收；T09 尚未登记或实施
 - 当前分支：`codex/p0-s01-t08`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
@@ -54,7 +54,7 @@
 1. [x] `P0-S01-T07` final fix round 2 已补齐严格整数输入、完整资料不足原因响应和 batch item status；后端全量 `750 passed, 90 skipped`。
 2. [x] 修复后的整分支最终复审为规格符合性 PASS、代码质量 PASS，阻塞项和非阻塞项均为零。
 3. [x] 用户已于 2026-07-27 书面验收 T07，并批准 T08 书面规格与 ADR-0004。
-4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `193 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
+4. [x] T08 十六个工作包已完成；后端 `808 passed, 93 skipped`，前端 `194 passed`，受控 Chromium 3 项与真实存储 Chromium 5 项通过。
 5. [x] 本机 `http://127.0.0.1:8080` 提供仅回环地址、合成测试数据的可操作同源预览。
 
-`P0-S01-T01` 至 `P0-S01-T07` 已全部验收。T08 当前等待用户在本地预览完成业务验收；用户验收前不合并、不推送、不进入 T09，不部署生产域名，也不向 Ozon 写入数据。
+`P0-S01-T01` 至 `P0-S01-T08` 已全部验收。T08 已推送至独立分支并通过 PR 合并进入基线后方可登记 T09；当前仍不部署生产域名，也不向 Ozon 写入数据。
