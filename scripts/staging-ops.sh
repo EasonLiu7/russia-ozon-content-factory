@@ -23,6 +23,7 @@ verify_rollback=0
 previous_sha=""
 candidate_sha=""
 backup_resume_needed=0
+rollback_forward_needed=0
 
 usage() {
   cat <<'EOF'
@@ -745,6 +746,17 @@ wait_staging_health() {
   return 1
 }
 
+restore_candidate_after_rollback() {
+  [[ "${rollback_forward_needed}" == "1" ]] || return 0
+  set +e
+  echo "Rollback exercise interrupted; restoring candidate ${candidate_sha}." >&2
+  GIT_SHA="${candidate_sha}" compose up -d --no-build --pull never --no-deps \
+    backend worker scheduler frontend caddy >/dev/null
+  wait_staging_health
+  rollback_forward_needed=0
+  set -e
+}
+
 rollback() {
   local before_products after_products current_ref
   require_root
@@ -760,7 +772,9 @@ rollback() {
   done
   before_products="$(database_count source_products)"
 
-  GIT_SHA="${previous_sha}" compose up -d --no-build --pull never \
+  rollback_forward_needed=1
+  trap restore_candidate_after_rollback EXIT
+  GIT_SHA="${previous_sha}" compose up -d --no-build --pull never --no-deps \
     backend worker scheduler frontend caddy >/dev/null
   wait_staging_health
   current_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-backend-1")"
@@ -768,13 +782,15 @@ rollback() {
   [[ "$(compose exec -T postgres psql -U guangxu -d guangxu_staging -Atc \
     'SELECT version_num FROM alembic_version')" == "0008_sku_production_configs" ]]
 
-  GIT_SHA="${candidate_sha}" compose up -d --no-build --pull never \
+  GIT_SHA="${candidate_sha}" compose up -d --no-build --pull never --no-deps \
     backend worker scheduler frontend caddy >/dev/null
   wait_staging_health
   current_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-backend-1")"
   [[ "${current_ref}" == "guangxu-erp-backend:${candidate_sha}" ]]
   after_products="$(database_count source_products)"
   [[ "${after_products}" == "${before_products}" ]]
+  rollback_forward_needed=0
+  trap - EXIT
   echo "ROLLBACK_VERIFY_PASS previous=${previous_sha} candidate=${candidate_sha} products=${after_products}"
 }
 

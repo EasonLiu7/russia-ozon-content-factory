@@ -37,6 +37,9 @@ def test_recovery_commands_are_bounded_and_leave_no_temporary_resources() -> Non
         "RESTORE_VERIFY_PASS",
         "ROLLBACK_VERIFY_PASS",
         "CLEANUP_VERIFY_PASS",
+        "--no-deps",
+        "rollback_forward_needed",
+        "restore_candidate_after_rollback",
     ):
         assert token in source
 
