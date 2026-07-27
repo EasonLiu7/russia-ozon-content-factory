@@ -4,6 +4,7 @@ set -euo pipefail
 readonly project_name="guangxu-erp-p0-s01-staging"
 readonly project_dir="/opt/guangxu-erp/p0-s01-staging"
 readonly backup_dir="/var/backups/guangxu-erp/p0-s01-staging"
+readonly compose_dir="/docker/guangxu-erp-p0-s01-staging"
 readonly staging_subnet="172.31.90.0/24"
 readonly app_listener="127.0.0.1:18080"
 readonly upload_listener="127.0.0.1:19000"
@@ -17,6 +18,11 @@ dry_run=0
 ssh_port=""
 console_recovery_confirmed=0
 authorized_key_file=""
+requested_project=""
+verify_rollback=0
+previous_sha=""
+candidate_sha=""
+backup_resume_needed=0
 
 usage() {
   cat <<'EOF'
@@ -25,11 +31,33 @@ Usage:
   staging-ops.sh host-apply --ssh-port PORT --confirm-console-recovery --authorized-key-file PATH [--dry-run]
   staging-ops.sh host-verify --ssh-port PORT [--dry-run]
   staging-ops.sh host-rollback --ssh-port PORT --confirm-console-recovery [--dry-run]
+  staging-ops.sh backup --project guangxu-erp-p0-s01-staging
+  staging-ops.sh restore-verify --project guangxu-erp-p0-s01-staging
+  staging-ops.sh rollback --project guangxu-erp-p0-s01-staging --previous-sha SHA --candidate-sha SHA --verify
+  staging-ops.sh cleanup-verify --project guangxu-erp-p0-s01-staging
 
 The project is fixed to /opt/guangxu-erp/p0-s01-staging and
 /var/backups/guangxu-erp/p0-s01-staging. Ports are fixed to
 127.0.0.1:18080 and 127.0.0.1:19000. Disk thresholds are 80% stop and 90% halt.
 EOF
+}
+
+require_project() {
+  [[ "${requested_project}" == "${project_name}" ]] || {
+    echo "--project must equal ${project_name}." >&2
+    return 1
+  }
+  [[ -f "${compose_dir}/docker-compose.yml" ]] || {
+    echo "Hostinger Compose project is unavailable at the approved path." >&2
+    return 1
+  }
+}
+
+compose() {
+  docker compose \
+    --project-name "${project_name}" \
+    --file "${compose_dir}/docker-compose.yml" \
+    "$@"
 }
 
 run() {
@@ -240,6 +268,429 @@ host_rollback() {
   echo "HOST_ROLLBACK_COMPLETE"
 }
 
+database_count() {
+  local table="$1"
+  case "${table}" in
+    accounts|source_products|skus|capture_snapshots|import_jobs|sku_production_configs|audit_events) ;;
+    *)
+      echo "Unexpected table requested for backup metadata." >&2
+      return 1
+      ;;
+  esac
+  compose exec -T postgres psql \
+    --username guangxu \
+    --dbname guangxu_staging \
+    --tuples-only \
+    --no-align \
+    --command "SELECT count(*) FROM ${table}"
+}
+
+resume_backup_services() {
+  if [[ "${backup_resume_needed}" == "1" ]]; then
+    compose start worker scheduler caddy >/dev/null
+    backup_resume_needed=0
+  fi
+}
+
+retain_three_complete_backups() {
+  local candidate resolved
+  local -a complete_backups=()
+  mapfile -t complete_backups < <(
+    find "${backup_dir}" -mindepth 1 -maxdepth 1 -type d \
+      -name 't09-backup-*' -exec test -f '{}/manifest.json' ';' -print |
+      sort -r
+  )
+  if (( ${#complete_backups[@]} <= 3 )); then
+    return
+  fi
+  for candidate in "${complete_backups[@]:3}"; do
+    resolved="$(realpath -e "${candidate}")"
+    [[ "${resolved}" == "${backup_dir}"/t09-backup-* ]] || {
+      echo "Refusing to remove a backup outside the approved directory." >&2
+      return 1
+    }
+    [[ "$(basename "${resolved}")" =~ ^t09-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$ ]] || {
+      echo "Refusing to remove a backup with an unexpected name." >&2
+      return 1
+    }
+    find "${resolved}" -depth -delete
+  done
+}
+
+backup() {
+  local run_id destination created_at git_sha alembic_head compose_sha
+  local backend_ref frontend_ref backend_id frontend_id postgres_sha postgres_bytes
+  local minio_sha minio_bytes object_count content_bytes
+  local accounts_count products_count skus_count snapshots_count imports_count configs_count audits_count
+
+  require_root
+  require_project
+  disk_guard
+  require_command sha256sum
+  require_command python3
+  install -d -o root -g root -m 0700 "${backup_dir}"
+
+  run_id="t09-backup-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+  destination="${backup_dir}/${run_id}"
+  [[ "${destination}" == "${backup_dir}"/t09-backup-* ]]
+  install -d -o root -g root -m 0700 "${destination}"
+
+  backend_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-backend-1")"
+  frontend_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-frontend-1")"
+  git_sha="${backend_ref##*:}"
+  [[ "${git_sha}" =~ ^[0-9a-f]{40}$ ]]
+  [[ "${frontend_ref}" == "guangxu-erp-frontend:${git_sha}" ]]
+  backend_id="$(docker image inspect --format '{{.Id}}' "${backend_ref}")"
+  frontend_id="$(docker image inspect --format '{{.Id}}' "${frontend_ref}")"
+  backend_id="${backend_id#sha256:}"
+  frontend_id="${frontend_id#sha256:}"
+  [[ "${backend_id}" =~ ^[0-9a-f]{64}$ ]]
+  [[ "${frontend_id}" =~ ^[0-9a-f]{64}$ ]]
+  compose_sha="$(sha256sum "${compose_dir}/docker-compose.yml" | awk '{print $1}')"
+  alembic_head="$(compose exec -T postgres psql -U guangxu -d guangxu_staging -Atc \
+    'SELECT version_num FROM alembic_version')"
+
+  compose stop caddy scheduler worker >/dev/null
+  backup_resume_needed=1
+  trap resume_backup_services EXIT
+
+  compose exec -T postgres pg_dump \
+    --username guangxu \
+    --dbname guangxu_staging \
+    --format custom >"${destination}/postgres.dump"
+
+  docker run --rm \
+    --volume "${project_name}_minio-data:/data:ro" \
+    --volume "${destination}:/backup" \
+    alpine:3.22.1 \
+    tar -C /data -czf /backup/minio-data.tar.gz .
+
+  accounts_count="$(database_count accounts)"
+  products_count="$(database_count source_products)"
+  skus_count="$(database_count skus)"
+  snapshots_count="$(database_count capture_snapshots)"
+  imports_count="$(database_count import_jobs)"
+  configs_count="$(database_count sku_production_configs)"
+  audits_count="$(database_count audit_events)"
+  object_count="$(docker run --rm --volume "${project_name}_minio-data:/data:ro" alpine:3.22.1 \
+    sh -euc 'find /data -type f | wc -l')"
+  content_bytes="$(docker run --rm --volume "${project_name}_minio-data:/data:ro" alpine:3.22.1 \
+    sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
+  postgres_sha="$(sha256sum "${destination}/postgres.dump" | awk '{print $1}')"
+  postgres_bytes="$(stat -c '%s' "${destination}/postgres.dump")"
+  minio_sha="$(sha256sum "${destination}/minio-data.tar.gz" | awk '{print $1}')"
+  minio_bytes="$(stat -c '%s' "${destination}/minio-data.tar.gz")"
+  created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  cat >"${destination}/manifest.json.tmp" <<EOF
+{
+  "schema_version": "1.0",
+  "run_id": "${run_id}",
+  "created_at": "${created_at}",
+  "status": "complete",
+  "project": "${project_name}",
+  "git_sha": "${git_sha}",
+  "alembic_head": "${alembic_head}",
+  "compose_sha256": "${compose_sha}",
+  "app_images": {
+    "backend": {"ref": "${backend_ref}", "image_id": "${backend_id}"},
+    "frontend": {"ref": "${frontend_ref}", "image_id": "${frontend_id}"}
+  },
+  "postgres": {
+    "filename": "postgres.dump",
+    "format": "custom",
+    "byte_size": ${postgres_bytes},
+    "sha256": "${postgres_sha}",
+    "table_counts": {
+      "accounts": ${accounts_count},
+      "source_products": ${products_count},
+      "skus": ${skus_count},
+      "capture_snapshots": ${snapshots_count},
+      "import_jobs": ${imports_count},
+      "sku_production_configs": ${configs_count},
+      "audit_events": ${audits_count}
+    }
+  },
+  "minio": {
+    "filename": "minio-data.tar.gz",
+    "byte_size": ${minio_bytes},
+    "sha256": "${minio_sha}",
+    "object_count": ${object_count},
+    "content_bytes": ${content_bytes}
+  }
+}
+EOF
+  python3 -m json.tool "${destination}/manifest.json.tmp" >/dev/null
+  chmod 0600 "${destination}/postgres.dump" "${destination}/minio-data.tar.gz" \
+    "${destination}/manifest.json.tmp"
+  mv "${destination}/manifest.json.tmp" "${destination}/manifest.json"
+  resume_backup_services
+  trap - EXIT
+  retain_three_complete_backups
+  echo "BACKUP_PASS run=${run_id} postgres_sha=${postgres_sha} minio_sha=${minio_sha}"
+}
+
+manifest_value() {
+  local manifest="$1"
+  local path="$2"
+  python3 - "${manifest}" "${path}" <<'PY'
+import json
+import sys
+
+value = json.load(open(sys.argv[1], encoding="utf-8"))
+for part in sys.argv[2].split("."):
+    value = value[part]
+print(value)
+PY
+}
+
+wait_container_health() {
+  local container="$1"
+  local service_healthy=""
+  local attempt
+  for attempt in $(seq 1 60); do
+    service_healthy="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${container}")"
+    if [[ "${service_healthy}" == "healthy" || "${service_healthy}" == "running" ]]; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Container did not become healthy: ${container}" >&2
+  return 1
+}
+
+cleanup_restore_resources() {
+  local prefix="$1"
+  [[ "${prefix}" =~ ^guangxu-t09-restore-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$ ]] || {
+    echo "Refusing cleanup for an unexpected restore prefix." >&2
+    return 1
+  }
+  docker rm -f \
+    "${prefix}-backend" \
+    "${prefix}-redis" \
+    "${prefix}-minio" \
+    "${prefix}-postgres" >/dev/null 2>&1 || true
+  docker volume rm \
+    "${prefix}-minio" \
+    "${prefix}-postgres" >/dev/null 2>&1 || true
+  docker network rm "${prefix}" >/dev/null 2>&1 || true
+}
+
+restore_verify() {
+  local source manifest run_id prefix network postgres_volume minio_volume
+  local postgres_container minio_container redis_container backend_container
+  local postgres_sha minio_sha expected actual backend_ref alembic_head
+  local minio_user minio_password restored_objects restored_bytes
+
+  require_root
+  require_project
+  require_command python3
+  source="$(find "${backup_dir}" -mindepth 1 -maxdepth 1 -type d \
+    -name 't09-backup-*' -exec test -f '{}/manifest.json' ';' -print | sort -r | head -n 1)"
+  [[ -n "${source}" ]]
+  source="$(realpath -e "${source}")"
+  [[ "${source}" == "${backup_dir}"/t09-backup-* ]]
+  manifest="${source}/manifest.json"
+  [[ "$(manifest_value "${manifest}" status)" == "complete" ]]
+  [[ "$(manifest_value "${manifest}" project)" == "${project_name}" ]]
+  postgres_sha="$(manifest_value "${manifest}" postgres.sha256)"
+  minio_sha="$(manifest_value "${manifest}" minio.sha256)"
+  [[ "$(sha256sum "${source}/postgres.dump" | awk '{print $1}')" == "${postgres_sha}" ]]
+  [[ "$(sha256sum "${source}/minio-data.tar.gz" | awk '{print $1}')" == "${minio_sha}" ]]
+
+  run_id="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+  prefix="guangxu-t09-restore-${run_id}"
+  network="${prefix}"
+  postgres_volume="${prefix}-postgres"
+  minio_volume="${prefix}-minio"
+  postgres_container="${prefix}-postgres"
+  minio_container="${prefix}-minio"
+  redis_container="${prefix}-redis"
+  backend_container="${prefix}-backend"
+  trap 'cleanup_restore_resources "${prefix}"' EXIT
+
+  docker network create "${network}" >/dev/null
+  docker volume create "${postgres_volume}" >/dev/null
+  docker volume create "${minio_volume}" >/dev/null
+  docker run -d \
+    --name "${postgres_container}" \
+    --network "${network}" \
+    --network-alias postgres \
+    --env POSTGRES_DB=guangxu_staging \
+    --env POSTGRES_USER=guangxu \
+    --env POSTGRES_PASSWORD=restore-only \
+    --volume "${postgres_volume}:/var/lib/postgresql/data" \
+    postgres:16.9-alpine >/dev/null
+  wait_container_health "${postgres_container}"
+  docker exec -i "${postgres_container}" pg_restore \
+    --username guangxu \
+    --dbname guangxu_staging <"${source}/postgres.dump"
+
+  docker run --rm \
+    --volume "${minio_volume}:/data" \
+    --volume "${source}:/backup:ro" \
+    alpine:3.22.1 \
+    tar -C /data -xzf /backup/minio-data.tar.gz
+  docker run -d \
+    --name "${minio_container}" \
+    --network "${network}" \
+    --network-alias minio \
+    --env MINIO_ROOT_USER_FILE=/run/runtime/minio_user \
+    --env MINIO_ROOT_PASSWORD_FILE=/run/runtime/minio_password \
+    --volume "${minio_volume}:/data" \
+    --volume "${project_name}_runtime-secrets:/run/runtime:ro" \
+    minio/minio:RELEASE.2025-04-22T22-12-26Z \
+    server /data --console-address :9001 >/dev/null
+  wait_container_health "${minio_container}"
+  docker run -d \
+    --name "${redis_container}" \
+    --network "${network}" \
+    --network-alias redis \
+    redis:7.4.2-alpine redis-server --appendonly yes >/dev/null
+  wait_container_health "${redis_container}"
+
+  backend_ref="$(manifest_value "${manifest}" app_images.backend.ref)"
+  docker image inspect "${backend_ref}" >/dev/null
+  docker run -d \
+    --name "${backend_container}" \
+    --network "${network}" \
+    --network-alias backend \
+    --env APP_ENV=staging \
+    --env APP_ORIGIN=http://127.0.0.1:18080 \
+    --env SESSION_COOKIE_SECURE=false \
+    --env DATABASE_URL=postgresql+psycopg://guangxu:restore-only@postgres:5432/guangxu_staging \
+    --env REDIS_URL=redis://redis:6379/0 \
+    --env S3_ENDPOINT_URL=http://minio:9000 \
+    --env S3_PUBLIC_ENDPOINT_URL=http://127.0.0.1:19000 \
+    --env S3_BUCKET=guangxu-erp-p0-s01-staging \
+    --volume "${project_name}_runtime-secrets:/run/runtime:ro" \
+    --entrypoint /bin/sh \
+    "${backend_ref}" \
+    -euc 'export S3_ACCESS_KEY_ID="$(cat /run/runtime/minio_user)"; export S3_SECRET_ACCESS_KEY="$(cat /run/runtime/minio_password)"; exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000' >/dev/null
+  wait_container_health "${backend_container}"
+
+  alembic_head="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
+    'SELECT version_num FROM alembic_version')"
+  [[ "${alembic_head}" == "$(manifest_value "${manifest}" alembic_head)" ]]
+  for table in accounts source_products skus capture_snapshots import_jobs sku_production_configs audit_events; do
+    expected="$(manifest_value "${manifest}" "postgres.table_counts.${table}")"
+    actual="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
+      "SELECT count(*) FROM ${table}")"
+    [[ "${actual}" == "${expected}" ]]
+  done
+  actual="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
+    "SELECT count(*) FROM pg_constraint WHERE conname IN ('uq_capture_snapshots_account_platform_supplier_product','uq_production_config_commands_account_key')")"
+  (( actual >= 2 ))
+  restored_objects="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
+    sh -euc 'find /data -type f | wc -l')"
+  restored_bytes="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
+    sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
+  [[ "${restored_objects}" == "$(manifest_value "${manifest}" minio.object_count)" ]]
+  [[ "${restored_bytes}" == "$(manifest_value "${manifest}" minio.content_bytes)" ]]
+
+  docker exec -i "${backend_container}" uv run python - <<'PY'
+import http.cookiejar
+import json
+import urllib.request
+from pathlib import Path
+
+base = "http://127.0.0.1:8000"
+origin = "http://127.0.0.1:18080"
+password = Path("/run/runtime/admin_password").read_text(encoding="utf-8").strip()
+cookies = http.cookiejar.CookieJar()
+client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+login = urllib.request.Request(
+    f"{base}/api/v1/auth/login",
+    data=json.dumps({"email": "staging-owner@example.invalid", "password": password}).encode(),
+    headers={"Content-Type": "application/json", "Origin": origin},
+    method="POST",
+)
+with client.open(login, timeout=10) as response:
+    assert response.status == 204
+with client.open(f"{base}/api/v1/auth/me", timeout=10) as response:
+    assert json.load(response)["email"] == "staging-owner@example.invalid"
+with client.open(f"{base}/api/v1/imports?limit=100", timeout=10) as response:
+    imports = json.load(response)["items"]
+    assert imports and any(item["status"] == "SUCCEEDED" for item in imports)
+with client.open(f"{base}/api/v1/audit-events?limit=100", timeout=10) as response:
+    assert json.load(response)["items"]
+print(f"RESTORE_API_READ_PASS imports={len(imports)}")
+PY
+
+  cleanup_restore_resources "${prefix}"
+  trap - EXIT
+  echo "RESTORE_VERIFY_PASS backup=$(basename "${source}")"
+}
+
+wait_staging_health() {
+  local attempt
+  for attempt in $(seq 1 60); do
+    if curl --fail --silent http://127.0.0.1:18080/api/v1/health >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Staging health check did not recover." >&2
+  return 1
+}
+
+rollback() {
+  local before_products after_products current_ref
+  require_root
+  require_project
+  [[ "${verify_rollback}" == "1" ]] || {
+    echo "--verify is required for the rollback exercise." >&2
+    return 1
+  }
+  [[ "${previous_sha}" =~ ^[0-9a-f]{40}$ ]]
+  [[ "${candidate_sha}" =~ ^[0-9a-f]{40}$ ]]
+  for sha in "${previous_sha}" "${candidate_sha}"; do
+    docker image inspect "guangxu-erp-backend:${sha}" "guangxu-erp-frontend:${sha}" >/dev/null
+  done
+  before_products="$(database_count source_products)"
+
+  GIT_SHA="${previous_sha}" compose up -d --no-build --pull never \
+    backend worker scheduler frontend caddy >/dev/null
+  wait_staging_health
+  current_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-backend-1")"
+  [[ "${current_ref}" == "guangxu-erp-backend:${previous_sha}" ]]
+  [[ "$(compose exec -T postgres psql -U guangxu -d guangxu_staging -Atc \
+    'SELECT version_num FROM alembic_version')" == "0008_sku_production_configs" ]]
+
+  GIT_SHA="${candidate_sha}" compose up -d --no-build --pull never \
+    backend worker scheduler frontend caddy >/dev/null
+  wait_staging_health
+  current_ref="$(docker inspect --format '{{.Config.Image}}' "${project_name}-backend-1")"
+  [[ "${current_ref}" == "guangxu-erp-backend:${candidate_sha}" ]]
+  after_products="$(database_count source_products)"
+  [[ "${after_products}" == "${before_products}" ]]
+  echo "ROLLBACK_VERIFY_PASS previous=${previous_sha} candidate=${candidate_sha} products=${after_products}"
+}
+
+cleanup_verify() {
+  local residual=""
+  require_project
+  residual="$(
+    {
+      docker ps -a --format '{{.Names}}'
+      docker network ls --format '{{.Name}}'
+      docker volume ls --format '{{.Name}}'
+    } | grep '^guangxu-t09-restore-' || true
+  )"
+  [[ -z "${residual}" ]] || {
+    echo "Temporary restore resources remain." >&2
+    echo "${residual}" >&2
+    return 1
+  }
+  if find "${backup_dir}" -mindepth 1 -maxdepth 1 -type d \
+    -name 't09-backup-*' ! -exec test -f '{}/manifest.json' ';' -print -quit |
+    grep -q .; then
+    echo "An incomplete backup directory remains." >&2
+    return 1
+  fi
+  echo "CLEANUP_VERIFY_PASS project=${project_name}"
+}
+
 if [[ "${STAGING_OPS_SOURCE_ONLY:-0}" == "1" ]]; then
   return 0 2>/dev/null || exit 0
 fi
@@ -264,6 +715,22 @@ while [[ $# -gt 0 ]]; do
       console_recovery_confirmed=1
       shift
       ;;
+    --project)
+      requested_project="${2:?--project requires a value}"
+      shift 2
+      ;;
+    --verify)
+      verify_rollback=1
+      shift
+      ;;
+    --previous-sha)
+      previous_sha="${2:?--previous-sha requires a value}"
+      shift 2
+      ;;
+    --candidate-sha)
+      candidate_sha="${2:?--candidate-sha requires a value}"
+      shift 2
+      ;;
     --dry-run)
       dry_run=1
       shift
@@ -281,6 +748,10 @@ case "${subcommand}" in
   host-apply) host_apply ;;
   host-verify) host_verify ;;
   host-rollback) host_rollback ;;
+  backup) backup ;;
+  restore-verify) restore_verify ;;
+  rollback) rollback ;;
+  cleanup-verify) cleanup_verify ;;
   *)
     usage
     exit 2
