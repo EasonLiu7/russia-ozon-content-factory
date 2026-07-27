@@ -3,19 +3,13 @@ import { Outlet, Route, Routes } from "react-router-dom";
 
 import { LoginPage } from "@/features/auth/LoginPage";
 import type { AuthenticatedUser } from "@/features/auth/types";
+import { ImportListPage } from "@/features/imports/ImportListPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
 import { AppShell } from "./AppShell";
+import { IMPORTS_ROUTE } from "./navigation";
 import { sessionQueryKey } from "./queryClient";
 import { RequireSession } from "./RequireSession";
-
-function ImportsRoute() {
-  return (
-    <main>
-      <h1>资料导入</h1>
-    </main>
-  );
-}
 
 function ProductSkusRoute() {
   return (
@@ -42,7 +36,7 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireSession />}>
         <Route element={<ProtectedAppShell />}>
-          <Route path="/imports" element={<ImportsRoute />} />
+          <Route path={IMPORTS_ROUTE} element={<ImportListPage />} />
           <Route
             path="/products/:productId/skus"
             element={<ProductSkusRoute />}

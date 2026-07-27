@@ -76,8 +76,55 @@ export interface ImportJobResponse {
   updated_at: string;
 }
 
+export interface ImportJobListItem {
+  id: string;
+  status: ImportJobStatus;
+  supplier_product_id: string;
+  title_zh: string;
+  declared_asset_count: number;
+  declared_sku_count: number;
+  snapshot_id: string | null;
+  source_product_id: string | null;
+  retry_count: number;
+  next_retry_at: string | null;
+  error_code: string | null;
+  last_error_request_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ImportJobListPage {
+  items: readonly ImportJobListItem[];
+  next_cursor: string | null;
+}
+
 interface RequestSignal {
   signal?: AbortSignal;
+}
+
+export interface ListImportsInput extends RequestSignal {
+  cursor?: string | null;
+  limit?: number;
+  status?: ImportJobStatus | null;
+}
+
+export async function listImports({
+  cursor = null,
+  limit = 20,
+  signal,
+  status = null,
+}: ListImportsInput = {}): Promise<ImportJobListPage> {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (cursor) {
+    query.set("cursor", cursor);
+  }
+  if (status) {
+    query.set("status", status);
+  }
+  return apiClient.request<ImportJobListPage>(
+    `/api/v1/imports?${query.toString()}`,
+    { signal },
+  );
 }
 
 export interface CreateUploadBatchInput extends RequestSignal {

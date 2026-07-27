@@ -75,6 +75,8 @@ export type ResolvedNavigationGroup = Omit<NavigationGroup, "items"> & {
   items: ResolvedNavigationItem[];
 };
 
+export const IMPORTS_ROUTE = "/imports";
+
 type ItemOptions = Omit<
   NavigationItem,
   | "availability"
@@ -125,7 +127,7 @@ export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
       item("supply-chain", "imports", "采集任务", ClipboardList, {
         availability: "AVAILABLE",
         requiredCapabilities: ["import:create"],
-        route: "/imports",
+        route: IMPORTS_ROUTE,
       }),
       item("supply-chain", "source-products", "1688 商品库", PackageSearch),
       item("supply-chain", "suppliers", "供应商管理", UsersRound),

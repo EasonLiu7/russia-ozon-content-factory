@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 
+const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+
 function installMatchMedia() {
   vi.stubGlobal(
     "matchMedia",
@@ -63,6 +65,19 @@ describe("App", () => {
   });
 
   it("protects the imports route with the existing session endpoint", async () => {
+    installMatchMedia();
+    vi.stubGlobal(
+      "getComputedStyle",
+      vi.fn((element: Element) => nativeGetComputedStyle(element)),
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const fetcher = vi.fn(async () =>
       Response.json({
         account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
