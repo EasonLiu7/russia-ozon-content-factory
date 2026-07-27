@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT_PATH = PROJECT_ROOT / "scripts" / "run-t09-staging-acceptance.sh"
+FIXTURE_PATH = PROJECT_ROOT / "frontend" / "e2e" / "fixtures" / "stagingAcceptanceFixture.ts"
+SPEC_PATH = PROJECT_ROOT / "frontend" / "e2e" / "staging-flow.spec.ts"
+PLAYWRIGHT_CONFIG = PROJECT_ROOT / "frontend" / "playwright.config.ts"
+PACKAGE_JSON = PROJECT_ROOT / "frontend" / "package.json"
+
+
+def test_staging_acceptance_script_is_bounded_and_secret_safe() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    for token in (
+        "set -euo pipefail",
+        "--project",
+        "--app-url",
+        "--upload-url",
+        "--git-sha",
+        "guangxu-erp-p0-s01-staging",
+        "http://127.0.0.1:18080",
+        "http://127.0.0.1:19000",
+        "^[0-9a-f]{12,40}$",
+        ":latest",
+        "STAGING_ADMIN_PASSWORD",
+        "npm run e2e:staging",
+        "STAGING_ACCEPTANCE_PASS",
+    ):
+        assert token in source
+    assert "echo ${STAGING_ADMIN_PASSWORD}" not in source
+    assert "rm -rf" not in source
+
+
+def test_real_browser_spec_covers_the_approved_business_flow() -> None:
+    fixture = FIXTURE_PATH.read_text(encoding="utf-8")
+    spec = SPEC_PATH.read_text(encoding="utf-8")
+    config = PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
+    package = PACKAGE_JSON.read_text(encoding="utf-8")
+
+    assert "multi_sku_product.json" in fixture
+    assert "missing_dimensions.json" in fixture
+    for token in (
+        "@staging",
+        "当前业务空间",
+        "俄罗斯 / Ozon",
+        "新建导入",
+        "选择清单 JSON",
+        "选择素材文件",
+        "开始导入",
+        "SUCCEEDED",
+        "production-config",
+        "IDEMPOTENCY_KEY_REUSED",
+        "SKU_CONFIG_VERSION_CONFLICT",
+        "SKU_CONFIG_DIMENSION_EVIDENCE_REQUIRED",
+        "audit-events",
+        "localStorage.length",
+        "sessionStorage.length",
+    ):
+        assert token in spec
+    assert "staging-chromium" in config
+    assert "http://127.0.0.1:18080" in config
+    assert '"e2e:staging"' in package

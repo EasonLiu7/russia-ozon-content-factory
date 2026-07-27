@@ -48,6 +48,7 @@ def test_staging_allows_only_the_approved_loopback_http_endpoints() -> None:
 
     assert settings.app_env is AppEnv.STAGING
     assert settings.session_cookie_secure is False
+    assert settings.session_cookie_samesite == "strict"
     assert str(settings.app_origin) == "http://127.0.0.1:18080/"
     assert str(settings.s3_public_endpoint_url) == "http://127.0.0.1:19000/"
 

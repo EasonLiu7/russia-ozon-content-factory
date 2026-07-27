@@ -154,6 +154,10 @@ class Settings(BaseSettings):
         return "__Host-ozon_session" if self.app_env is AppEnv.PRODUCTION else "ozon_session"
 
     @property
+    def session_cookie_samesite(self) -> str:
+        return "strict" if self.app_env is AppEnv.STAGING else "lax"
+
+    @property
     def trusted_proxy_networks(self) -> tuple[IPv4Network | IPv6Network, ...]:
         if not self.trusted_proxy_cidrs:
             return ()

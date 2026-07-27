@@ -126,6 +126,7 @@ Match User ${tunnel_user}
     AllowAgentForwarding no
     PermitTTY no
     PasswordAuthentication no
+    ForceCommand /usr/sbin/nologin
 EOF
   run install -o root -g root -m 0644 "${temporary}" "${ssh_dropin}"
   rm -f -- "${temporary}"
@@ -202,6 +203,7 @@ host_verify() {
   fi
   grep -Fq "PermitOpen 127.0.0.1:18080 127.0.0.1:19000" "${ssh_dropin}"
   grep -Fq "AllowTcpForwarding local" "${ssh_dropin}"
+  grep -Fq "ForceCommand /usr/sbin/nologin" "${ssh_dropin}"
   grep -Fq "PermitTTY no" "${ssh_dropin}"
   sshd -t
   ufw status | grep -Fq "${ssh_port}/tcp"

@@ -33,6 +33,7 @@ def test_host_script_has_explicit_safe_subcommands_and_guards() -> None:
     assert "usermod -aG docker" not in source
     assert "PermitOpen 127.0.0.1:18080 127.0.0.1:19000" in source
     assert "AllowTcpForwarding local" in source
+    assert "ForceCommand /usr/sbin/nologin" in source
     assert "PermitTTY no" in source
     assert "2G" in source
     assert "vm.swappiness=10" in source

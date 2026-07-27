@@ -1,46 +1,259 @@
 name: guangxu-erp-p0-s01-staging
 
-x-staging-environment: &staging-environment
-  APP_ENV: staging
-  APP_ORIGIN: http://127.0.0.1:18080
-  SESSION_TTL_SECONDS: "43200"
-  SESSION_COOKIE_SECURE: "false"
-  TRUSTED_PROXY_CIDRS: 172.31.90.10/32
-  S3_ENDPOINT_URL: http://minio:9000
-  S3_PUBLIC_ENDPOINT_URL: http://127.0.0.1:19000
-  S3_PRESIGN_SECONDS: "900"
+x-backend-runtime: &backend-runtime
+  image: guangxu-erp-backend:${GIT_SHA:?set at least 12-character GIT_SHA}
+  build:
+    context: /opt/guangxu-erp/p0-s01-staging/backend
+  environment: &backend-environment
+    APP_ENV: staging
+    APP_ORIGIN: http://127.0.0.1:18080
+    SESSION_TTL_SECONDS: "43200"
+    SESSION_COOKIE_SECURE: "false"
+    TRUSTED_PROXY_CIDRS: 172.31.90.10/32
+    REDIS_URL: redis://redis:6379/0
+    S3_ENDPOINT_URL: http://minio:9000
+    S3_PUBLIC_ENDPOINT_URL: http://127.0.0.1:19000
+    S3_PRESIGN_SECONDS: "900"
+    S3_BUCKET: guangxu-erp-p0-s01-staging
+    S3_REGION: us-east-1
+    IMPORT_TASK_SOFT_TIME_LIMIT_SECONDS: "240"
+    IMPORT_TASK_TIME_LIMIT_SECONDS: "300"
+    IMPORT_PROCESSING_LEASE_SECONDS: "360"
+    IMPORT_OUTBOX_LEASE_SECONDS: "60"
+    IMPORT_OUTBOX_BATCH_SIZE: "50"
+  volumes:
+    - runtime-secrets:/run/runtime:ro
+
+x-backend-shell: &backend-shell
+  - /bin/sh
+  - -euc
+  - |
+    postgres_password="$$(cat /run/runtime/postgres_password)"
+    export DATABASE_URL="postgresql+psycopg://guangxu:$${postgres_password}@postgres:5432/guangxu_staging"
+    export S3_ACCESS_KEY_ID="$$(cat /run/runtime/minio_user)"
+    export S3_SECRET_ACCESS_KEY="$$(cat /run/runtime/minio_password)"
+    exec "$$@"
+  - --
 
 services:
-  backend:
-    image: guangxu-erp-backend:${GIT_SHA:?set at least 12-character GIT_SHA}
+  secrets-init:
+    image: alpine:3.22.1
+    command:
+      - /bin/sh
+      - -euc
+      - |
+        umask 077
+        create_hex_secret() {
+          target="$$1"
+          bytes="$$2"
+          if [ ! -s "$${target}" ]; then
+            head -c "$${bytes}" /dev/urandom | od -An -tx1 | tr -d ' \n' >"$${target}"
+          fi
+        }
+        create_hex_secret /run/runtime/postgres_password 24
+        create_hex_secret /run/runtime/minio_user 12
+        create_hex_secret /run/runtime/minio_password 32
+        create_hex_secret /run/runtime/admin_password 24
+        chmod 0600 /run/runtime/*
+    volumes:
+      - runtime-secrets:/run/runtime
+    restart: "no"
+
+  postgres:
+    image: postgres:16.9-alpine
     environment:
-      <<: *staging-environment
+      POSTGRES_DB: guangxu_staging
+      POSTGRES_USER: guangxu
+      POSTGRES_PASSWORD_FILE: /run/runtime/postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guangxu -d guangxu_staging"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER_FILE: /run/runtime/minio_user
+      MINIO_ROOT_PASSWORD_FILE: /run/runtime/minio_password
+    volumes:
+      - minio-data:/data
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend-runtime
+    entrypoint: *backend-shell
+    # Exact migration command: uv run alembic upgrade head
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  minio-init:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    entrypoint:
+      - /bin/sh
+      - -euc
+    command:
+      - |
+        user="$$(cat /run/runtime/minio_user)"
+        password="$$(cat /run/runtime/minio_password)"
+        mc alias set staging http://minio:9000 "$${user}" "$${password}" >/dev/null
+        mc mb --ignore-existing staging/guangxu-erp-p0-s01-staging >/dev/null
+    volumes:
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  bootstrap-owner:
+    <<: *backend-runtime
+    entrypoint: *backend-shell
+    command:
+      - /bin/sh
+      - -euc
+      - |
+        password="$$(cat /run/runtime/admin_password)"
+        printf '%s\n%s\n' "$${password}" "$${password}" |
+          uv run python -m app.cli create-owner --email staging-owner@example.invalid
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  backend:
+    <<: *backend-runtime
+    entrypoint: *backend-shell
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      bootstrap-owner:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
 
   worker:
-    image: guangxu-erp-backend:${GIT_SHA:?set at least 12-character GIT_SHA}
-    environment:
-      <<: *staging-environment
+    <<: *backend-runtime
+    entrypoint: *backend-shell
+    command:
+      - uv
+      - run
+      - celery
+      - --app
+      - app.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --queues
+      - imports
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
   scheduler:
-    image: guangxu-erp-backend:${GIT_SHA:?set at least 12-character GIT_SHA}
-    environment:
-      <<: *staging-environment
+    <<: *backend-runtime
+    entrypoint: *backend-shell
+    command:
+      - uv
+      - run
+      - celery
+      - --app
+      - app.celery_app:celery_app
+      - beat
+      - --loglevel=INFO
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     image: guangxu-erp-frontend:${GIT_SHA:?set at least 12-character GIT_SHA}
+    build:
+      context: /opt/guangxu-erp/p0-s01-staging/frontend
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:5173/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
 
   caddy:
-    ports: !override
+    image: caddy:2.10.0-alpine
+    ports:
       - "127.0.0.1:18080:18080"
       - "127.0.0.1:19000:19000"
-    volumes: !override
-      - ./infra/caddy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
+    volumes:
+      - /opt/guangxu-erp/p0-s01-staging/infra/caddy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
     networks:
       default:
         ipv4_address: 172.31.90.10
+    restart: unless-stopped
 
 networks:
   default:
     ipam:
-      config: !override
+      config:
         - subnet: 172.31.90.0/24
+
+volumes:
+  runtime-secrets:
+  postgres-data:
+  redis-data:
+  minio-data:
