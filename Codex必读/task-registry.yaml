@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 38,
-  "current_stage_id": "P0-S01",
-  "current_main_task_id": "P0-S01-T09",
+  "revision": 39,
+  "current_stage_id": "P0-S02",
+  "current_main_task_id": "P0-S02-T01",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -159,6 +159,17 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T19:18:00Z", "evidence": "git:26fc611; WP01-WP05 实施及证据归档完成" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-27T19:19:00Z", "evidence": "hostinger:T09_VERIFY_PASS; chromium:t09-20260727T191533Z-9934; backup/restore/rollback/cleanup PASS" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-27T19:43:47Z", "evidence": "user:验收通过; final verified source git:9b93f0a; GitHub evidence branch git:fa316f1" }
+      ]
+    },
+    {
+      "id": "P0-S02-T01",
+      "parent_id": "P0-S02",
+      "plan_path": null,
+      "acceptance_path": null,
+      "status": "草拟中",
+      "status_updated_at": "2026-07-27T20:29:06Z",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-27T20:29:06Z", "evidence": "user:正式登记并设计 P0-S02；从已冻结标签 P0-S01 建立 codex/p0-s02，设计范围先承接事实证据化与俄语文本，不进入图片生成、Ozon 写入或多店铺" }
       ]
     }
   ]
