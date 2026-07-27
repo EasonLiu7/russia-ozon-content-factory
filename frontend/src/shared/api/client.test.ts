@@ -72,6 +72,72 @@ describe("ApiClient", () => {
     });
   });
 
+  it("notifies exactly once for SESSION_INVALID and still rejects with the original ApiError when the handler fails", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json(
+        { code: "SESSION_INVALID", message: "会话无效或已过期" },
+        {
+          status: 401,
+          headers: { "X-Request-ID": "request-session-invalid" },
+        },
+      ),
+    );
+    const client = new ApiClient(fetcher);
+    const handler = vi.fn(() => {
+      throw new Error("navigation failed");
+    });
+    client.registerSessionInvalidHandler(handler);
+
+    const error = await client.request("/api/v1/imports").catch((reason: unknown) => reason);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      code: "SESSION_INVALID",
+      requestId: "request-session-invalid",
+      status: 401,
+    });
+  });
+
+  it.each([
+    [401, "AUTHENTICATION_FAILED"],
+    [403, "CAPABILITY_REQUIRED"],
+  ])("does not notify for status %s with code %s", async (status, code) => {
+    const fetcher = vi.fn(async () =>
+      Response.json({ code, message: "request rejected" }, { status }),
+    );
+    const client = new ApiClient(fetcher);
+    const handler = vi.fn();
+    client.registerSessionInvalidHandler(handler);
+
+    await expect(client.request("/api/v1/imports")).rejects.toBeInstanceOf(ApiError);
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("unregisters only the active session-invalid handler", async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json(
+        { code: "SESSION_INVALID", message: "会话无效或已过期" },
+        { status: 401 },
+      ),
+    );
+    const client = new ApiClient(fetcher);
+    const firstHandler = vi.fn();
+    const secondHandler = vi.fn();
+    const unregisterFirst = client.registerSessionInvalidHandler(firstHandler);
+    const unregisterSecond = client.registerSessionInvalidHandler(secondHandler);
+
+    unregisterFirst();
+    await expect(client.request("/api/v1/imports")).rejects.toBeInstanceOf(ApiError);
+    expect(firstHandler).not.toHaveBeenCalled();
+    expect(secondHandler).toHaveBeenCalledTimes(1);
+
+    unregisterSecond();
+    await expect(client.request("/api/v1/imports")).rejects.toBeInstanceOf(ApiError);
+    expect(secondHandler).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     "https://attacker.example/api",
     "//attacker.example/api",

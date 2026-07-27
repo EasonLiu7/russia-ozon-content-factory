@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, safeReturnTo } from "./RequireSession";
+import { AppProviders } from "./AppProviders";
 
 function CurrentLocation() {
   const location = useLocation();
@@ -12,8 +13,8 @@ function CurrentLocation() {
 
 function renderProtected(route: string, queryClient: QueryClient) {
   render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[route]}>
+    <MemoryRouter initialEntries={[route]}>
+      <AppProviders queryClient={queryClient}>
         <CurrentLocation />
         <Routes>
           <Route path="/login" element={<h1>登录光序 ERP</h1>} />
@@ -21,8 +22,8 @@ function renderProtected(route: string, queryClient: QueryClient) {
             <Route path="/imports" element={<h1>受保护的资料导入</h1>} />
           </Route>
         </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+      </AppProviders>
+    </MemoryRouter>,
   );
 }
 

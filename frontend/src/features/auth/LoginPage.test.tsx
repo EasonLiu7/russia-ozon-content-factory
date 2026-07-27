@@ -17,7 +17,7 @@ function renderLogin(route = "/login") {
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
 
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[route]}>
         <CurrentLocation />
@@ -28,6 +28,8 @@ function renderLogin(route = "/login") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+
+  return { ...view, queryClient };
 }
 
 beforeEach(() => {
@@ -87,6 +89,40 @@ describe("LoginPage", () => {
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(storageWrite).not.toHaveBeenCalled();
+  });
+
+  it("never exposes the submitted password through MutationCache after submit or unmount", async () => {
+    const password = "must-not-enter-mutation-cache";
+    const fetcher = vi.fn(async () =>
+      Response.json(
+        { code: "AUTHENTICATION_FAILED", message: "账号或密码错误" },
+        { status: 401 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const { queryClient, unmount } = renderLogin();
+
+    await userEvent.type(screen.getByLabelText("邮箱"), "owner@example.com");
+    await userEvent.type(screen.getByLabelText("密码"), password);
+    await userEvent.click(screen.getByRole("button", { name: "登录" }));
+
+    expect(await screen.findByText("账号或密码错误")).toBeInTheDocument();
+    expect(screen.getByLabelText("密码")).toHaveValue("");
+    const submittedVariables = queryClient
+      .getMutationCache()
+      .getAll()
+      .map((mutation) => mutation.state.variables);
+    expect(JSON.stringify(submittedVariables)).not.toContain(password);
+
+    unmount();
+    expect(
+      JSON.stringify(
+        queryClient
+          .getMutationCache()
+          .getAll()
+          .map((mutation) => mutation.state.variables),
+      ),
+    ).not.toContain(password);
   });
 
   it("uses only a safe in-app return address after a successful login", async () => {

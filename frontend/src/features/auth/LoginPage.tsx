@@ -1,5 +1,6 @@
 import { Alert, Button, Card, Form, Input, Typography } from "antd";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { safeReturnTo } from "@/app/RequireSession";
@@ -25,16 +26,30 @@ function loginErrorMessage(error: unknown): string {
 }
 
 export function LoginPage() {
+  const [form] = Form.useForm<LoginCredentials>();
+  const [submitting, setSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState<unknown>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const mutation = useMutation({
-    mutationFn: login,
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: sessionQueryKey });
-      navigate(safeReturnTo(searchParams.get("returnTo")), { replace: true });
-    },
-  });
+
+  async function handleLogin(values: LoginCredentials) {
+    setSubmitting(true);
+    setLoginError(null);
+
+    try {
+      await login(values);
+    } catch (error) {
+      setLoginError(error);
+      return;
+    } finally {
+      form.resetFields(["password"]);
+      setSubmitting(false);
+    }
+
+    queryClient.removeQueries({ queryKey: sessionQueryKey });
+    navigate(safeReturnTo(searchParams.get("returnTo")), { replace: true });
+  }
 
   return (
     <main aria-labelledby="login-title">
@@ -43,16 +58,17 @@ export function LoginPage() {
           登录光序 ERP
         </Typography.Title>
         <Typography.Paragraph>当前业务空间：俄罗斯 / Ozon</Typography.Paragraph>
-        {mutation.isError ? (
+        {loginError ? (
           <Alert
             type="error"
             showIcon
-            title={loginErrorMessage(mutation.error)}
+            title={loginErrorMessage(loginError)}
           />
         ) : null}
         <Form<LoginCredentials>
+          form={form}
           layout="vertical"
-          onFinish={(values) => mutation.mutate(values)}
+          onFinish={handleLogin}
         >
           <Form.Item
             label="邮箱"
@@ -71,7 +87,7 @@ export function LoginPage() {
           <Button
             aria-label="登录"
             htmlType="submit"
-            loading={mutation.isPending}
+            loading={submitting}
             type="primary"
           >
             登录

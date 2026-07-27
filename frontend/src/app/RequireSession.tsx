@@ -1,7 +1,7 @@
 import { Alert, Spin } from "antd";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type PropsWithChildren } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import type { PropsWithChildren } from "react";
+import { Outlet } from "react-router-dom";
 
 import { getCurrentUser } from "@/features/auth/api";
 import { ApiError } from "@/shared/api/errors";
@@ -23,12 +23,7 @@ export function safeReturnTo(candidate: string | null | undefined): string {
 }
 
 export function RequireSession({ children }: PropsWithChildren) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [redirecting, setRedirecting] = useState(false);
   const session = useQuery({
-    enabled: !redirecting,
     queryFn: getCurrentUser,
     queryKey: sessionQueryKey,
     retry: false,
@@ -37,26 +32,6 @@ export function RequireSession({ children }: PropsWithChildren) {
     session.error instanceof ApiError &&
     session.error.status === 401 &&
     session.error.code === "SESSION_INVALID";
-  const returnTo = `${location.pathname}${location.search}${location.hash}`;
-
-  useEffect(() => {
-    if (sessionInvalid) {
-      setRedirecting(true);
-    }
-  }, [sessionInvalid]);
-
-  useEffect(() => {
-    if (!redirecting) {
-      return;
-    }
-    queryClient.clear();
-    const search = new URLSearchParams({ returnTo: safeReturnTo(returnTo) });
-    navigate(`/login?${search.toString()}`, { replace: true });
-  }, [navigate, queryClient, redirecting, returnTo]);
-
-  if (redirecting) {
-    return <Spin aria-label="正在返回登录页" />;
-  }
 
   if (session.isPending) {
     return <Spin aria-label="正在验证会话" />;

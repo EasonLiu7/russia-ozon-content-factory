@@ -1,6 +1,7 @@
 import { ApiError } from "./errors";
 
 type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type SessionInvalidHandler = (error: ApiError) => Promise<void> | void;
 const URL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
 export type ApiRequestOptions = Omit<RequestInit, "body"> & {
@@ -42,9 +43,21 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export class ApiClient {
+  private sessionInvalidHandler: SessionInvalidHandler | undefined;
+
   constructor(
     private readonly fetcher: Fetcher = (input, init) => globalThis.fetch(input, init),
   ) {}
+
+  registerSessionInvalidHandler(handler: SessionInvalidHandler): () => void {
+    this.sessionInvalidHandler = handler;
+
+    return () => {
+      if (this.sessionInvalidHandler === handler) {
+        this.sessionInvalidHandler = undefined;
+      }
+    };
+  }
 
   async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     ensureRelativePath(path);
@@ -69,12 +82,22 @@ export class ApiClient {
       const error = isStructuredError(payload)
         ? payload
         : { code: "REQUEST_FAILED", message: "请求失败，请稍后重试" };
-      throw new ApiError({
+      const apiError = new ApiError({
         code: error.code,
         message: error.message,
         requestId: response.headers.get("X-Request-ID"),
         status: response.status,
       });
+
+      if (apiError.status === 401 && apiError.code === "SESSION_INVALID") {
+        try {
+          await this.sessionInvalidHandler?.(apiError);
+        } catch {
+          // The request contract must preserve the original structured API error.
+        }
+      }
+
+      throw apiError;
     }
 
     if (response.status === 204) {
