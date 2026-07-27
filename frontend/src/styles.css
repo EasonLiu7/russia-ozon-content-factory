@@ -327,21 +327,6 @@
 }
 
 @media (max-width: 900px) {
-  .gx-app-shell {
-    grid-template-columns: 68px minmax(0, 1fr);
-  }
-
-  .gx-nav-group__label,
-  .gx-nav-item__label,
-  .gx-nav-item__status {
-    display: none;
-  }
-
-  .gx-nav-item {
-    grid-template-columns: 18px;
-    justify-content: center;
-  }
-
   .gx-header {
     padding: 0 14px;
   }

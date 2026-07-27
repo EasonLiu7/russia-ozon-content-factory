@@ -19,6 +19,8 @@ import {
   type Variants,
 } from "motion/react";
 
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
+
 type MarginType = UseInViewOptions["margin"];
 
 type BlurFadeProps = MotionProps & {
@@ -39,26 +41,6 @@ type BlurFadeProps = MotionProps & {
 
 const getFilter = (value: Variants[string]) =>
   typeof value === "function" ? undefined : value.filter;
-
-function usePrefersReducedMotion() {
-  const [reduceMotion, setReduceMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!media) {
-      return;
-    }
-    const update = () => setReduceMotion(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return reduceMotion;
-}
 
 function useElementInView(
   ref: RefObject<HTMLDivElement | null>,

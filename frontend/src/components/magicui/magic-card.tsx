@@ -6,9 +6,7 @@
  */
 import {
   useCallback,
-  useEffect,
   useRef,
-  useState,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -21,30 +19,12 @@ import {
 
 import { cn } from "@/shared/lib/cn";
 
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
+
 type MagicCardProps = Omit<HTMLMotionProps<"div">, "children"> & {
   children?: ReactNode;
   gradientSize?: number;
 };
-
-function usePrefersReducedMotion() {
-  const [reduceMotion, setReduceMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!media) {
-      return;
-    }
-    const update = () => setReduceMotion(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return reduceMotion;
-}
 
 export function MagicCard({
   children,

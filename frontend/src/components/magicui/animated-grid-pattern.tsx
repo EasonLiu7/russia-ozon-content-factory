@@ -16,6 +16,8 @@ import { motion } from "motion/react";
 
 import { cn } from "@/shared/lib/cn";
 
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
+
 export type AnimatedGridPatternProps = ComponentPropsWithoutRef<"svg"> & {
   width?: number;
   height?: number;
@@ -33,26 +35,6 @@ type Square = {
   iteration: number;
   position: [number, number];
 };
-
-function usePrefersReducedMotion() {
-  const [reduceMotion, setReduceMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!media) {
-      return;
-    }
-    const update = () => setReduceMotion(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return reduceMotion;
-}
 
 export function AnimatedGridPattern({
   width = 40,

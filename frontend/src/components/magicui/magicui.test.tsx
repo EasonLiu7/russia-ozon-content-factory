@@ -88,9 +88,12 @@ describe("Magic UI adaptations", () => {
     );
     const noticePath = join(process.cwd(), "THIRD_PARTY_NOTICES.md");
     const sourceFiles = readdirSync(currentDirectory)
-      .filter((name) => name.endsWith(".tsx") && name !== "magicui.test.tsx")
+      .filter(
+        (name) => name.endsWith(".tsx") && !name.endsWith(".test.tsx"),
+      )
       .sort();
     const notice = readFileSync(noticePath, "utf8");
+    const noticeLines = notice.split(/\r?\n/);
 
     expect(sourceFiles).toEqual([
       "animated-grid-pattern.tsx",
@@ -101,7 +104,8 @@ describe("Magic UI adaptations", () => {
     expect(notice).toContain("https://github.com/magicuidesign/magicui");
     expect(notice).toContain(UPSTREAM_COMMIT);
     expect(notice).toContain("MIT");
-    expect(notice).toContain("Copyright (c) Magic UI contributors");
+    expect(noticeLines).toContain("Copyright (c) Magic UI");
+    expect(notice).not.toContain("Copyright (c) Magic UI contributors");
     for (const upstreamPath of UPSTREAM_PATHS) {
       expect(notice).toContain(upstreamPath);
       const source = readFileSync(

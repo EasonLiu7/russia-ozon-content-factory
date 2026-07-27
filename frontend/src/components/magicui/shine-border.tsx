@@ -5,8 +5,6 @@
  * Upstream path: apps/www/registry/magicui/shine-border.tsx
  */
 import {
-  useEffect,
-  useState,
   type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
@@ -14,31 +12,13 @@ import {
 
 import { cn } from "@/shared/lib/cn";
 
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
+
 type ShineBorderProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
   borderWidth?: number;
   children?: ReactNode;
   duration?: number;
 };
-
-function usePrefersReducedMotion() {
-  const [reduceMotion, setReduceMotion] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!media) {
-      return;
-    }
-    const update = () => setReduceMotion(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return reduceMotion;
-}
 
 export function ShineBorder({
   borderWidth = 1,
