@@ -1,6 +1,7 @@
 from enum import StrEnum
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+from typing import Literal
 from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -154,7 +155,7 @@ class Settings(BaseSettings):
         return "__Host-ozon_session" if self.app_env is AppEnv.PRODUCTION else "ozon_session"
 
     @property
-    def session_cookie_samesite(self) -> str:
+    def session_cookie_samesite(self) -> Literal["lax", "strict"]:
         return "strict" if self.app_env is AppEnv.STAGING else "lax"
 
     @property
