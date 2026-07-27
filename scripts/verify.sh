@@ -61,6 +61,8 @@ backend_run() {
       -e UV_NO_SYNC=1 \
       -e PYTHONDONTWRITEBYTECODE=1 \
       -e COVERAGE_FILE=/tmp/.coverage \
+      -e RUFF_CACHE_DIR=/tmp/ruff-cache \
+      -e MYPY_CACHE_DIR=/tmp/mypy-cache \
       "${backend_verify_image}" "$@"
   else
     "$@"
