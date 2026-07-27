@@ -466,7 +466,9 @@ wait_postgres_ready() {
   local container="$1"
   local attempt
   for attempt in $(seq 1 60); do
-    if docker exec "${container}" pg_isready -U guangxu -d guangxu_staging >/dev/null 2>&1; then
+    if docker exec "${container}" pg_isready -U guangxu -d guangxu_staging >/dev/null 2>&1 &&
+      docker exec "${container}" psql -U guangxu -d guangxu_staging -Atc 'SELECT 1' \
+        2>/dev/null | grep -Fxq 1; then
       return 0
     fi
     sleep 1
