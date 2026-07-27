@@ -27,6 +27,7 @@ def test_recovery_commands_are_bounded_and_leave_no_temporary_resources() -> Non
         "SELECT 1",
         "uq_capture_snapshots_account_source_id",
         "minio-data.tar.gz",
+        "mc du --json",
         "manifest.json",
         "sha256sum",
         "service_healthy",

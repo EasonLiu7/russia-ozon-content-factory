@@ -323,7 +323,7 @@ retain_three_complete_backups() {
 backup() {
   local run_id destination created_at git_sha alembic_head compose_sha
   local backend_ref frontend_ref backend_id frontend_id postgres_sha postgres_bytes
-  local minio_sha minio_bytes object_count content_bytes
+  local minio_sha minio_bytes minio_summary object_count content_bytes
   local accounts_count products_count skus_count snapshots_count imports_count configs_count audits_count
 
   require_root
@@ -375,10 +375,16 @@ backup() {
   imports_count="$(database_count import_jobs)"
   configs_count="$(database_count sku_production_configs)"
   audits_count="$(database_count audit_events)"
-  object_count="$(docker run --rm --volume "${project_name}_minio-data:/data:ro" alpine:3.22.1 \
-    sh -euc 'find /data -type f | wc -l')"
-  content_bytes="$(docker run --rm --volume "${project_name}_minio-data:/data:ro" alpine:3.22.1 \
-    sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
+  minio_summary="$(compose exec -T minio sh -euc '
+    user="$(cat /run/runtime/minio_user)"
+    password="$(cat /run/runtime/minio_password)"
+    mc alias set t09-summary http://127.0.0.1:9000 "${user}" "${password}" >/dev/null
+    mc du --json t09-summary/guangxu-erp-p0-s01-staging
+  ')"
+  object_count="$(printf '%s' "${minio_summary}" | python3 -c \
+    'import json,sys; print(json.load(sys.stdin)["objects"])')"
+  content_bytes="$(printf '%s' "${minio_summary}" | python3 -c \
+    'import json,sys; print(json.load(sys.stdin)["size"])')"
   postgres_sha="$(sha256sum "${destination}/postgres.dump" | awk '{print $1}')"
   postgres_bytes="$(stat -c '%s' "${destination}/postgres.dump")"
   minio_sha="$(sha256sum "${destination}/minio-data.tar.gz" | awk '{print $1}')"
@@ -539,7 +545,7 @@ restore_verify() {
   local source manifest run_id prefix network postgres_volume minio_volume
   local postgres_container minio_container redis_container backend_container
   local postgres_sha minio_sha expected actual backend_ref alembic_head
-  local minio_user minio_password restored_objects restored_bytes
+  local minio_summary restored_objects restored_bytes
 
   require_root
   require_project
@@ -650,10 +656,16 @@ restore_verify() {
     echo "RESTORE_CONSTRAINT_MISMATCH expected_at_least=2 actual=${actual}" >&2
     return 1
   }
-  restored_objects="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
-    sh -euc 'find /data -type f | wc -l')"
-  restored_bytes="$(docker run --rm --volume "${minio_volume}:/data:ro" alpine:3.22.1 \
-    sh -euc "find /data -type f -exec stat -c '%s' '{}' ';' | awk '{total += \$1} END {print total + 0}'")"
+  minio_summary="$(docker exec "${minio_container}" sh -euc '
+    user="$(cat /run/runtime/minio_user)"
+    password="$(cat /run/runtime/minio_password)"
+    mc alias set t09-summary http://127.0.0.1:9000 "${user}" "${password}" >/dev/null
+    mc du --json t09-summary/guangxu-erp-p0-s01-staging
+  ')"
+  restored_objects="$(printf '%s' "${minio_summary}" | python3 -c \
+    'import json,sys; print(json.load(sys.stdin)["objects"])')"
+  restored_bytes="$(printf '%s' "${minio_summary}" | python3 -c \
+    'import json,sys; print(json.load(sys.stdin)["size"])')"
   expected="$(manifest_value "${manifest}" minio.object_count)"
   [[ "${restored_objects}" == "${expected}" ]] || {
     echo "RESTORE_OBJECT_COUNT_MISMATCH expected=${expected} actual=${restored_objects}" >&2
