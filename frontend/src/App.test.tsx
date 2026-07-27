@@ -1,6 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+} from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -39,6 +43,20 @@ function renderApp(route: string) {
   );
 }
 
+function renderAppWithMemoryRouter(route: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[route]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 function authenticatedUser(capabilities: string[]) {
   return {
     account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
@@ -53,6 +71,35 @@ afterEach(() => {
 });
 
 describe("App", () => {
+  it("routes the public root entry through the protected imports landing page", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? new Response(
+            JSON.stringify({
+              code: "SESSION_INVALID",
+              message: "Session is invalid.",
+            }),
+            {
+              headers: { "Content-Type": "application/json" },
+              status: 401,
+            },
+          )
+        : Response.json({}),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderAppWithMemoryRouter("/");
+
+    expect(
+      await screen.findByLabelText("正在返回登录页"),
+    ).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
   it("maps the public login route without probing the session", async () => {
     installMatchMedia();
     const fetcher = vi.fn();

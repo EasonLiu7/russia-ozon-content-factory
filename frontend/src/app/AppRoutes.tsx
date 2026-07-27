@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
-import { Outlet, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import type { AuthenticatedUser } from "@/features/auth/types";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -54,6 +54,7 @@ function ProtectedAppShell() {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path="/" element={<Navigate to={IMPORTS_ROUTE} replace />} />
       <Route
         path="/login"
         element={

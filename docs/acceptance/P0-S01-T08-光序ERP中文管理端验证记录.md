@@ -82,7 +82,7 @@ $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH='C:\Program Files\Google\Chrome\Applica
 npm run test:e2e -- --grep-invert '@real-storage'
 ```
 
-结果：锁定依赖干净安装；离线 high 审计 0；Vitest `193 passed`；类型检查、生产构建通过；受控 Chromium `3 passed, 0 skipped`。受控流程使用本机 Chrome 回退；真实存储门禁没有复用该浏览器，而是在隔离环境安装与 `@playwright/test@1.62.0` 同版本 Chromium。
+结果：锁定依赖干净安装；离线 high 审计 0；Vitest `194 passed`；类型检查、生产构建通过；受控 Chromium `3 passed, 0 skipped`。受控流程使用本机 Chrome 回退；真实存储门禁没有复用该浏览器，而是在隔离环境安装与 `@playwright/test@1.62.0` 同版本 Chromium。
 
 React Router 仍固定 `7.18.1`。公开公告的 high 只影响不稳定 RSC 路径；本项目由 Vite SPA、DOM Router 和禁止 RSC/Framework Server API 的门禁约束。该判断不表述为在线 npm audit 为 0。
 
@@ -106,6 +106,7 @@ git status --short
 ## 4. 本机同源预览
 
 - 地址：`http://127.0.0.1:8080`
+- 根入口：`/` 经既有会话与能力守卫进入 `/imports`；未登录时返回登录页，不再落入站内 404。
 - 绑定：仅 `127.0.0.1`，无公网监听。
 - 组成：当前生产构建前端＋真实 FastAPI 路由＋内存 SQLite＋合成账号、导入、商品、SKU 和审计数据；对象上传使用仅存在于忽略目录和当前进程内的合成存储适配器。
 - 实际 HTTP 冒烟：健康、登录、会话、导入列表、SKU 列表、单项保存、批量保存、陈旧版本 409 和审计读取均通过；响应负向扫描不含对象 key、预签名参数或幂等键。
@@ -128,7 +129,7 @@ git status --short
 | WP13 | 两个实体入口集成测试；处理 Ant 测试 ID 的 jsdom 假冲突 | 防止实体 ID 误用 | 真实查询参数和可见抽屉标题通过 | 后页失败仍可回上一页，缺少专门提示 |
 | WP14 | 系统 Chrome 回退；活动轮询与真实 reduced-motion 输出；补导入动作浏览器覆盖 | 锁定 Chromium 本机下载超时；初版空列表未证明活动轮询 | `3 passed, 0 skipped` | 受控门禁仍依赖显式 Chrome 路径 |
 | WP15 | Hostinger 隔离 Bash 入口；精确 Caddy CORS 回退；同版 Chromium 临时镜像；递归控制台序列化；失败清理强制非零 | 本机无 Docker、VPS 无 PowerShell、固定 MinIO CORS API 不实现、官方镜像标签不存在 | 合同 11、真实 Chromium 5、零残留 | 未来升级 MinIO 后复核原生 CORS |
-| WP16 | 补 `@real-storage` 标签；真实路由/vendor 分包与 500 KiB 预算；修正浏览器标签旧品牌；本机 8080 合成同源预览 | 原受控命令误收集真实存储项目；入口 1.36 MB；质量审查发现 HTML 标题仍残留旧产品名；本机无 Docker/数据库服务 | 受控 E2E 精确 3/3 并锁定“光序 ERP”标题；入口 12.32 kB；预览真实 HTTP 关键路径通过 | 预览是合成数据，不是生产部署 |
+| WP16 | 补 `@real-storage` 标签；真实路由/vendor 分包与 500 KiB 预算；修正浏览器标签旧品牌；本机 8080 合成同源预览；补固定根入口 | 原受控命令误收集真实存储项目；入口 1.36 MB；质量审查发现 HTML 标题仍残留旧产品名；本机无 Docker/数据库服务；最终验收复核发现 `/` 会落入站内 404 | 受控 E2E 精确 3/3 并锁定“光序 ERP”标题；入口 12.32 kB；根入口回归测试与预览现场复核通过 | 预览是合成数据，不是生产部署 |
 
 ## 6. 安全、范围与回滚
 
