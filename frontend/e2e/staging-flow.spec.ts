@@ -75,7 +75,9 @@ async function importFixture(page: Page, fixture: StagingImportFixture) {
   });
   await page.getByLabel("选择素材文件").setInputFiles(fixture.assets);
   await page.getByRole("button", { name: "开始导入" }).click();
-  await expect(page.getByText(fixture.title)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(fixture.title, { exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
   await expect
     .poll(
       async () => {
