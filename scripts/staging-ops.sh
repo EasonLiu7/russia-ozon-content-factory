@@ -287,7 +287,10 @@ database_count() {
 
 resume_backup_services() {
   if [[ "${backup_resume_needed}" == "1" ]]; then
-    compose start worker scheduler caddy >/dev/null
+    docker start \
+      "${project_name}-worker-1" \
+      "${project_name}-scheduler-1" \
+      "${project_name}-caddy-1" >/dev/null
     backup_resume_needed=0
   fi
 }

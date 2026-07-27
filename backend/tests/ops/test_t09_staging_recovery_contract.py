@@ -27,6 +27,7 @@ def test_recovery_commands_are_bounded_and_leave_no_temporary_resources() -> Non
         "manifest.json",
         "sha256sum",
         "service_healthy",
+        "docker start",
         "RESTORE_VERIFY_PASS",
         "ROLLBACK_VERIFY_PASS",
         "CLEANUP_VERIFY_PASS",
