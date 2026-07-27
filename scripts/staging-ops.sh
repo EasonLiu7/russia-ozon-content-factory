@@ -645,7 +645,7 @@ restore_verify() {
     }
   done
   actual="$(docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -Atc \
-    "SELECT count(*) FROM pg_constraint WHERE conname IN ('uq_capture_snapshots_account_platform_supplier_product','uq_production_config_commands_account_key')")"
+    "SELECT count(*) FROM pg_constraint WHERE conname IN ('uq_capture_snapshots_account_source_id','uq_production_config_commands_account_key')")"
   (( actual >= 2 )) || {
     echo "RESTORE_CONSTRAINT_MISMATCH expected_at_least=2 actual=${actual}" >&2
     return 1
