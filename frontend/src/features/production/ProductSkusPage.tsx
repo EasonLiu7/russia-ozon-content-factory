@@ -122,6 +122,27 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     hintVersion: number | null;
     server: ProductSku;
   } | null>(null);
+  const pendingWriteSkuIds = useMemo(() => {
+    const pending = new Set<string>();
+    if (ambiguousSingle) {
+      pending.add(ambiguousSingle.item.skuId);
+    }
+    if (batchResult && batchResult.ambiguousGroups.length > 0) {
+      for (const entry of batchResult.ambiguousGroups) {
+        for (const item of entry.group.items) {
+          pending.add(item.skuId);
+        }
+      }
+      for (const group of batchResult.unsubmittedGroups) {
+        for (const item of group.items) {
+          pending.add(item.skuId);
+        }
+      }
+    }
+    return pending;
+  }, [ambiguousSingle, batchResult]);
+  const hasPendingBatchWrite =
+    (batchResult?.ambiguousGroups.length ?? 0) > 0;
   const queryClient = useQueryClient();
   const draftsRef = useRef(draftsBySkuId);
   const conflictSequence = useRef(0);
@@ -160,6 +181,12 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     () => new Set(selectedRowKeys.map(String)),
     [selectedRowKeys],
   );
+  const hasSelectedPendingDraft = allSkus.some(
+    (sku) =>
+      selectedIds.has(sku.sku_id) &&
+      Boolean(draftsBySkuId[sku.sku_id]) &&
+      pendingWriteSkuIds.has(sku.sku_id),
+  );
   const editingSku =
     allSkus.find((sku) => sku.sku_id === editingSkuId) ?? null;
   const editingDraft = editingSku
@@ -176,6 +203,30 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       const next = { ...current };
       for (const skuId of skuIds) {
         delete next[skuId];
+      }
+      return next;
+    });
+  }
+
+  function clearSubmittedDrafts(
+    submittedItems: readonly ProductionSubmissionItem[],
+  ) {
+    if (submittedItems.length === 0) {
+      return;
+    }
+    const submittedBySkuId = new Map(
+      submittedItems.map((item) => [item.skuId, item.draft]),
+    );
+    setDraftsBySkuId((current) => {
+      const next = { ...current };
+      for (const [skuId, submittedDraft] of submittedBySkuId) {
+        const currentDraft = current[skuId];
+        if (
+          currentDraft &&
+          JSON.stringify(currentDraft) === JSON.stringify(submittedDraft)
+        ) {
+          delete next[skuId];
+        }
       }
       return next;
     });
@@ -236,6 +287,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
                 item,
                 resolutionStatus: "AWAITING_EXPLICIT_RESOLUTION",
               });
+              setEditingSkuId(null);
               return;
             }
             throw replayError;
@@ -244,7 +296,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           throw error;
         }
       }
-      clearDrafts([item.skuId]);
+      clearSubmittedDrafts([item]);
       setAmbiguousSingle(null);
       setConflict(null);
       setEditingSkuId(null);
@@ -284,6 +336,9 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     item: ProductionSubmissionItem,
     expectedVersion = item.expectedVersion,
   ) {
+    if (pendingWriteSkuIds.has(item.skuId)) {
+      return;
+    }
     await submitSingleWithIdentity(
       item,
       expectedVersion,
@@ -311,7 +366,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         JSON.stringify(draftFromSku(server)) ===
           JSON.stringify(ambiguousSingle.item.draft)
       ) {
-        clearDrafts([server.sku_id]);
+        clearSubmittedDrafts([ambiguousSingle.item]);
       }
       setAmbiguousSingle(null);
     } catch (error) {
@@ -326,6 +381,9 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
   }
 
   async function saveSelectedDrafts() {
+    if (hasPendingBatchWrite) {
+      return;
+    }
     const items = allSkus
       .filter((sku) => selectedIds.has(sku.sku_id) && draftsBySkuId[sku.sku_id])
       .map((sku) => ({
@@ -333,7 +391,10 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         expectedVersion: sku.version,
         draft: draftsBySkuId[sku.sku_id],
       }));
-    if (items.length === 0) {
+    if (
+      items.length === 0 ||
+      items.some((item) => pendingWriteSkuIds.has(item.skuId))
+    ) {
       return;
     }
     const controller = new AbortController();
@@ -351,7 +412,23 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         signal: controller.signal,
       });
       setBatchResult(result);
-      clearDrafts(result.succeededSkuIds);
+      const succeededIds = new Set(result.succeededSkuIds);
+      clearSubmittedDrafts(
+        items.filter((item) => succeededIds.has(item.skuId)),
+      );
+      const newlyLockedIds = new Set(
+        result.ambiguousGroups.flatMap((entry) =>
+          entry.group.items.map((item) => item.skuId),
+        ),
+      );
+      for (const group of result.unsubmittedGroups) {
+        for (const item of group.items) {
+          newlyLockedIds.add(item.skuId);
+        }
+      }
+      if (editingSkuId && newlyLockedIds.has(editingSkuId)) {
+        setEditingSkuId(null);
+      }
       if (result.succeededSkuIds.length > 0) {
         await queryClient.invalidateQueries({
           queryKey: productionQueryKeys.productSkus(productId),
@@ -439,7 +516,12 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
         ],
       };
       setBatchResult(merged);
-      clearDrafts(replay.succeededSkuIds);
+      const replaySucceededIds = new Set(replay.succeededSkuIds);
+      clearSubmittedDrafts(
+        groups
+          .flatMap((group) => group.items)
+          .filter((item) => replaySucceededIds.has(item.skuId)),
+      );
       if (replay.succeededSkuIds.length > 0) {
         await queryClient.invalidateQueries({
           queryKey: productionQueryKeys.productSkus(productId),
@@ -626,6 +708,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       render: (_value, sku) => (
         <Button
           aria-label={`配置 ${sku.supplier_sku_name_zh ?? sku.sku_id}`}
+          disabled={pendingWriteSkuIds.has(sku.sku_id)}
           onClick={() => setEditingSkuId(sku.sku_id)}
           type="link"
         >
@@ -801,6 +884,8 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
             </Button>
             <Button
               disabled={
+                hasPendingBatchWrite ||
+                hasSelectedPendingDraft ||
                 !allSkus.some(
                   (sku) => selectedIds.has(sku.sku_id) && draftsBySkuId[sku.sku_id],
                 )
@@ -837,7 +922,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
       <ProductionConfigDrawer
         draft={editingDraft}
         onChange={(nextDraft) => {
-          if (!editingSku) {
+          if (!editingSku || pendingWriteSkuIds.has(editingSku.sku_id)) {
             return;
           }
           setDraftsBySkuId((current) => ({

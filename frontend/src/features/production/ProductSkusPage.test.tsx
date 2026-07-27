@@ -450,6 +450,24 @@ describe("ProductSkusPage", () => {
     expect(patchKeys).toHaveLength(2);
     expect(new Set(patchKeys).size).toBe(1);
     expect(screen.queryByText(/保存失败/u)).not.toBeInTheDocument();
+    const lockedSingleAction = screen.getByRole("button", {
+      name: "配置 测试 SKU 6",
+    });
+    expect(lockedSingleAction).toBeDisabled();
+    fireEvent.click(lockedSingleAction);
+    expect(
+      screen.queryByRole("dialog", { name: "配置测试 SKU 6" }),
+    ).not.toBeInTheDocument();
+    expect(patchKeys).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "全选筛选结果" }));
+    const lockedOrdinaryBatchSave = screen.getByRole("button", {
+      name: "保存已选草稿",
+    });
+    expect(lockedOrdinaryBatchSave).toBeDisabled();
+    fireEvent.click(lockedOrdinaryBatchSave);
+    expect(
+      fetcher.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "使用原请求继续确认" }));
 
@@ -459,6 +477,77 @@ describe("ProductSkusPage", () => {
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
   }, 10_000);
+
+  it("keeps a newer local draft after the original single-write identity is confirmed", async () => {
+    const initial = sku(12);
+    const patchKeys: string[] = [];
+    const rejections: Array<(reason?: unknown) => void> = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        patchKeys.push(new Headers(init.headers).get("Idempotency-Key") ?? "");
+        if (patchKeys.length <= 2) {
+          return await new Promise<Response>((_resolve, reject) => {
+            rejections.push(reject);
+          });
+        }
+        return jsonResponse({
+          version: 2,
+          selection_status: "SELECTED",
+          quantities: { ...ZERO_QUANTITIES, main: 2 },
+          insufficient_reason: null,
+          requires_revalidation: false,
+          blockers: [],
+          dimension_evidence_status: "NOT_REQUIRED",
+          quantities_cleared: false,
+        });
+      }
+      return jsonResponse(response([initial]));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const user = userEvent.setup();
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "配置 测试 SKU 12" }),
+    );
+    const drawer = screen.getByRole("dialog", { name: "配置测试 SKU 12" });
+    fireEvent.click(within(drawer).getByLabelText("需要制作"));
+    const main = within(drawer).getByLabelText("主图数量");
+    await user.clear(main);
+    await user.type(main, "2");
+    fireEvent.click(within(drawer).getByRole("button", { name: "保存此 SKU" }));
+
+    await waitFor(() => expect(rejections).toHaveLength(1));
+    await user.clear(main);
+    await user.type(main, "3");
+    rejections[0](new TypeError("response lost after send"));
+    await waitFor(() => expect(rejections).toHaveLength(2));
+    rejections[1](new TypeError("response lost after send"));
+
+    await screen.findByText(
+      "本次保存结果待确认，不能作为普通失败重新提交",
+    );
+    expect(
+      screen.getByRole("button", { name: "配置 测试 SKU 12" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "使用原请求继续确认" }),
+    );
+
+    await waitFor(() => expect(patchKeys).toHaveLength(3));
+    expect(new Set(patchKeys).size).toBe(1);
+    await waitFor(() =>
+      expect(
+        screen.queryByText("本次保存结果待确认，不能作为普通失败重新提交"),
+      ).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "配置 测试 SKU 12" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "配置测试 SKU 12" }))
+        .getByLabelText("主图数量"),
+    ).toHaveValue("3");
+  }, 15_000);
 
   it("closes the real batch HTTP boundary with per-item versions, partial success, safe reasons, and multiple conflict entries", async () => {
     const initial = [sku(7), sku(8), sku(9), sku(10)];
@@ -585,6 +674,7 @@ describe("ProductSkusPage", () => {
 
   it("replays an unknown real batch POST only with its original key and never offers ordinary failed-item retry", async () => {
     const initial = sku(11);
+    const unaffected = sku(13);
     let postAttempts = 0;
     const postKeys: string[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -606,7 +696,7 @@ describe("ProductSkusPage", () => {
           ],
         });
       }
-      return jsonResponse(response([initial]));
+      return jsonResponse(response([initial, unaffected]));
     });
     vi.stubGlobal("fetch", fetcher);
     renderPage();
@@ -632,6 +722,29 @@ describe("ProductSkusPage", () => {
     expect(
       screen.queryByRole("button", { name: "仅重试失败项" }),
     ).not.toBeInTheDocument();
+    const lockedBatchAction = screen.getByRole("button", {
+      name: "配置 测试 SKU 11",
+    });
+    const ordinaryBatchSave = screen.getByRole("button", {
+      name: "保存已选草稿",
+    });
+    expect(lockedBatchAction).toBeDisabled();
+    expect(ordinaryBatchSave).toBeDisabled();
+    const unaffectedAction = screen.getByRole("button", {
+      name: "配置 测试 SKU 13",
+    });
+    expect(unaffectedAction).toBeEnabled();
+    fireEvent.click(unaffectedAction);
+    const unaffectedDrawer = screen.getByRole("dialog", {
+      name: "配置测试 SKU 13",
+    });
+    fireEvent.click(within(unaffectedDrawer).getByLabelText("需要制作"));
+    fireEvent.click(
+      within(unaffectedDrawer).getByRole("button", { name: "完成编辑" }),
+    );
+    expect(ordinaryBatchSave).toBeDisabled();
+    fireEvent.click(ordinaryBatchSave);
+    expect(postKeys).toHaveLength(2);
 
     fireEvent.click(
       screen.getByRole("button", { name: "使用原请求继续确认待确认分组" }),
@@ -640,8 +753,11 @@ describe("ProductSkusPage", () => {
     await waitFor(() => expect(postKeys).toHaveLength(4));
     expect(new Set(postKeys).size).toBe(1);
     await waitFor(() =>
-      expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
+      expect(
+        screen.getByRole("button", { name: "配置 测试 SKU 11" }),
+      ).toBeEnabled(),
     );
+    expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
   }, 20_000);
 
   it("keeps the local draft on 409, performs authoritative GET, and requires explicit conflict resolution", async () => {
