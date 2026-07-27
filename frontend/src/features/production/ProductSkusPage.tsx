@@ -12,13 +12,18 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useBlocker, useParams } from "react-router-dom";
 
 import { ApiError } from "@/shared/api/errors";
 
 import { getProductSkus } from "./api";
 import { ProductionConfigDrawer } from "./ProductionConfigDrawer";
 import { createProductionDraft } from "./productionRules";
+import {
+  blockerLabel,
+  lifecycleLabel,
+  selectionLabel,
+} from "./productionLabels";
 import { productionQueryKeys } from "./queryKeys";
 import type { ProductSku, ProductionDraft } from "./types";
 
@@ -93,6 +98,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
     ? (draftsBySkuId[editingSku.sku_id] ?? draftFromSku(editingSku))
     : null;
   const hasUnsavedDrafts = Object.keys(draftsBySkuId).length > 0;
+  const navigationBlocker = useBlocker(hasUnsavedDrafts);
 
   useEffect(() => {
     if (!hasUnsavedDrafts) {
@@ -101,27 +107,25 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
 
     function preventUnload(event: BeforeUnloadEvent) {
       event.preventDefault();
-    }
-
-    function guardInternalNavigation(event: MouseEvent) {
-      const target =
-        event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (
-        target instanceof HTMLAnchorElement &&
-        !window.confirm("当前有未保存的 SKU 草稿，确定离开吗？")
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.returnValue = true;
     }
 
     window.addEventListener("beforeunload", preventUnload);
-    document.addEventListener("click", guardInternalNavigation, true);
     return () => {
       window.removeEventListener("beforeunload", preventUnload);
-      document.removeEventListener("click", guardInternalNavigation, true);
     };
   }, [hasUnsavedDrafts]);
+
+  useEffect(() => {
+    if (navigationBlocker.state !== "blocked") {
+      return;
+    }
+    if (window.confirm("当前有未保存的 SKU 草稿，确定离开吗？")) {
+      navigationBlocker.proceed();
+    } else {
+      navigationBlocker.reset();
+    }
+  }, [navigationBlocker]);
 
   const columns: ColumnsType<ProductSku> = [
     {
@@ -150,11 +154,15 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           ) : (
             <Tag color="success">身份已确认</Tag>
           )}
-          <Typography.Text>生命周期：{sku.lifecycle_status}</Typography.Text>
+          <Typography.Text>
+            生命周期：{lifecycleLabel(sku.lifecycle_status)}
+          </Typography.Text>
           {!sku.has_confirmed_snapshot ? (
             <Tag color="error">缺少已确认快照</Tag>
           ) : null}
-          <Typography.Text>制作状态：{sku.selection_status}</Typography.Text>
+          <Typography.Text>
+            制作状态：{selectionLabel(sku.selection_status)}
+          </Typography.Text>
         </Space>
       ),
       title: "状态",
@@ -166,7 +174,7 @@ export function ProductSkusPage({ productId: providedProductId }: ProductSkusPag
           <Space orientation="vertical" size={2}>
             {sku.blockers.map((blocker) => (
               <Tag color="error" key={blocker}>
-                {blocker}
+                {blockerLabel(blocker)}
               </Tag>
             ))}
           </Space>

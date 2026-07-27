@@ -1,8 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PropsWithChildren } from "react";
-import { Link, MemoryRouter } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useNavigate,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProductSkusPage } from "./ProductSkusPage";
@@ -87,20 +97,53 @@ function renderPage() {
     },
   });
 
-  function Wrapper({ children }: PropsWithChildren) {
+  function ProductHarness() {
+    const navigate = useNavigate();
     return (
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/products/product-999/skus"]}>
-          {children}
-          <Link to="/imports">离开 SKU 页面</Link>
-        </MemoryRouter>
-      </QueryClientProvider>
+      <>
+        <ProductSkusPage productId="product-999" />
+        <button onClick={() => void navigate("/imports")} type="button">
+          程序化离开 SKU 页面
+        </button>
+      </>
     );
   }
 
-  return render(<ProductSkusPage productId="product-999" />, {
-    wrapper: Wrapper,
+  const router = createMemoryRouter(
+    [
+      { element: <ProductHarness />, path: "/products/:productId/skus" },
+      { element: <h1>资料导入目标页</h1>, path: "/imports" },
+    ],
+    {
+      initialEntries: ["/imports", "/products/product-999/skus"],
+      initialIndex: 1,
+    },
+  );
+
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+    router,
+  };
+}
+
+function dispatchBeforeUnload() {
+  const event = new Event("beforeunload", {
+    cancelable: true,
+  }) as BeforeUnloadEvent;
+  let assignedReturnValue: unknown;
+  Object.defineProperty(event, "returnValue", {
+    configurable: true,
+    get: () => assignedReturnValue,
+    set: (value) => {
+      assignedReturnValue = value;
+    },
   });
+  window.dispatchEvent(event);
+  return { assignedReturnValue, event };
 }
 
 beforeEach(() => {
@@ -161,7 +204,7 @@ describe("ProductSkusPage", () => {
     );
     vi.stubGlobal("fetch", fetcher);
     const user = userEvent.setup();
-    renderPage();
+    const { router } = renderPage();
 
     fireEvent.click(
       await screen.findByRole("button", { name: "配置 测试 SKU 1" }),
@@ -176,13 +219,31 @@ describe("ProductSkusPage", () => {
     await user.type(mainQuantity, "2");
     expect(fetcher).toHaveBeenCalledTimes(1);
 
-    const beforeUnload = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(beforeUnload);
+    const { assignedReturnValue, event: beforeUnload } =
+      dispatchBeforeUnload();
     expect(beforeUnload.defaultPrevented).toBe(true);
+    expect(assignedReturnValue).toBe(true);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    expect(
-      fireEvent.click(screen.getByRole("link", { name: "离开 SKU 页面" })),
-    ).toBe(false);
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(router.state.location.pathname).toBe(
+      "/products/product-999/skus",
+    );
+    expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
+    expect(mainQuantity).toHaveValue("2");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "程序化离开 SKU 页面" }),
+    );
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+    expect(router.state.location.pathname).toBe(
+      "/products/product-999/skus",
+    );
+    expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
+    expect(mainQuantity).toHaveValue("2");
     expect(confirm).toHaveBeenCalledWith(
       "当前有未保存的 SKU 草稿，确定离开吗？",
     );
@@ -218,11 +279,16 @@ describe("ProductSkusPage", () => {
     renderPage();
 
     expect(await screen.findByText("身份待复核")).toBeInTheDocument();
-    expect(screen.getByText("生命周期：BLOCKED")).toBeInTheDocument();
+    expect(screen.getByText("生命周期：未知生命周期状态")).toBeInTheDocument();
     expect(screen.getByText("缺少已确认快照")).toBeInTheDocument();
-    expect(screen.getByText("SKU_IDENTITY_REVIEW_REQUIRED")).toBeInTheDocument();
-    expect(screen.getByText("SKU_LIFECYCLE_BLOCKED")).toBeInTheDocument();
-    expect(screen.getByText("SNAPSHOT_NOT_CONFIRMED")).toBeInTheDocument();
+    expect(screen.getByText("SKU 身份需要人工复核")).toBeInTheDocument();
+    expect(screen.getByText("SKU 当前生命周期不允许制作")).toBeInTheDocument();
+    expect(
+      screen.getByText("缺少可用于制作的已确认快照"),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(
+      /BLOCKED|SKU_IDENTITY_REVIEW_REQUIRED|SKU_LIFECYCLE_BLOCKED|SNAPSHOT_NOT_CONFIRMED/u,
+    );
     expect(screen.getByText("版本 1")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -234,6 +300,34 @@ describe("ProductSkusPage", () => {
     expect(
       screen.getByText("尺寸图缺少当前证据，提交时仍将由服务端权威校验"),
     ).toBeInTheDocument();
+  });
+
+  it("renders stable Chinese fallbacks for future lifecycle, selection, and blocker codes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          response([
+            sku(3, {
+              lifecycle_status: "FUTURE_LIFECYCLE",
+              selection_status:
+                "FUTURE_SELECTION" as ProductSku["selection_status"],
+              blockers: ["FUTURE_INTERNAL_BLOCKER"],
+            }),
+          ]),
+        ),
+      ),
+    );
+    renderPage();
+
+    expect(
+      await screen.findByText("生命周期：未知生命周期状态"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("制作状态：未知制作状态")).toBeInTheDocument();
+    expect(screen.getByText("未知制作阻塞原因")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(
+      /FUTURE_LIFECYCLE|FUTURE_SELECTION|FUTURE_INTERNAL_BLOCKER/u,
+    );
   });
 
   it("uses a stable Chinese error without exposing backend details", async () => {
