@@ -59,12 +59,13 @@ finally {
 
 Push-Location $FrontendRoot
 try {
-    # Command contracts: npm ci --no-audit; npm audit --offline --audit-level=high
-    Invoke-Stage "FRONTEND_INSTALL" { & npm ci --no-audit }
-    Invoke-Stage "FRONTEND_AUDIT" { & npm audit --offline --audit-level=high }
-    Invoke-Stage "FRONTEND_TESTS" { & npm test -- --run }
-    Invoke-Stage "FRONTEND_LINT" { & npm run lint }
-    Invoke-Stage "FRONTEND_BUILD" { & npm run build }
+    # Command contracts: npm ci --no-audit; npm audit --offline --audit-level=high;
+    # npm test; npm run lint; npm run build. Windows executes the .cmd shim.
+    Invoke-Stage "FRONTEND_INSTALL" { & npm.cmd ci --no-audit }
+    Invoke-Stage "FRONTEND_AUDIT" { & npm.cmd audit --offline --audit-level=high }
+    Invoke-Stage "FRONTEND_TESTS" { & npm.cmd test -- --run }
+    Invoke-Stage "FRONTEND_LINT" { & npm.cmd run lint }
+    Invoke-Stage "FRONTEND_BUILD" { & npm.cmd run build }
     Invoke-Stage "FRONTEND_CHUNK_BUDGET" { Assert-ChunkBudget }
 }
 finally {
@@ -76,10 +77,28 @@ try {
     # Command contracts: docker compose; git diff --check
     Invoke-Stage "ALEMBIC_HEADS" { & uv --directory backend run alembic heads }
     Invoke-Stage "ALEMBIC_OFFLINE_SQL" { & uv --directory backend run alembic upgrade head --sql *> $null }
-    Invoke-Stage "COMPOSE_CONFIG" { & docker compose config --quiet }
+    Invoke-Stage "COMPOSE_CONFIG" {
+        & docker compose --env-file (Join-Path $ProjectRoot ".env.example") config --quiet
+    }
+    Invoke-Stage "STAGING_COMPOSE_CONFIG" {
+        $env:GIT_SHA = (& git rev-parse HEAD).Trim()
+        & docker compose -f (Join-Path $ProjectRoot "compose.staging.yaml") config --quiet
+    }
     Invoke-Stage "GOVERNANCE" {
+        # Locate by stable content because the legacy Chinese filename may be
+        # rendered through different code pages on different workstations.
+        $validator = Get-ChildItem -LiteralPath (Join-Path $ProjectRoot "scripts") -Filter "*.ps1" |
+            Where-Object {
+                $_.FullName -ne $PSCommandPath -and
+                (Select-String -LiteralPath $_.FullName -SimpleMatch "task-registry.yaml" -Quiet) -and
+                (Select-String -LiteralPath $_.FullName -SimpleMatch "status_history" -Quiet)
+            } |
+            Select-Object -First 1
+        if (-not $validator) {
+            throw "Governance validator containing task-registry.yaml was not found"
+        }
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `
-            (Join-Path $ProjectRoot "scripts/验证-任务编号与状态.ps1") -ProjectRoot $ProjectRoot
+            $validator.FullName -ProjectRoot $ProjectRoot
     }
     Invoke-Stage "SECRET_SCAN" {
         $tracked = & git grep -n -I -E `

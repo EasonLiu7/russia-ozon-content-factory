@@ -29,7 +29,7 @@ BASH_GATE = PROJECT_ROOT / "scripts" / "verify.sh"
                 "npm run lint",
                 "npm run build",
                 "docker compose",
-                "验证-任务编号与状态.ps1",
+                "task-registry.yaml",
                 "git diff --check",
                 "500 * 1024",
             ),
@@ -50,7 +50,7 @@ BASH_GATE = PROJECT_ROOT / "scripts" / "verify.sh"
                 "npm run lint",
                 "npm run build",
                 "docker compose",
-                "验证-任务编号与状态.ps1",
+                "task-registry.yaml",
                 "git diff --check",
                 "512000",
             ),
@@ -62,7 +62,6 @@ def test_gate_contains_required_fail_closed_stages(
     required_tokens: tuple[str, ...],
 ) -> None:
     source = path.read_text(encoding="utf-8")
-
     for token in required_tokens:
         assert token in source
 
@@ -70,9 +69,31 @@ def test_gate_contains_required_fail_closed_stages(
 @pytest.mark.parametrize("path", [POWERSHELL_GATE, BASH_GATE])
 def test_gate_has_dry_run_and_never_counts_skips_as_pass(path: Path) -> None:
     source = path.read_text(encoding="utf-8").lower()
-
     assert "dry-run" in source
     assert "skip" in source
     assert "skip" in source and "pass" in source
     assert "password=" not in source
     assert "token=" not in source
+
+
+def test_windows_gate_uses_executable_shims_and_example_compose_environment() -> None:
+    source = POWERSHELL_GATE.read_text(encoding="utf-8")
+    assert "npm.cmd" in source
+    assert "--env-file" in source
+    assert ".env.example" in source
+    assert "status_history" in source
+
+
+def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
+    source = BASH_GATE.read_text(encoding="utf-8")
+    for token in (
+        "--target test",
+        "docker create",
+        "docker exec",
+        "mcr.microsoft.com/powershell:",
+        "compose.staging.yaml",
+        "cleanup_verify_resources",
+        "status_history",
+    ):
+        assert token in source
+    assert "run_stage GOVERNANCE powershell.exe" not in source
