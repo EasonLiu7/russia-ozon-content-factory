@@ -33,6 +33,7 @@ def test_recovery_commands_are_bounded_and_leave_no_temporary_resources() -> Non
         "service_healthy",
         "docker start",
         'trap "cleanup_restore_resources',
+        "RESTORE_AUDIT_ENTITY_TYPE",
         "RESTORE_VERIFY_PASS",
         "ROLLBACK_VERIFY_PASS",
         "CLEANUP_VERIFY_PASS",

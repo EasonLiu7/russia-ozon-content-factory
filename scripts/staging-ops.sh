@@ -545,7 +545,7 @@ restore_verify() {
   local source manifest run_id prefix network postgres_volume minio_volume
   local postgres_container minio_container redis_container backend_container
   local postgres_sha minio_sha expected actual backend_ref alembic_head
-  local minio_summary restored_objects restored_bytes
+  local minio_summary restored_objects restored_bytes audit_entity_type audit_entity_id
 
   require_root
   require_project
@@ -678,9 +678,22 @@ restore_verify() {
   }
   echo "RESTORE_STAGE=metadata-verified"
 
-  docker exec -i "${backend_container}" uv run python - <<'PY'
+  read -r audit_entity_type audit_entity_id < <(
+    docker exec "${postgres_container}" psql -U guangxu -d guangxu_staging -At \
+      --field-separator=' ' \
+      -c "SELECT entity_type, entity_id FROM audit_events WHERE entity_type IN ('import_job','sku_production_config') ORDER BY created_at DESC LIMIT 1"
+  )
+  [[ "${audit_entity_type}" =~ ^(import_job|sku_production_config)$ ]]
+  [[ "${audit_entity_id}" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+
+  docker exec \
+    --env RESTORE_AUDIT_ENTITY_TYPE="${audit_entity_type}" \
+    --env RESTORE_AUDIT_ENTITY_ID="${audit_entity_id}" \
+    -i "${backend_container}" uv run python - <<'PY'
 import http.cookiejar
 import json
+import os
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -702,7 +715,14 @@ with client.open(f"{base}/api/v1/auth/me", timeout=10) as response:
 with client.open(f"{base}/api/v1/imports?limit=100", timeout=10) as response:
     imports = json.load(response)["items"]
     assert imports and any(item["status"] == "SUCCEEDED" for item in imports)
-with client.open(f"{base}/api/v1/audit-events?limit=100", timeout=10) as response:
+audit_query = urllib.parse.urlencode(
+    {
+        "entity_type": os.environ["RESTORE_AUDIT_ENTITY_TYPE"],
+        "entity_id": os.environ["RESTORE_AUDIT_ENTITY_ID"],
+        "limit": 100,
+    }
+)
+with client.open(f"{base}/api/v1/audit-events?{audit_query}", timeout=10) as response:
     assert json.load(response)["items"]
 print(f"RESTORE_API_READ_PASS imports={len(imports)}")
 PY
