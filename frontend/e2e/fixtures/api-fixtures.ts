@@ -72,6 +72,8 @@ export async function installManagementApiFixtures(
   let listRequests = 0;
   let bluePatchCount = 0;
   const unexpectedRequests: string[] = [];
+  const organizationId = "00000000-0000-0000-0000-000000000701";
+  const businessSpaceId = "00000000-0000-0000-0000-000000000801";
   const skus: SafeSku[] = [
     {
       sku_id: "00000000-0000-0000-0000-000000000101",
@@ -129,6 +131,7 @@ export async function installManagementApiFixtures(
     if (pathname === "/api/v1/auth/me" && method === "GET") {
       await fulfillJson(route, {
         account_id: "00000000-0000-0000-0000-000000000001",
+        default_organization_id: organizationId,
         email: "operator@example.test",
         roles: ["operator"],
         capabilities: [
@@ -137,7 +140,41 @@ export async function installManagementApiFixtures(
           "sku:configure",
           "audit:read",
         ],
+        organizations: [
+          {
+            id: organizationId,
+            name: "受控测试组织",
+            slug: "controlled-org",
+            role: "operator",
+            capabilities: [
+              "import:create",
+              "product:read",
+              "sku:configure",
+              "audit:read",
+            ],
+            business_spaces: [
+              {
+                id: businessSpaceId,
+                name: "俄罗斯 / Ozon",
+                slug: "russia-ozon",
+                platform_code: "ozon",
+              },
+            ],
+          },
+        ],
       });
+      return;
+    }
+    if (
+      request.headers()["x-organization-id"] !== organizationId ||
+      request.headers()["x-business-space-id"] !== businessSpaceId
+    ) {
+      unexpectedRequests.push(`${method} ${pathname} missing tenant headers`);
+      await fulfillJson(
+        route,
+        { code: "TEST_TENANT_HEADER_MISSING", message: "测试租户请求头缺失" },
+        400,
+      );
       return;
     }
     if (pathname === "/api/v1/imports" && method === "GET") {

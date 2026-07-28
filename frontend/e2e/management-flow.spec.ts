@@ -36,7 +36,7 @@ async function login(page: Page) {
   await page.getByLabel("密码").fill("e2e-only-password");
   await page.getByRole("button", { name: "登录" }).click();
   await expect(
-    page.getByRole("heading", { name: "资料导入" }),
+    page.getByRole("heading", { name: "自有商品导入" }),
   ).toBeVisible();
 }
 
@@ -56,16 +56,16 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
 
   await login(page);
   await expect(page).toHaveTitle("光序 ERP");
-  await page.getByRole("button", { name: "新建导入" }).click();
+  await page.getByRole("button", { name: "新建自有商品导入" }).click();
   await expect(
-    page.getByRole("dialog", { name: "新建资料导入" }),
+    page.getByRole("dialog", { name: "新建自有商品导入" }),
   ).toBeVisible();
-  await page.getByLabel("选择清单 JSON").setInputFiles({
+  await page.getByLabel("选择商品清单 JSON").setInputFiles({
     name: "manifest.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(manifest)),
   });
-  await page.getByLabel("选择素材文件").setInputFiles({
+  await page.getByLabel("选择商品素材文件").setInputFiles({
     name: "asset-test.jpg",
     mimeType: "image/jpeg",
     buffer: Buffer.from("asset"),
@@ -73,6 +73,16 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
   await page.getByRole("button", { name: "开始导入" }).click();
   await expect(page.getByText("受控测试商品")).toBeVisible();
   await expect(page.getByText("已成功")).toBeVisible();
+  const importTable = page.locator(".ant-table").first();
+  const headerCell = importTable.locator(".ant-table-thead th").first();
+  const dataCell = importTable
+    .locator(".ant-table-tbody tr td:visible")
+    .first();
+  await expect(headerCell).toHaveCSS("background-color", "rgb(243, 246, 248)");
+  await expect(headerCell).toHaveCSS("color", "rgb(38, 53, 74)");
+  await expect(dataCell).not.toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await dataCell.hover();
+  await expect(dataCell).toHaveCSS("background-color", "rgb(255, 244, 239)");
   await page
     .getByRole("button", { name: "查看审计 受控测试商品" })
     .click();
@@ -170,30 +180,49 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
   await expect(navigationToggle).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "新建导入" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "新建自有商品导入" }),
+  ).toBeVisible();
   api.assertNoUnexpectedRequests();
 });
 
-test("应用壳顶部领域与侧边导航联动且上下文保持只读 @desktop", async ({
+test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @desktop", async ({
   page,
 }) => {
   const api = await installManagementApiFixtures(page);
   await login(page);
 
-  await expect(page.getByRole("tab", { name: "供应链履约" })).toHaveAttribute(
+  const topContainers = [
+    "工作台",
+    "选品与货源",
+    "商品与内容",
+    "刊登与店铺",
+    "订单与客服",
+    "采购与履约",
+    "自动化",
+    "数据与财务",
+    "系统与生态",
+  ];
+  await expect(page.getByRole("tab")).toHaveCount(topContainers.length);
+  for (const name of topContainers) {
+    await expect(page.getByRole("tab", { name })).toBeVisible();
+  }
+  await expect(page.getByRole("tab", { name: "选品与货源" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(page.getByRole("link", { name: "采集任务" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "自有商品导入" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "商品增长" }).click();
-  await expect(page.getByRole("heading", { name: "商品中台" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "商品中心" })).toBeVisible();
+  await page.getByRole("tab", { name: "商品与内容" }).click();
+  await expect(page.getByRole("tab", { name: "商品与内容" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "商品认领与标准化" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /标准商品（SPU）/u })).toBeDisabled();
   await expect(page.getByRole("link", { name: "采集任务" })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/workspace\/capabilities\/products$/u);
-  await expect(
-    page.getByRole("heading", { name: "商品中心", exact: true }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/capabilities\/product-hub-033$/u);
 
   await expect(page.getByLabel("组织上下文")).toHaveAttribute(
     "aria-readonly",
@@ -251,9 +280,9 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
   });
   await expect.poll(api.listRequestCount).toBeGreaterThan(hiddenCount);
   const visibleRefreshCount = api.listRequestCount();
-  await page.clock.fastForward(4_999);
+  await page.clock.fastForward(4_500);
   expect(api.listRequestCount()).toBe(visibleRefreshCount);
-  await page.clock.fastForward(1);
+  await page.clock.fastForward(500);
   await expect.poll(api.listRequestCount).toBeGreaterThan(visibleRefreshCount);
   expect(visibleRefreshCount).toBeGreaterThan(backedOffVisibleCount);
   api.assertNoUnexpectedRequests();

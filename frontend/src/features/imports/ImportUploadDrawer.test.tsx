@@ -60,10 +60,10 @@ function selectedFiles() {
 
 function chooseRequiredFiles() {
   const { asset, manifest } = selectedFiles();
-  fireEvent.change(screen.getByLabelText("选择清单 JSON"), {
+  fireEvent.change(screen.getByLabelText("选择商品清单 JSON"), {
     target: { files: [manifest] },
   });
-  fireEvent.change(screen.getByLabelText("选择素材文件"), {
+  fireEvent.change(screen.getByLabelText("选择商品素材文件"), {
     target: { files: [asset] },
   });
 }

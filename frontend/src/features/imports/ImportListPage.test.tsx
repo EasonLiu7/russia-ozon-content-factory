@@ -21,7 +21,7 @@ import { ImportListPage } from "./ImportListPage";
 vi.mock("./ImportUploadDrawer", () => ({
   ImportUploadDrawer: ({ open }: { open: boolean }) =>
     open ? (
-      <div aria-label="新建资料导入" role="dialog">
+      <div aria-label="新建自有商品导入" role="dialog">
         <button disabled type="button">
           开始导入
         </button>
@@ -124,6 +124,60 @@ afterEach(() => {
 });
 
 describe("ImportListPage", () => {
+  it("labels self-owned product imports and renders only the approved API-backed columns", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          page([
+            item("self-owned-job", "SUCCEEDED", {
+              source_product_id: "00000000-0000-0000-0000-000000000123",
+            }),
+          ]),
+        ),
+      ),
+    );
+
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "自有商品导入" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "导入自有商品或既有货盘；1688 等外部网站采集请使用独立的采集任务入口。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "新建自有商品导入" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("商品 self-owned-job")).toBeInTheDocument();
+    for (const title of [
+      "自有商品",
+      "任务编号",
+      "处理状态",
+      "SKU",
+      "素材",
+      "创建时间",
+      "最近更新",
+      "异常与恢复",
+      "结果与操作",
+    ]) {
+      expect(screen.getByRole("columnheader", { name: title })).toBeInTheDocument();
+    }
+    expect(screen.getByText("self-own")).toBeInTheDocument();
+    expect(screen.getByText("商品 self-owned-job")).toBeInTheDocument();
+    expect(
+      screen.getByText("来源商品编号：supplier-self-owned-job"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "配置 SKU" })).toHaveAttribute(
+      "href",
+      "/workspace/products/00000000-0000-0000-0000-000000000123/skus",
+    );
+    expect(screen.queryByRole("columnheader", { name: "声明数量" })).not.toBeInTheDocument();
+    expect(screen.queryByText("资料导入")).not.toBeInTheDocument();
+  });
+
   it("uses an opaque cursor stack and resets it when the status filter changes", async () => {
     const user = userEvent.setup();
     const requestedUrls: string[] = [];
@@ -240,7 +294,7 @@ describe("ImportListPage", () => {
       screen.getAllByRole("button", { name: "修正后重新导入" })[0],
     );
     expect(
-      await screen.findByRole("dialog", { name: "新建资料导入" }),
+      await screen.findByRole("dialog", { name: "新建自有商品导入" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开始导入" })).toBeDisabled();
   });
@@ -263,7 +317,7 @@ describe("ImportListPage", () => {
 
     expect(await screen.findByText("当前账号能力不足")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "新建导入" }),
+      screen.queryByRole("button", { name: "新建自有商品导入" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "重新加载" }),
