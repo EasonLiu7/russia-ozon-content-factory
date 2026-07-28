@@ -40,6 +40,7 @@ test.describe("P0-S02 公网 SaaS 验收 @public", () => {
     await expect(page).toHaveURL(beforeRefresh);
     await expect(page.getByText("光序 ERP", { exact: false }).first()).toBeVisible();
 
+    await page.getByRole("button", { name: "账户菜单" }).click();
     await page.getByRole("button", { name: /退出/u }).click();
     await expect(page).toHaveURL(/\/login/u);
   });
