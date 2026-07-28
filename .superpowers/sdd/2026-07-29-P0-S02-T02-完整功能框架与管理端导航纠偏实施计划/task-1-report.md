@@ -27,3 +27,12 @@
 ## Fix round 1
 
 修复前 HEAD 为 1a3580269d2fdd811a5b4edd5c0b05e059e56705；将完整 164 个已批准蓝图入口写入 JSON 单一真源，移除通用种子，并将 06 的本地日期更新为 2026-07-29，不修改登记表历史 UTC 时间。
+
+Fix1 commit 1ecd36764d07cb41b729913fef02ad0c52b0906a 的生成器 --check 未通过，原因是它只做名称包含检查而不是由 JSON 渲染文档；该结果不计为通过。
+
+## Fix round 2
+
+- RED：新增 parser 破坏测试后，测试因 parseCapabilityCatalog 不存在而失败。
+- GREEN：实现 fail-closed parser，校验 9 容器、16 领域、30 分组、164 入口、容器计数、唯一 ID、状态路由与全部元数据；破坏输入均被拒绝。
+- 文档：生成器从 JSON 写入产品文档，随后 --check 逐字节通过。
+- 验证：Vitest 6/6、tsc lint、治理验证与 git diff --check 均退出 0。

@@ -4,6 +4,7 @@ import {
   CAPABILITY_CATALOG,
   ERP_CONTAINERS,
   ERP_DOMAINS,
+  parseCapabilityCatalog,
 } from "./capabilityCatalog";
 
 describe("光序 ERP 能力目录", () => {
@@ -54,6 +55,34 @@ describe("光序 ERP 能力目录", () => {
           capability.businessObjects.includes("对应业务对象"),
       ),
     ).toBe(false);
+  });
+
+  it("拒绝破坏过的目录数据而不是把它断言成可信类型", () => {
+    const duplicateId = [...structuredClone(CAPABILITY_CATALOG)];
+    duplicateId[1] = { ...duplicateId[1], id: duplicateId[0].id };
+    expect(() => parseCapabilityCatalog(duplicateId)).toThrow(/ID/);
+
+    const wrongContainer = [...structuredClone(CAPABILITY_CATALOG)];
+    wrongContainer[0] = { ...wrongContainer[0], containerId: "automation" };
+    expect(() => parseCapabilityCatalog(wrongContainer)).toThrow(/容器/);
+
+    const emptyMetadata = [...structuredClone(CAPABILITY_CATALOG)];
+    emptyMetadata[0] = { ...emptyMetadata[0], roles: [] };
+    expect(() => parseCapabilityCatalog(emptyMetadata)).toThrow(/roles/);
+
+    const placeholder = [...structuredClone(CAPABILITY_CATALOG)];
+    placeholder[0] = { ...placeholder[0], label: "终局能力 001" };
+    expect(() => parseCapabilityCatalog(placeholder)).toThrow(/占位/);
+
+    const wrongRoute = [...structuredClone(CAPABILITY_CATALOG)];
+    const importsIndex = wrongRoute.findIndex(
+      ({ id }) => id === "owned-product-import",
+    );
+    wrongRoute[importsIndex] = {
+      ...wrongRoute[importsIndex],
+      route: "/workspace/capabilities/not-imports",
+    };
+    expect(() => parseCapabilityCatalog(wrongRoute)).toThrow(/AVAILABLE/);
   });
 
   it("使状态和路由反映真实可达性", () => {
