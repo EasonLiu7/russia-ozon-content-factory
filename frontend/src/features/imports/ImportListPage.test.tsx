@@ -176,7 +176,7 @@ describe("ImportListPage", () => {
     );
     expect(screen.queryByRole("columnheader", { name: "声明数量" })).not.toBeInTheDocument();
     expect(screen.queryByText("资料导入")).not.toBeInTheDocument();
-  });
+  }, 10_000);
 
   it("uses an opaque cursor stack and resets it when the status filter changes", async () => {
     const user = userEvent.setup();

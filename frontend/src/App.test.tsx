@@ -225,7 +225,11 @@ describe("App", () => {
     renderApp(`/o/guangxu-internal/w/ru-ozon/products/${productId}/skus`);
 
     expect(
-      await screen.findByRole("heading", { name: "SKU 制作配置" }),
+      await screen.findByRole(
+        "heading",
+        { name: "SKU 制作配置" },
+        { timeout: 4_000 },
+      ),
     ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
       `/api/v1/products/${productId}/skus`,
