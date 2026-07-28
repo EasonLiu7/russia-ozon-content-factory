@@ -56,9 +56,13 @@ describe("ERP navigation", () => {
     expect(audit?.disabledReason).toContain("实体");
     expect(currentCapabilities).toEqual(["采集任务", "SKU 管理", "审计记录"]);
     expect(planned.length).toBeGreaterThan(0);
-    expect(planned.every((item) => item.disabled && item.route === undefined)).toBe(
-      true,
-    );
+    expect(
+      planned.every(
+        (item) =>
+          !item.disabled &&
+          item.route === `/workspace/capabilities/${item.id}`,
+      ),
+    ).toBe(true);
   });
 
   it("opens SKU management only for an explicit product context", () => {

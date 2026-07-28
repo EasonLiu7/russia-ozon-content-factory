@@ -174,6 +174,35 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
   api.assertNoUnexpectedRequests();
 });
 
+test("应用壳顶部领域与侧边导航联动且上下文保持只读 @desktop", async ({
+  page,
+}) => {
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  await expect(page.getByRole("tab", { name: "供应链履约" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("link", { name: "采集任务" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "商品增长" }).click();
+  await expect(page.getByRole("heading", { name: "商品中台" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "商品中心" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "采集任务" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/workspace\/capabilities\/products$/u);
+  await expect(
+    page.getByRole("heading", { name: "商品中心", exact: true }),
+  ).toBeVisible();
+
+  await expect(page.getByLabel("组织上下文")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+  await expect(page.getByLabel("业务空间上下文")).toHaveText(/俄罗斯 \/ Ozon/u);
+  api.assertNoUnexpectedRequests();
+});
+
 test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async ({
   page,
 }) => {

@@ -247,9 +247,8 @@ export function resolveNavigationItems(
       if (navigationItem.availability === "PLANNED") {
         return {
           ...navigationItem,
-          disabled: true,
-          disabledReason: "规划中",
-          route: undefined,
+          disabled: false,
+          route: `/workspace/capabilities/${navigationItem.id}`,
         };
       }
 

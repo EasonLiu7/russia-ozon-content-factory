@@ -11,6 +11,7 @@ import {
 import type { AuthenticatedUser } from "@/features/auth/types";
 import { PublicContentPage } from "@/features/public-site/PublicContentPage";
 import { PublicHomePage } from "@/features/public-site/PublicHomePage";
+import { CapabilityStatusPage } from "@/app-shell/CapabilityStatusPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
 import { AppShell } from "./AppShell";
@@ -105,6 +106,10 @@ export function AppRoutes() {
               }
             />
           </Route>
+          <Route
+            path="/workspace/capabilities/:capabilityId"
+            element={<CapabilityStatusRoute />}
+          />
         </Route>
       </Route>
       <Route
@@ -114,6 +119,11 @@ export function AppRoutes() {
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
+}
+
+function CapabilityStatusRoute() {
+  const { capabilityId = "" } = useParams();
+  return <CapabilityStatusPage capabilityId={capabilityId} />;
 }
 
 function LegacyProductSkusRedirect() {
