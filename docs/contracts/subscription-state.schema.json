@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guangxu.example/contracts/subscription-state.schema.json",
+  "title": "软件会员状态",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization_id",
+    "plan_code",
+    "status",
+    "price_version",
+    "amount_microunits",
+    "currency",
+    "current_period_started_at",
+    "current_period_ends_at"
+  ],
+  "properties": {
+    "organization_id": { "type": "string", "format": "uuid" },
+    "plan_code": { "type": "string", "minLength": 1 },
+    "status": {
+      "enum": ["trial", "active", "renewal_due", "grace_period", "read_only", "terminated"]
+    },
+    "price_version": { "type": "string", "minLength": 1 },
+    "amount_microunits": { "type": "integer", "minimum": 0 },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "current_period_started_at": { "type": "string", "format": "date-time" },
+    "current_period_ends_at": { "type": "string", "format": "date-time" }
+  }
+}

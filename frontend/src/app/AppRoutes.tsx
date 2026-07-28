@@ -48,6 +48,11 @@ const OrganizationSettingsPage = lazy(async () => {
   return { default: module.OrganizationSettingsPage };
 });
 
+const BillingOverviewPage = lazy(async () => {
+  const module = await import("@/features/billing-ui/BillingOverviewPage");
+  return { default: module.BillingOverviewPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -149,6 +154,14 @@ export function AppRoutes() {
               }
             />
           </Route>
+          <Route
+            path="settings/billing"
+            element={
+              <LazyRoute label="正在加载会员与资源中心…">
+                <BillingOverviewPage />
+              </LazyRoute>
+            }
+          />
         </Route>
       </Route>
       <Route

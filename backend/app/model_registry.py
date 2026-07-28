@@ -9,6 +9,7 @@ _MODEL_MODULES = (
     "app.modules.catalog.models",
     "app.modules.imports.models",
     "app.modules.production.models",
+    "app.modules.billing.models",
 )
 
 

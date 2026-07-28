@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guangxu.example/contracts/storage-ledger-entry.schema.json",
+  "title": "存储资源追加式账本条目",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization_id",
+    "category",
+    "byte_seconds",
+    "price_version",
+    "idempotency_key",
+    "object_reference",
+    "recorded_at"
+  ],
+  "properties": {
+    "organization_id": { "type": "string", "format": "uuid" },
+    "category": { "enum": ["original", "generated", "frozen", "export"] },
+    "byte_seconds": { "type": "integer", "minimum": 0 },
+    "price_version": { "type": "string", "minLength": 1 },
+    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "object_reference": { "type": "string", "minLength": 1 },
+    "recorded_at": { "type": "string", "format": "date-time" }
+  }
+}

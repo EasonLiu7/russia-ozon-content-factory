@@ -37,6 +37,7 @@ import {
   Warehouse,
   Workflow,
   Wrench,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
 
@@ -223,6 +224,10 @@ export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         requiredCapabilities: ["member:manage"],
         route: "/workspace/settings/organization",
       }),
+      item("system-governance", "billing-resources", "会员与资源", WalletCards, {
+        availability: "AVAILABLE",
+        route: "/workspace/settings/billing",
+      }),
       item("system-governance", "integrations-and-credentials", "集成与凭据", Plug),
       item("system-governance", "audit-records", "审计记录", FileText, {
         availability: "CONTEXTUAL",
@@ -305,6 +310,8 @@ export function resolveNavigationItems(
             ? `${routePrefix}/imports`
             : navigationItem.route === "/workspace/settings/organization"
               ? `${routePrefix}/settings/organization`
+              : navigationItem.route === "/workspace/settings/billing"
+                ? `${routePrefix}/settings/billing`
             : navigationItem.route,
       };
     }),

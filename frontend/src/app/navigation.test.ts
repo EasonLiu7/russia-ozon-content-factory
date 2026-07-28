@@ -58,6 +58,7 @@ describe("ERP navigation", () => {
       "采集任务",
       "SKU 管理",
       "组织账号与权限",
+      "会员与资源",
       "审计记录",
     ]);
     expect(planned.length).toBeGreaterThan(0);
