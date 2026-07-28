@@ -10,8 +10,8 @@ export function TopDomainNav({
   onSelect: (domainId: string) => void;
 }) {
   return (
-    <nav aria-label="ERP 业务领域" className="gx-domain-nav">
-      <div role="tablist" aria-label="业务领域切换">
+    <nav aria-label="ERP 顶部容器" className="gx-domain-nav">
+      <div role="tablist" aria-label="顶部容器切换">
         {domains.map((domain) => {
           const Icon = domain.icon;
           const selected = activeDomainId === domain.id;

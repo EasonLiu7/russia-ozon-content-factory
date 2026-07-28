@@ -45,7 +45,7 @@ describe("final ERP AppShell", () => {
     const banner = screen.getByRole("banner");
     expect(banner.querySelector(".gx-brand")).toHaveTextContent("光序 ERP");
     expect(
-      screen.getByRole("navigation", { name: "ERP 业务领域" }),
+      screen.getByRole("navigation", { name: "ERP 顶部容器" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("账号与全局操作")).toHaveTextContent(
       "owner@example.com",

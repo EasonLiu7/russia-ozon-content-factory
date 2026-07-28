@@ -5,7 +5,8 @@
 - 仅实施 `P0-S02-T02-WP02`：九容器联动导航、目录派生的四级信息架构、可信只读能力说明页、路径归属与独立路由权限契约。
 - 目录事实仍由 `frontend/src/app/capabilityCatalog.data.json` 与 `frontend/src/app/capabilityCatalog.ts` 提供；本工作包未改动该真源。
 - 工作包实施前基线：`9517eb82c6d8a89ebea610ce04af8f089b92bef1`。
-- 最终 WP02 commit SHA 由本提交的 Git 历史与执行代理最终回报给出；提交无法在自身文件内容中稳定自引用其 SHA。
+- WP02 主实现提交：`8eaa1cdc4c4033d2a4c62948f709c39376a65a9d`。
+- 本报告之后的窄范围复核修正单独提交，避免在同一提交中制造无法稳定自引用的 SHA。
 
 ## 修改文件
 
