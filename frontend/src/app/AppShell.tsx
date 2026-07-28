@@ -26,6 +26,7 @@ import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { cn } from "@/shared/lib/cn";
 import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
+import { ERP_DOMAINS } from "./capabilityCatalog";
 import { resolveNavigationItems } from "./navigation";
 import { APP_THEME } from "./theme";
 
@@ -71,6 +72,18 @@ export function AppShell({
         routePrefix,
       }).filter((group) => activeDomain.groups.includes(group.id)),
     [activeDomain.groups, capabilities, location.pathname, productId, routePrefix],
+  );
+  const navigationDomains = useMemo(
+    () =>
+      ERP_DOMAINS.filter(
+        (domain) => domain.containerId === activeDomain.id,
+      ).map((domain) => ({
+        ...domain,
+        groups: navigationGroups.filter(
+          (group) => group.domainId === domain.id,
+        ),
+      })),
+    [activeDomain.id, navigationGroups],
   );
 
   useEffect(() => {
@@ -147,62 +160,73 @@ export function AppShell({
               </button>
             </div>
             <nav aria-label="ERP 主导航" className="gx-navigation">
-              {navigationGroups.map((group) => (
-                <section className="gx-nav-group" key={group.id}>
-                  <h2 className="gx-nav-group__label">{group.label}</h2>
-                  <ul className="gx-nav-group__items">
-                    {group.items.map((navigationItem) => {
-                      const Icon = navigationItem.icon;
-                      if (!navigationItem.disabled && navigationItem.route) {
-                        return (
-                          <li key={navigationItem.id}>
-                            <NavLink
-                              aria-label={navigationItem.label}
-                              className={({ isActive }) =>
-                                cn(
-                                  "gx-nav-item",
-                                  isActive && "gx-nav-item--active",
-                                )
-                              }
-                              to={navigationItem.route}
-                            >
-                              <Icon aria-hidden="true" size={18} />
-                              <span className="gx-nav-item__label">
-                                {navigationItem.label}
-                              </span>
-                              {navigationItem.availability !== "AVAILABLE" ? (
-                                <span className="gx-nav-item__status">
-                                  {navigationItem.availability === "PLANNED"
-                                    ? "规划"
-                                    : navigationItem.availability}
-                                </span>
-                              ) : null}
-                            </NavLink>
-                          </li>
-                        );
-                      }
+              {navigationDomains.map((domain) => (
+                <section className="gx-nav-domain" key={domain.id}>
+                  <h2 className="gx-nav-domain__label">{domain.label}</h2>
+                  {domain.groups.map((group) => (
+                    <section className="gx-nav-group" key={group.id}>
+                      <h3 className="gx-nav-group__label">{group.label}</h3>
+                      <ul className="gx-nav-group__items">
+                        {group.items.map((navigationItem) => {
+                          const Icon = navigationItem.icon;
+                          if (
+                            !navigationItem.disabled &&
+                            navigationItem.route
+                          ) {
+                            return (
+                              <li key={navigationItem.id}>
+                                <NavLink
+                                  aria-label={navigationItem.label}
+                                  className={({ isActive }) =>
+                                    cn(
+                                      "gx-nav-item",
+                                      isActive && "gx-nav-item--active",
+                                    )
+                                  }
+                                  to={navigationItem.route}
+                                >
+                                  <Icon aria-hidden="true" size={18} />
+                                  <span className="gx-nav-item__label">
+                                    {navigationItem.label}
+                                  </span>
+                                  {navigationItem.availability !==
+                                  "AVAILABLE" ? (
+                                    <span className="gx-nav-item__status">
+                                      {navigationItem.availability === "PLANNED"
+                                        ? "规划"
+                                        : "上下文"}
+                                    </span>
+                                  ) : null}
+                                </NavLink>
+                              </li>
+                            );
+                          }
 
-                      const reason =
-                        navigationItem.disabledReason ?? "当前不可用";
-                      return (
-                        <li key={navigationItem.id}>
-                          <button
-                            aria-label={`${navigationItem.label}，${reason}`}
-                            className="gx-nav-item gx-nav-item--disabled"
-                            disabled
-                            title={`${navigationItem.label} · ${reason}`}
-                            type="button"
-                          >
-                            <Icon aria-hidden="true" size={18} />
-                            <span className="gx-nav-item__label">
-                              {navigationItem.label}
-                            </span>
-                            <span className="gx-nav-item__status">{reason}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                          const reason =
+                            navigationItem.disabledReason ?? "当前不可用";
+                          return (
+                            <li key={navigationItem.id}>
+                              <button
+                                aria-label={`${navigationItem.label}，${reason}`}
+                                className="gx-nav-item gx-nav-item--disabled"
+                                disabled
+                                title={`${navigationItem.label} · ${reason}`}
+                                type="button"
+                              >
+                                <Icon aria-hidden="true" size={18} />
+                                <span className="gx-nav-item__label">
+                                  {navigationItem.label}
+                                </span>
+                                <span className="gx-nav-item__status">
+                                  {reason}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  ))}
                 </section>
               ))}
             </nav>

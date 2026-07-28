@@ -39,7 +39,7 @@ function LocationProbe() {
 }
 
 describe("final ERP AppShell", () => {
-  it("keeps brand, domain navigation and account actions in separate header zones", () => {
+  it("keeps brand, nine catalog containers and account actions in separate header zones", () => {
     renderShell();
 
     const banner = screen.getByRole("banner");
@@ -50,24 +50,52 @@ describe("final ERP AppShell", () => {
     expect(screen.getByLabelText("账号与全局操作")).toHaveTextContent(
       "owner@example.com",
     );
-    expect(screen.getAllByRole("tab")).toHaveLength(7);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "工作台",
+      "选品与货源",
+      "商品与内容",
+      "刊登与店铺",
+      "订单与客服",
+      "采购与履约",
+      "自动化",
+      "数据与财务",
+      "系统与生态",
+    ]);
   });
 
-  it("switches the linked sidebar groups when a top domain is selected", async () => {
+  it("shows container, domain, group and entry levels and switches them together", async () => {
     const user = userEvent.setup();
     renderShell();
 
-    expect(screen.getByText("供应链与采集")).toBeInTheDocument();
-    expect(screen.queryByText("智能内容")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "市场与选品" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "货源中心" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "自有供应链" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "自有商品导入" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "内容与 AI" }),
+    ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "商品增长" }));
+    await user.click(screen.getByRole("tab", { name: "商品与内容" }));
 
-    expect(screen.getByText("商品中台")).toBeInTheDocument();
-    expect(screen.getByText("智能内容")).toBeInTheDocument();
-    expect(screen.queryByText("供应链与采集")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "商品中心" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "内容与 AI" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "市场与选品" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText("当前路由")).toHaveTextContent(
-      "/workspace/capabilities/products",
+      "/workspace/capabilities/product-hub-033",
     );
+  });
+
+  it("restores the active top container from a planned capability deep link", () => {
+    renderShell("/workspace/capabilities/orders-after-sales-074");
+
+    expect(screen.getByRole("tab", { name: "订单与客服" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("heading", { name: "订单与售后" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "销售订单" })).toBeInTheDocument();
   });
 
   it("shows immutable organization and business-space context", () => {

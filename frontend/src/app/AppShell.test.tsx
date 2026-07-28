@@ -90,11 +90,13 @@ describe("AppShell", () => {
     await user.click(screen.getByRole("button", { name: "折叠导航" }));
 
     expect(screen.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "经营总览" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
       "href",
-      "/workspace/capabilities/business-overview",
+      "/workspace/capabilities/workbench-001",
     );
-    expect(screen.queryByRole("link", { name: "采集任务" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "自有商品导入" }),
+    ).not.toBeInTheDocument();
   });
 
   it("starts narrow viewports collapsed and keeps the first toggle visual and semantic state aligned", async () => {

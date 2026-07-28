@@ -5,12 +5,19 @@ import { Outlet, useParams } from "react-router-dom";
 
 import type { AuthenticatedUser } from "@/features/auth/types";
 
-import { getNavigationItemById } from "./navigation";
 import { sessionQueryKey } from "./queryClient";
 
 type RequireCapabilityProps = PropsWithChildren<{
   navigationItemId: string;
 }>;
+
+const ROUTE_CAPABILITY_REQUIREMENTS: Readonly<
+  Record<string, readonly string[]>
+> = {
+  imports: ["import:create"],
+  "product-skus": ["product:read", "sku:configure"],
+  "accounts-and-permissions": ["member:manage"],
+};
 
 export function RequireCapability({
   children,
@@ -22,12 +29,12 @@ export function RequireCapability({
   const capabilities =
     session?.organizations?.find((item) => item.slug === organizationSlug)
       ?.capabilities ?? session?.capabilities;
-  const navigationItem = getNavigationItemById(navigationItemId);
+  const requiredCapabilities =
+    ROUTE_CAPABILITY_REQUIREMENTS[navigationItemId];
   const canAccess =
     session !== undefined &&
-    navigationItem !== undefined &&
-    navigationItem.availability !== "PLANNED" &&
-    navigationItem.requiredCapabilities.every((capability) =>
+    requiredCapabilities !== undefined &&
+    requiredCapabilities.every((capability) =>
       capabilities?.includes(capability),
     );
 

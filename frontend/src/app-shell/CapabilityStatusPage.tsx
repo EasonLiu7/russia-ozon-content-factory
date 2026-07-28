@@ -1,42 +1,118 @@
-import { CircleDashed, FileCheck2 } from "lucide-react";
+import { CircleDashed } from "lucide-react";
 
-import { getNavigationItemById } from "@/app/navigation";
+import { CAPABILITY_CATALOG } from "@/app/capabilityCatalog";
+
+function StringList({ values }: { values: readonly string[] }) {
+  return (
+    <ul>
+      {values.map((value) => (
+        <li key={value}>{value}</li>
+      ))}
+    </ul>
+  );
+}
 
 export function CapabilityStatusPage({
   capabilityId,
 }: {
   capabilityId: string;
 }) {
-  const capability = getNavigationItemById(capabilityId);
-  const title = capability?.label ?? "能力页面";
-  const stage = capability?.futureStage ?? "后续阶段";
+  const capability = CAPABILITY_CATALOG.find(
+    (candidate) => candidate.id === capabilityId,
+  );
+
+  if (!capability || capability.status !== "PLANNED") {
+    return (
+      <main className="gx-capability-status" role="status">
+        <div className="gx-capability-status__eyebrow">
+          <CircleDashed aria-hidden="true" size={17} />
+          能力地图
+        </div>
+        <h1>能力未登记或不可作为规划页</h1>
+        <strong>只读 · 当前无业务写入</strong>
+        <p>
+          该地址没有对应的规划能力。真实可用能力应进入其业务页面，上下文能力应从具体实体进入。
+        </p>
+      </main>
+    );
+  }
 
   return (
-    <main className="gx-capability-status">
+    <main className="gx-capability-status" role="status">
       <div className="gx-capability-status__eyebrow">
         <CircleDashed aria-hidden="true" size={17} />
         能力地图
       </div>
-      <h1>{title}</h1>
+      <h1>{capability.label}</h1>
       <span className="gx-status-badge">规划中</span>
       <p>
-        该入口已经纳入光序 ERP 的终局信息架构，用于提前验证导航、权限和页面边界；
-        当前阶段不会模拟尚未完成的业务写入。
+        <strong>只读 · 当前无业务写入</strong>
       </p>
       <dl>
         <div>
-          <dt>依赖阶段</dt>
-          <dd>{stage}</dd>
+          <dt>顶部容器</dt>
+          <dd>{capability.containerLabel}</dd>
         </div>
         <div>
-          <dt>当前已完成</dt>
-          <dd>导航位置、只读状态说明、未来能力边界</dd>
+          <dt>领域</dt>
+          <dd>{capability.domainLabel}</dd>
         </div>
         <div>
-          <dt>验收证据</dt>
+          <dt>分组</dt>
+          <dd>{capability.groupLabel}</dd>
+        </div>
+        <div>
+          <dt>状态</dt>
+          <dd>规划中</dd>
+        </div>
+        <div>
+          <dt>业务定位</dt>
+          <dd>{capability.positioning}</dd>
+        </div>
+        <div>
+          <dt>适用岗位</dt>
           <dd>
-            <FileCheck2 aria-hidden="true" size={15} />
-            P0-S02 应用壳回归测试
+            <StringList values={capability.roles} />
+          </dd>
+        </div>
+        <div>
+          <dt>业务对象</dt>
+          <dd>
+            <StringList values={capability.businessObjects} />
+          </dd>
+        </div>
+        <div>
+          <dt>功能上线后能够完成</dt>
+          <dd>
+            <StringList values={capability.futureCapabilities} />
+          </dd>
+        </div>
+        <div>
+          <dt>上游</dt>
+          <dd>
+            <StringList values={capability.upstream} />
+          </dd>
+        </div>
+        <div>
+          <dt>下游</dt>
+          <dd>
+            <StringList values={capability.downstream} />
+          </dd>
+        </div>
+        <div>
+          <dt>目标阶段</dt>
+          <dd>{capability.targetStage}</dd>
+        </div>
+        <div>
+          <dt>当前已有底座</dt>
+          <dd>
+            <StringList values={capability.availableFoundation} />
+          </dd>
+        </div>
+        <div>
+          <dt>尚未实现的能力</dt>
+          <dd>
+            <StringList values={capability.missingCapabilities} />
           </dd>
         </div>
       </dl>

@@ -48,6 +48,9 @@ describe("RequireCapability", () => {
     ["imports", []],
     ["product-skus", ["product:read"]],
     ["product-skus", ["sku:configure"]],
+    ["accounts-and-permissions", []],
+    ["workbench-001", []],
+    ["unknown-route-contract", []],
   ])(
     "blocks %s from the cached session when required capabilities are incomplete",
     (navigationItemId, capabilities) => {
@@ -64,6 +67,7 @@ describe("RequireCapability", () => {
   it.each([
     ["imports", ["import:create"]],
     ["product-skus", ["product:read", "sku:configure"]],
+    ["accounts-and-permissions", ["member:manage"]],
   ])(
     "renders %s from the same cached navigation capability contract",
     (navigationItemId, capabilities) => {

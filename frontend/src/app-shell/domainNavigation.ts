@@ -5,10 +5,12 @@ import {
   Gauge,
   Settings,
   ShoppingBag,
+  Store,
   Truck,
   type LucideIcon,
 } from "lucide-react";
 
+import { ERP_CONTAINERS } from "@/app/capabilityCatalog";
 import {
   ERP_NAVIGATION_GROUPS,
   getNavigationItemById,
@@ -26,64 +28,29 @@ export type DomainNavigationItem = {
   status: DomainNavigationStatus;
 };
 
-export const DOMAIN_NAVIGATION: readonly DomainNavigationItem[] = [
-  {
-    groups: ["business-dashboard"],
-    icon: Gauge,
-    id: "operations-overview",
-    label: "运营总览",
+const CONTAINER_ICONS: Readonly<Record<string, LucideIcon>> = {
+  workbench: Gauge,
+  sourcing: Truck,
+  "product-content": Boxes,
+  "listing-store": Store,
+  "orders-service": ShoppingBag,
+  "procurement-fulfillment": Truck,
+  automation: Bot,
+  "data-finance": BarChart3,
+  "system-ecosystem": Settings,
+};
+
+export const DOMAIN_NAVIGATION: readonly DomainNavigationItem[] =
+  ERP_CONTAINERS.map((container) => ({
+    groups: ERP_NAVIGATION_GROUPS.filter(
+      (group) => group.containerId === container.id,
+    ).map((group) => group.id),
+    icon: CONTAINER_ICONS[container.id] ?? Gauge,
+    id: container.id,
+    label: container.label,
     requiredCapabilities: [],
     status: "PLANNED",
-  },
-  {
-    groups: ["product-hub", "smart-content", "pricing-and-profit"],
-    icon: Boxes,
-    id: "product-growth",
-    label: "商品增长",
-    requiredCapabilities: [],
-    status: "BETA",
-  },
-  {
-    groups: ["channels-and-listings", "shop-operations"],
-    icon: ShoppingBag,
-    id: "platform-sales",
-    label: "平台销售",
-    requiredCapabilities: [],
-    status: "PLANNED",
-  },
-  {
-    groups: ["supply-chain"],
-    icon: Truck,
-    id: "supply-chain-fulfillment",
-    label: "供应链履约",
-    requiredCapabilities: [],
-    status: "AVAILABLE",
-  },
-  {
-    groups: ["automation"],
-    icon: Bot,
-    id: "automation-center",
-    label: "自动化中心",
-    requiredCapabilities: [],
-    status: "PLANNED",
-  },
-  {
-    groups: ["analytics"],
-    icon: BarChart3,
-    id: "data-operations",
-    label: "数据经营",
-    requiredCapabilities: [],
-    status: "PLANNED",
-  },
-  {
-    groups: ["system-governance"],
-    icon: Settings,
-    id: "system-governance",
-    label: "系统治理",
-    requiredCapabilities: [],
-    status: "BETA",
-  },
-] as const;
+  }));
 
 const FALLBACK_DOMAIN = DOMAIN_NAVIGATION[0];
 
@@ -99,32 +66,39 @@ export function groupsForDomain(domainId: string): NavigationGroup[] {
 }
 
 export function domainForPath(pathname: string): DomainNavigationItem {
-  pathname = pathname.replace(/^\/o\/[^/]+\/w\/[^/]+/, "/workspace");
-  if (pathname === "/workspace/imports") {
-    return (
-      DOMAIN_NAVIGATION.find(
-        ({ id }) => id === "supply-chain-fulfillment",
-      ) ?? FALLBACK_DOMAIN
-    );
+  const workspacePath = pathname.replace(
+    /^\/o\/[^/]+\/w\/[^/]+/,
+    "/workspace",
+  );
+
+  if (workspacePath === "/workspace/imports") {
+    return findDomain("sourcing");
   }
-  if (pathname.startsWith("/workspace/products/")) {
-    return (
-      DOMAIN_NAVIGATION.find(({ id }) => id === "product-growth") ??
-      FALLBACK_DOMAIN
-    );
+  if (workspacePath.startsWith("/workspace/products/")) {
+    return findDomain("product-content");
   }
+  if (
+    workspacePath === "/workspace/settings/organization" ||
+    workspacePath === "/workspace/settings/billing"
+  ) {
+    return findDomain("system-ecosystem");
+  }
+
   const capabilityId =
-    pathname.match(/^\/workspace\/capabilities\/([^/]+)$/)?.[1];
+    workspacePath.match(/^\/workspace\/capabilities\/([^/]+)$/)?.[1];
   if (capabilityId) {
-    const groupId = getNavigationItemById(
-      decodeURIComponent(capabilityId),
-    )?.groupId;
-    const matchedDomain = DOMAIN_NAVIGATION.find(({ groups }) =>
-      groupId ? groups.includes(groupId) : false,
-    );
-    if (matchedDomain) {
-      return matchedDomain;
+    const item = getNavigationItemById(decodeURIComponent(capabilityId));
+    if (item) {
+      return findDomain(item.containerId);
     }
   }
+
   return FALLBACK_DOMAIN;
+}
+
+function findDomain(id: string): DomainNavigationItem {
+  return (
+    DOMAIN_NAVIGATION.find((candidate) => candidate.id === id) ??
+    FALLBACK_DOMAIN
+  );
 }

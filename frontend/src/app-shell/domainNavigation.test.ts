@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ERP_DOMAINS } from "@/app/capabilityCatalog";
 import { ERP_NAVIGATION_GROUPS } from "@/app/navigation";
 
 import {
@@ -9,33 +10,44 @@ import {
 } from "./domainNavigation";
 
 describe("domain navigation", () => {
-  it("defines the seven approved ERP domains in order", () => {
+  it("derives the nine approved top containers in order", () => {
     expect(DOMAIN_NAVIGATION.map(({ label }) => label)).toEqual([
-      "运营总览",
-      "商品增长",
-      "平台销售",
-      "供应链履约",
-      "自动化中心",
-      "数据经营",
-      "系统治理",
+      "工作台",
+      "选品与货源",
+      "商品与内容",
+      "刊登与店铺",
+      "订单与客服",
+      "采购与履约",
+      "自动化",
+      "数据与财务",
+      "系统与生态",
     ]);
   });
 
-  it("assigns every side-navigation group to exactly one top domain", () => {
+  it("assigns every derived group and all 16 domains to one top container", () => {
     const assignedGroups = DOMAIN_NAVIGATION.flatMap(({ groups }) => groups);
-    const uniqueGroups = new Set(assignedGroups);
 
-    expect(uniqueGroups.size).toBe(assignedGroups.length);
-    expect([...uniqueGroups].sort()).toEqual(
+    expect(new Set(assignedGroups).size).toBe(30);
+    expect([...new Set(assignedGroups)].sort()).toEqual(
       ERP_NAVIGATION_GROUPS.map(({ id }) => id).sort(),
     );
+    expect(new Set(ERP_DOMAINS.map(({ id }) => id)).size).toBe(16);
+    expect(
+      ERP_DOMAINS.every(({ containerId }) =>
+        DOMAIN_NAVIGATION.some(({ id }) => id === containerId),
+      ),
+    ).toBe(true);
   });
 
   it.each([
-    ["/workspace/imports", "supply-chain-fulfillment"],
-    ["/workspace/products/product-42/skus", "product-growth"],
-    ["/workspace/capabilities/orders", "platform-sales"],
-    ["/workspace/capabilities/settings", "system-governance"],
+    ["/workspace/imports", "sourcing"],
+    ["/o/acme/w/ru-ozon/imports", "sourcing"],
+    ["/workspace/products/product-42/skus", "product-content"],
+    ["/workspace/capabilities/orders-after-sales-074", "orders-service"],
+    ["/workspace/settings/organization", "system-ecosystem"],
+    ["/workspace/settings/billing", "system-ecosystem"],
+    ["/workspace/capabilities/legacy-orders", "workbench"],
+    ["/unregistered", "workbench"],
   ])("resolves %s to %s after refresh", (path, domainId) => {
     expect(domainForPath(path).id).toBe(domainId);
     expect(groupsForDomain(domainId).length).toBeGreaterThan(0);

@@ -76,6 +76,19 @@
     margin-top: 18px;
   }
 
+  .gx-nav-domain + .gx-nav-domain {
+    margin-top: 24px;
+  }
+
+  .gx-nav-domain__label {
+    color: var(--gx-nav-text);
+    font-size: 13px;
+    font-weight: 800;
+    margin: 0 8px 10px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
   .gx-nav-group__label {
     color: var(--gx-nav-muted);
     font-size: 11px;
@@ -144,6 +157,7 @@
     font-size: 10px;
   }
 
+  .gx-app-shell--collapsed .gx-nav-domain__label,
   .gx-app-shell--collapsed .gx-nav-group__label,
   .gx-app-shell--collapsed .gx-nav-item__label,
   .gx-app-shell--collapsed .gx-nav-item__status {
