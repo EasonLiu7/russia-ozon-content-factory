@@ -269,6 +269,7 @@ def _add_item(
     client_id: str | None = None,
 ) -> UploadItem:
     now = datetime.now(UTC)
+    resolved_cleanup_after = cleanup_after or now - timedelta(days=8)
     batch = UploadBatch(
         id=uuid4(),
         snapshot_id=uuid4(),
@@ -284,9 +285,9 @@ def _add_item(
         ),
         item_count=1,
         total_byte_size=3,
-        cleanup_after=cleanup_after or now - timedelta(days=8),
+        cleanup_after=resolved_cleanup_after,
         confirmed_at=now if status is UploadItemStatus.CONFIRMED else None,
-        created_at=now - timedelta(days=9),
+        created_at=min(now - timedelta(days=9), resolved_cleanup_after - timedelta(days=1)),
     )
     item = UploadItem(
         id=uuid4(),

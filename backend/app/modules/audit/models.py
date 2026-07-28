@@ -18,6 +18,9 @@ _AUDIT_CONTEXT_TYPE = JSON().with_variant(JSONB(), "postgresql")
 class AuditEvent(Base):
     __tablename__ = "audit_events"
 
+    organization_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=True
+    )
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     actor_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=True

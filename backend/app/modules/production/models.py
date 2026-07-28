@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -24,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 from app.modules.audit.service import SENSITIVE_KEYS, _normalized_key
 from app.modules.production.enums import ProductionSelectionStatus
 
@@ -85,6 +87,11 @@ def _sanitize_response_json(value: object, *, depth: int = 0) -> object:
 
 class SkuProductionConfig(Base):
     __tablename__ = "sku_production_configs"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         CheckConstraint(
             "selection_status IN ('PENDING', 'SELECTED', 'NOT_SELECTED', 'INSUFFICIENT_DATA')",
@@ -168,6 +175,11 @@ class SkuProductionConfig(Base):
 
 class ProductionConfigCommand(Base):
     __tablename__ = "production_config_commands"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "account_id", "idempotency_key", name="uq_production_config_commands_account_key"

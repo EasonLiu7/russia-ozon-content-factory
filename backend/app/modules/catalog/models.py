@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     FetchedValue,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -28,6 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 from app.modules.catalog.types import (
     AssetKind,
     CandidateStatus,
@@ -63,6 +65,11 @@ def _account_foreign_key(table_name: str) -> ForeignKeyConstraint:
 
 class SourceProduct(Base):
     __tablename__ = "source_products"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "account_id", "source_platform", "supplier_product_id",
@@ -93,6 +100,11 @@ class SourceProduct(Base):
 
 class CaptureSnapshot(Base):
     __tablename__ = "capture_snapshots"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "source_product_id", "semantic_digest",
@@ -143,6 +155,11 @@ class CaptureSnapshot(Base):
 
 class CaptureAttempt(Base):
     __tablename__ = "capture_attempts"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("upload_batch_id", name="uq_capture_attempts_upload_batch_id"),
         CheckConstraint(
@@ -201,6 +218,11 @@ class CaptureAttempt(Base):
 
 class Asset(Base):
     __tablename__ = "assets"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("upload_item_id", name="uq_assets_upload_item_id"),
         UniqueConstraint("snapshot_id", "client_id", name="uq_assets_snapshot_client_id"),
@@ -259,6 +281,11 @@ class Asset(Base):
 
 class Sku(Base):
     __tablename__ = "skus"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "source_product_id", "identity_kind", "identity_value",
@@ -328,6 +355,11 @@ class Sku(Base):
 
 class SnapshotSku(Base):
     __tablename__ = "snapshot_skus"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("snapshot_id", "sku_id", name="uq_snapshot_skus_snapshot_sku"),
         UniqueConstraint(
@@ -388,6 +420,11 @@ class SnapshotSku(Base):
 
 class SnapshotSkuAsset(Base):
     __tablename__ = "snapshot_sku_assets"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         CheckConstraint(
             "mapping_source IN ('MANIFEST_EXPLICIT', 'INFERRED_CANDIDATE')",
@@ -435,6 +472,11 @@ class SnapshotSkuAsset(Base):
 
 class SkuIdentityCandidate(Base):
     __tablename__ = "sku_identity_candidates"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "source_product_id", "snapshot_id", "candidate_sku_id", "existing_sku_id",
@@ -510,6 +552,11 @@ class SkuIdentityCandidate(Base):
 
 class CatalogCorrection(Base):
     __tablename__ = "catalog_corrections"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "account_id", "source_product_id", "snapshot_id", "id",

@@ -5,11 +5,25 @@ from pwdlib import PasswordHash
 
 
 @dataclass(frozen=True, slots=True)
+class OrganizationAccess:
+    organization_id: UUID
+    organization_name: str
+    organization_slug: str
+    role: str
+    business_spaces: tuple[tuple[UUID, str, str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class AuthenticatedPrincipal:
     account_id: UUID
     email_normalized: str
     roles: frozenset[str]
     capabilities: frozenset[str]
+    organizations: tuple[OrganizationAccess, ...] = ()
+
+    @property
+    def default_organization_id(self) -> UUID | None:
+        return self.organizations[0].organization_id if self.organizations else None
 
 
 class PasswordPolicyError(ValueError):

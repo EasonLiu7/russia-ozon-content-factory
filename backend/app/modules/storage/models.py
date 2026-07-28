@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 
 
 class UploadBatchStatus(StrEnum):
@@ -62,6 +63,13 @@ _POSTGRESQL_SHA256_CHECK = CheckConstraint(
 
 class UploadBatch(Base):
     __tablename__ = "upload_batches"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id"),
+        nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("snapshot_id", name="uq_upload_batches_snapshot_id"),
         UniqueConstraint(
@@ -109,6 +117,13 @@ class UploadBatch(Base):
 
 class UploadItem(Base):
     __tablename__ = "upload_items"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id"),
+        nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("object_key", name="uq_upload_items_object_key"),
         UniqueConstraint("batch_id", "client_id", name="uq_upload_items_batch_client"),
