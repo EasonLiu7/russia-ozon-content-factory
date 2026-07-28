@@ -959,10 +959,15 @@
 
   .gx-account-chip {
     align-items: center;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
     display: flex;
     gap: 7px;
     margin-left: 4px;
     min-width: 0;
+    padding: 0;
   }
 
   .gx-account-chip > span {
@@ -985,6 +990,51 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .gx-account-menu {
+    position: relative;
+  }
+
+  .gx-account-menu__popover {
+    background: #fff;
+    border: 1px solid var(--gx-border);
+    border-radius: 10px;
+    box-shadow: 0 14px 36px rgb(15 23 42 / 14%);
+    display: grid;
+    gap: 8px;
+    min-width: 220px;
+    padding: 10px;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 10px);
+    z-index: 40;
+  }
+
+  .gx-account-menu__popover > span {
+    color: var(--gx-text-secondary);
+    font-size: 12px;
+    overflow: hidden;
+    padding: 4px 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gx-account-menu__popover > button {
+    background: var(--gx-nav-hover);
+    border: 1px solid var(--gx-border);
+    border-radius: 8px;
+    color: var(--gx-text);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 9px 12px;
+    text-align: left;
+  }
+
+  .gx-account-menu__popover > button:disabled {
+    cursor: wait;
+    opacity: 0.65;
   }
 
   .gx-sidebar {

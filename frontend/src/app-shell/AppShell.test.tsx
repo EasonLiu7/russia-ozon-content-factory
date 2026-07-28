@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/app/AppShell";
 
-function renderShell(route = "/workspace/imports") {
+function renderShell(route = "/workspace/imports", onLogout?: () => void) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn(() => ({
@@ -24,6 +24,7 @@ function renderShell(route = "/workspace/imports") {
           "product:read",
           "sku:configure",
         ]}
+        onLogout={onLogout}
       >
         <h1>当前工作内容</h1>
         <LocationProbe />
@@ -78,5 +79,16 @@ describe("final ERP AppShell", () => {
     expect(screen.getByLabelText("业务空间上下文")).toHaveTextContent(
       "俄罗斯 / Ozon",
     );
+  });
+
+  it("opens the account menu and lets the current user log out", async () => {
+    const user = userEvent.setup();
+    const onLogout = vi.fn();
+    renderShell("/workspace/imports", onLogout);
+
+    await user.click(screen.getByRole("button", { name: "账户菜单" }));
+    await user.click(screen.getByRole("button", { name: "退出登录" }));
+
+    expect(onLogout).toHaveBeenCalledOnce();
   });
 });

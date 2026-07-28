@@ -32,6 +32,7 @@ import { APP_THEME } from "./theme";
 type AppShellProps = PropsWithChildren<{
   accountEmail?: string;
   capabilities?: readonly string[];
+  onLogout?: () => Promise<void> | void;
   productId?: string;
 }>;
 
@@ -48,6 +49,7 @@ export function AppShell({
   accountEmail,
   capabilities,
   children,
+  onLogout,
   productId,
 }: AppShellProps) {
   const narrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
@@ -123,7 +125,7 @@ export function AppShell({
               domains={DOMAIN_NAVIGATION}
               onSelect={selectDomain}
             />
-            <GlobalActions accountEmail={accountEmail} />
+            <GlobalActions accountEmail={accountEmail} onLogout={onLogout} />
           </header>
 
           <aside className="gx-sidebar" id="erp-navigation-panel">

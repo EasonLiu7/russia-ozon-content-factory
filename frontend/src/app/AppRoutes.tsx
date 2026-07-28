@@ -7,9 +7,11 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 
+import { logout } from "@/features/auth/api";
 import type { AuthenticatedUser } from "@/features/auth/types";
 import { PublicContentPage } from "@/features/public-site/PublicContentPage";
 import { PublicHomePage } from "@/features/public-site/PublicHomePage";
@@ -69,13 +71,20 @@ function LazyRoute({
 
 function ProtectedAppShell() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
   const organization = useOrganization();
+
+  async function handleLogout() {
+    await logout(queryClient);
+    navigate("/login", { replace: true });
+  }
 
   return (
     <AppShell
       accountEmail={session?.email}
       capabilities={organization.capabilities}
+      onLogout={handleLogout}
     >
       <Outlet />
     </AppShell>
