@@ -226,7 +226,13 @@ def upgrade() -> None:
         sa.text(
             "INSERT INTO organizations (id, name, slug, status, is_internal) "
             "VALUES (:id, '光序内部组织', 'guangxu-internal', 'active', true)"
-        ).bindparams(id=INTERNAL_ORGANIZATION_ID)
+        ).bindparams(
+            sa.bindparam(
+                "id",
+                value=INTERNAL_ORGANIZATION_ID,
+                type_=sa.Uuid(),
+            )
+        )
     )
     op.execute(
         sa.text(
@@ -234,8 +240,16 @@ def upgrade() -> None:
             "(id, organization_id, name, slug, platform_code, is_active) "
             "VALUES (:space_id, :organization_id, '俄罗斯 / Ozon', 'ru-ozon', 'OZON', true)"
         ).bindparams(
-            space_id=INTERNAL_BUSINESS_SPACE_ID,
-            organization_id=INTERNAL_ORGANIZATION_ID,
+            sa.bindparam(
+                "space_id",
+                value=INTERNAL_BUSINESS_SPACE_ID,
+                type_=sa.Uuid(),
+            ),
+            sa.bindparam(
+                "organization_id",
+                value=INTERNAL_ORGANIZATION_ID,
+                type_=sa.Uuid(),
+            ),
         )
     )
     op.execute(
@@ -243,7 +257,13 @@ def upgrade() -> None:
             "INSERT INTO organization_memberships "
             "(organization_id, account_id, role, status) "
             "SELECT :organization_id, id, 'owner', 'active' FROM accounts"
-        ).bindparams(organization_id=INTERNAL_ORGANIZATION_ID)
+        ).bindparams(
+            sa.bindparam(
+                "organization_id",
+                value=INTERNAL_ORGANIZATION_ID,
+                type_=sa.Uuid(),
+            )
+        )
     )
 
     for table_name in TENANT_TABLES:

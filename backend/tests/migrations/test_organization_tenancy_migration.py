@@ -21,6 +21,8 @@ def test_offline_upgrade_contains_internal_tenant_and_all_business_tables() -> N
     command.upgrade(config, f"0008_sku_production_configs:{REVISION}", sql=True)
 
     sql = output.getvalue()
+    assert "00000000-0000-0000-0000-000000000101" in sql
+    assert "00000000-0000-0000-0000-000000000102" in sql
     assert "guangxu-internal" in sql
     assert "ru-ozon" in sql
     assert "CREATE TABLE organizations" in sql
