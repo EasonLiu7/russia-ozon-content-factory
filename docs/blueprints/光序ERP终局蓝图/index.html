@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>光序 ERP · 终局产品蓝图</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --blue: #2563eb;
+      --blue-2: #3b82f6;
+      --blue-3: #dbeafe;
+      --ink: #111827;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --surface: #ffffff;
+      --canvas: #f5f7fb;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --violet: #8b5cf6;
+      --cyan: #06b6d4;
+      --sidebar: #081631;
+      --sidebar-2: #0d2147;
+      --shadow: 0 12px 34px rgba(15, 23, 42, .08);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-width: 1180px;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 86% 0%, rgba(59, 130, 246, .10), transparent 30%),
+        var(--canvas);
+      color: var(--ink);
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 20;
+      display: flex;
+      width: 248px;
+      flex-direction: column;
+      overflow: hidden;
+      color: #cbd5e1;
+      background:
+        radial-gradient(circle at 10% 0%, rgba(37, 99, 235, .28), transparent 30%),
+        linear-gradient(180deg, var(--sidebar), #071126 65%, #050d1d);
+      border-right: 1px solid rgba(148, 163, 184, .12);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 74px;
+      padding: 0 18px;
+      border-bottom: 1px solid rgba(148, 163, 184, .13);
+    }
+
+    .brand-mark {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 12px;
+      background: linear-gradient(145deg, #60a5fa, #2563eb 54%, #4f46e5);
+      box-shadow: 0 9px 24px rgba(37, 99, 235, .35);
+    }
+
+    .brand-mark::before,
+    .brand-mark::after {
+      position: absolute;
+      content: "";
+      background: rgba(255,255,255,.9);
+      transform: rotate(-38deg);
+    }
+
+    .brand-mark::before { width: 9px; height: 31px; left: 9px; top: 4px; border-radius: 6px; }
+    .brand-mark::after { width: 9px; height: 22px; right: 8px; top: 9px; border-radius: 6px; }
+
+    .brand-title { color: #fff; font-size: 17px; font-weight: 760; letter-spacing: .03em; }
+    .brand-subtitle { margin-top: 3px; color: #7f94b8; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+
+    .workspace {
+      margin: 14px 12px 8px;
+      padding: 11px 12px;
+      border: 1px solid rgba(96, 165, 250, .22);
+      border-radius: 11px;
+      background: rgba(37, 99, 235, .10);
+    }
+
+    .workspace-label { color: #7f94b8; font-size: 10px; }
+    .workspace-value { display: flex; align-items: center; justify-content: space-between; margin-top: 5px; color: #fff; font-size: 12px; font-weight: 650; }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 4px rgba(52, 211, 153, .12); }
+
+    .nav-scroll { flex: 1; overflow: auto; padding: 3px 10px 22px; scrollbar-width: thin; }
+    .nav-group { margin-top: 16px; }
+    .nav-caption { padding: 0 10px 7px; color: #607697; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+
+    .nav-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 10px;
+      margin: 2px 0;
+      padding: 9px 10px;
+      color: #aab9cf;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      text-align: left;
+      transition: .18s ease;
+    }
+
+    .nav-item:hover { color: #fff; background: rgba(148, 163, 184, .08); }
+    .nav-item.active { color: #fff; background: linear-gradient(90deg, rgba(37,99,235,.78), rgba(59,130,246,.28)); box-shadow: inset 2px 0 #93c5fd; }
+    .nav-icon { display: grid; width: 20px; height: 20px; place-items: center; color: #93c5fd; font-size: 13px; border: 1px solid rgba(147,197,253,.22); border-radius: 6px; }
+    .nav-label { flex: 1; font-size: 12px; }
+    .nav-pill { padding: 2px 6px; color: #9fb3d0; border: 1px solid rgba(148,163,184,.18); border-radius: 999px; font-size: 9px; }
+    .nav-item.active .nav-pill { color: #dbeafe; border-color: rgba(219,234,254,.28); }
+
+    .sidebar-footer {
+      margin: 10px 12px 14px;
+      padding: 11px 12px;
+      border: 1px solid rgba(148, 163, 184, .13);
+      border-radius: 10px;
+      background: rgba(255,255,255,.035);
+    }
+
+    .footer-row { display: flex; align-items: center; justify-content: space-between; font-size: 10px; }
+    .footer-bar { height: 5px; margin-top: 9px; overflow: hidden; border-radius: 999px; background: rgba(148,163,184,.18); }
+    .footer-bar span { display: block; width: 68%; height: 100%; background: linear-gradient(90deg, #3b82f6, #22d3ee); }
+
+    .content { grid-column: 2; min-width: 0; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      height: 74px;
+      align-items: center;
+      gap: 16px;
+      padding: 0 24px;
+      border-bottom: 1px solid rgba(226,232,240,.95);
+      background: rgba(255,255,255,.88);
+      backdrop-filter: blur(18px);
+    }
+
+    .search {
+      display: flex;
+      width: min(480px, 38vw);
+      align-items: center;
+      gap: 9px;
+      padding: 9px 12px;
+      color: #94a3b8;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafc;
+      font-size: 12px;
+    }
+
+    .search kbd { margin-left: auto; padding: 2px 6px; color: #94a3b8; border: 1px solid #dbe3ee; border-radius: 5px; background: #fff; font-size: 9px; }
+    .top-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
+    .context-chip, .icon-button, .avatar { border: 1px solid var(--line); background: #fff; }
+    .context-chip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; color: #334155; font-size: 11px; font-weight: 600; }
+    .context-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .icon-button { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; color: #475569; }
+    .avatar { display: grid; width: 34px; height: 34px; place-items: center; color: #fff; border-color: #bfdbfe; border-radius: 10px; background: linear-gradient(135deg, #2563eb, #7c3aed); font-size: 11px; font-weight: 750; }
+
+    .blueprint-banner {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin: 18px 24px 0;
+      padding: 10px 13px;
+      color: #1e3a8a;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #eff6ff, rgba(239,246,255,.55));
+      font-size: 11px;
+    }
+
+    .blueprint-banner strong { color: #1d4ed8; }
+    .blueprint-tag { margin-left: auto; padding: 4px 8px; color: #1d4ed8; border-radius: 999px; background: #dbeafe; font-size: 9px; font-weight: 750; letter-spacing: .05em; }
+
+    main { padding: 20px 24px 42px; }
+    .view { display: none; animation: enter .24s ease; }
+    .view.active { display: block; }
+
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+    .eyebrow { display: flex; align-items: center; gap: 7px; color: #2563eb; font-size: 10px; font-weight: 760; letter-spacing: .11em; text-transform: uppercase; }
+    .eyebrow::before { width: 18px; height: 2px; content: ""; background: #3b82f6; }
+    h1 { margin: 6px 0 4px; font-size: 24px; letter-spacing: -.025em; }
+    .page-subtitle { color: var(--muted); font-size: 12px; }
+    .head-actions { display: flex; gap: 8px; }
+    .btn { padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: #334155; font-size: 11px; font-weight: 650; }
+    .btn.primary { color: #fff; border-color: #2563eb; background: linear-gradient(135deg, #2563eb, #3b82f6); box-shadow: 0 7px 18px rgba(37,99,235,.20); }
+
+    .grid { display: grid; gap: 14px; }
+    .metrics { grid-template-columns: repeat(4, 1fr); }
+    .two-col { grid-template-columns: minmax(0, 1.55fr) minmax(340px, .75fr); }
+    .three-col { grid-template-columns: repeat(3, 1fr); }
+
+    .card {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(226, 232, 240, .95);
+      border-radius: 14px;
+      background: rgba(255,255,255,.96);
+      box-shadow: 0 1px 2px rgba(15,23,42,.02);
+    }
+
+    .card.magic::after {
+      position: absolute;
+      inset: auto -60px -80px auto;
+      width: 170px;
+      height: 170px;
+      content: "";
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59,130,246,.13), transparent 68%);
+      pointer-events: none;
+    }
+
+    .card-pad { padding: 16px; }
+    .metric { min-height: 113px; padding: 15px; }
+    .metric-top { display: flex; align-items: center; justify-content: space-between; }
+    .metric-label { color: #64748b; font-size: 11px; font-weight: 620; }
+    .metric-icon { display: grid; width: 28px; height: 28px; place-items: center; color: #2563eb; border-radius: 8px; background: #eff6ff; font-size: 12px; }
+    .metric-value { margin-top: 13px; font-size: 23px; font-weight: 780; letter-spacing: -.03em; }
+    .metric-foot { display: flex; align-items: center; gap: 5px; margin-top: 7px; color: #64748b; font-size: 9px; }
+    .up { color: #059669; font-weight: 720; }
+    .down { color: #dc2626; font-weight: 720; }
+
+    .section-head { display: flex; align-items: center; justify-content: space-between; padding: 15px 16px 11px; }
+    .section-title { font-size: 13px; font-weight: 740; }
+    .section-hint { margin-top: 3px; color: #94a3b8; font-size: 9px; }
+    .section-link { color: #2563eb; font-size: 10px; font-weight: 650; }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      padding: 9px 14px 18px;
+    }
+
+    .pipeline-step { position: relative; min-width: 0; padding: 0 6px; text-align: center; }
+    .pipeline-step:not(:last-child)::after {
+      position: absolute;
+      top: 17px;
+      left: calc(50% + 17px);
+      right: calc(-50% + 17px);
+      height: 2px;
+      content: "";
+      background: #dbeafe;
+    }
+
+    .step-dot { position: relative; z-index: 1; display: grid; width: 34px; height: 34px; margin: auto; place-items: center; color: #2563eb; border: 1px solid #bfdbfe; border-radius: 50%; background: #eff6ff; font-size: 10px; font-weight: 760; }
+    .pipeline-step.done .step-dot { color: #fff; border-color: #2563eb; background: #2563eb; }
+    .pipeline-step.current .step-dot { color: #fff; border-color: #7c3aed; background: #7c3aed; box-shadow: 0 0 0 5px rgba(124,58,237,.10); }
+    .step-name { margin-top: 8px; color: #334155; font-size: 9px; font-weight: 650; }
+    .step-count { margin-top: 3px; color: #94a3b8; font-size: 8px; }
+
+    .chart-area { display: grid; grid-template-columns: minmax(0, 1fr) 145px; gap: 18px; padding: 3px 16px 17px; }
+    .bars { display: flex; height: 162px; align-items: end; gap: 9px; padding-top: 12px; border-bottom: 1px solid var(--line); }
+    .bar { position: relative; flex: 1; min-width: 12px; border-radius: 5px 5px 0 0; background: linear-gradient(180deg, #60a5fa, #2563eb); }
+    .bar:nth-child(3n) { background: linear-gradient(180deg, #a78bfa, #7c3aed); }
+    .bar::after { position: absolute; top: calc(100% + 7px); left: 50%; color: #94a3b8; content: attr(data-label); font-size: 8px; transform: translateX(-50%); }
+    .legend-list { display: grid; align-content: center; gap: 11px; }
+    .legend-row { display: flex; align-items: center; justify-content: space-between; color: #64748b; font-size: 9px; }
+    .legend-name { display: flex; align-items: center; gap: 7px; }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .legend-row strong { color: #1e293b; font-size: 10px; }
+
+    .health { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; padding: 10px 16px 17px; }
+    .ring { position: relative; display: grid; width: 112px; height: 112px; place-items: center; border-radius: 50%; background: conic-gradient(#2563eb 0 78%, #f59e0b 78% 91%, #e2e8f0 91%); }
+    .ring::after { position: absolute; inset: 12px; content: ""; border-radius: 50%; background: #fff; }
+    .ring-value { position: relative; z-index: 1; text-align: center; }
+    .ring-value strong { display: block; font-size: 20px; }
+    .ring-value span { color: #94a3b8; font-size: 8px; }
+    .health-list { display: grid; gap: 9px; }
+    .health-row { display: flex; justify-content: space-between; padding-bottom: 7px; border-bottom: 1px dashed #e2e8f0; color: #64748b; font-size: 9px; }
+    .health-row strong { color: #1e293b; }
+
+    .table-wrap { overflow: hidden; padding: 0 16px 15px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 10px; }
+    th { padding: 9px 10px; color: #64748b; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #f8fafc; text-align: left; font-weight: 650; }
+    td { padding: 10px; color: #334155; border-bottom: 1px solid #edf2f7; }
+    tbody tr:hover td { background: #f8fbff; }
+    .platform { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+    .platform-logo { display: grid; width: 25px; height: 25px; place-items: center; color: #fff; border-radius: 7px; background: linear-gradient(135deg, #2563eb, #7c3aed); font-size: 9px; }
+    .status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 999px; font-size: 8px; font-weight: 700; }
+    .status::before { width: 5px; height: 5px; content: ""; border-radius: 50%; background: currentColor; }
+    .status.good { color: #047857; background: #ecfdf5; }
+    .status.warn { color: #b45309; background: #fffbeb; }
+    .status.info { color: #1d4ed8; background: #eff6ff; }
+    .status.plan { color: #64748b; background: #f1f5f9; }
+
+    .filters { display: flex; gap: 7px; padding: 0 16px 12px; }
+    .filter { padding: 7px 9px; color: #475569; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 9px; }
+    .filter.active { color: #1d4ed8; border-color: #bfdbfe; background: #eff6ff; }
+
+    .product-layout { display: grid; grid-template-columns: minmax(0, 1.38fr) 390px; gap: 14px; }
+    .product-cell { display: flex; align-items: center; gap: 9px; }
+    .thumb { width: 38px; height: 38px; border: 1px solid #e2e8f0; border-radius: 8px; background: linear-gradient(145deg, #f8fafc, #dbeafe); }
+    .product-name { color: #0f172a; font-size: 10px; font-weight: 700; }
+    .product-sku { margin-top: 3px; color: #94a3b8; font-size: 8px; }
+    .progress { width: 86px; height: 5px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+    .progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2563eb, #22c55e); }
+
+    .evidence-panel { padding: 16px; }
+    .evidence-title { display: flex; align-items: flex-start; justify-content: space-between; }
+    .evidence-score { display: grid; width: 48px; height: 48px; place-items: center; color: #047857; border: 5px solid #d1fae5; border-radius: 50%; font-size: 11px; font-weight: 760; }
+    .fact-list { display: grid; gap: 8px; margin-top: 14px; }
+    .fact { padding: 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fbfdff; }
+    .fact-top { display: flex; align-items: center; justify-content: space-between; font-size: 9px; }
+    .fact-name { color: #64748b; }
+    .fact-value { margin-top: 5px; color: #0f172a; font-size: 11px; font-weight: 680; }
+    .fact-source { margin-top: 6px; color: #2563eb; font-size: 8px; }
+    .conflict { border-color: #fed7aa; background: #fffaf2; }
+
+    .studio { display: grid; grid-template-columns: 310px minmax(0, 1fr) 330px; gap: 14px; }
+    .panel-title { padding: 14px 15px 10px; font-size: 12px; font-weight: 730; }
+    .sku-list { display: grid; gap: 7px; padding: 0 12px 14px; }
+    .sku-item { display: flex; gap: 9px; padding: 9px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+    .sku-item.active { border-color: #93c5fd; background: #eff6ff; box-shadow: inset 2px 0 #2563eb; }
+    .sku-thumb { width: 36px; height: 36px; flex: none; border-radius: 8px; background: linear-gradient(145deg, #c7d2fe, #e0f2fe); }
+    .sku-meta { min-width: 0; }
+    .sku-meta strong { display: block; overflow: hidden; color: #1e293b; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .sku-meta span { display: block; margin-top: 4px; color: #94a3b8; font-size: 8px; }
+
+    .canvas { position: relative; min-height: 520px; padding: 16px; background: linear-gradient(145deg, #eef2ff, #f8fafc 45%, #eff6ff); }
+    .canvas-toolbar { display: flex; align-items: center; gap: 7px; margin-bottom: 13px; }
+    .tool { display: grid; width: 29px; height: 29px; place-items: center; color: #475569; border: 1px solid #dbe3ee; border-radius: 7px; background: rgba(255,255,255,.9); font-size: 10px; }
+    .tool.active { color: #fff; border-color: #2563eb; background: #2563eb; }
+    .artboard {
+      position: relative;
+      width: 410px;
+      height: 410px;
+      margin: 10px auto 0;
+      overflow: hidden;
+      border: 10px solid #fff;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 68% 24%, rgba(255,255,255,.95), transparent 20%),
+        linear-gradient(145deg, #c7d2fe, #f0f9ff 44%, #dbeafe);
+      box-shadow: 0 18px 42px rgba(37,99,235,.16);
+    }
+
+    .art-product { position: absolute; left: 104px; top: 92px; width: 205px; height: 214px; border-radius: 34px 34px 58px 58px; background: linear-gradient(145deg, #f8fafc, #cbd5e1 48%, #94a3b8); box-shadow: 0 25px 35px rgba(15,23,42,.22); transform: rotate(-5deg); }
+    .art-product::before { position: absolute; left: 61px; top: -32px; width: 84px; height: 48px; content: ""; border-radius: 14px 14px 4px 4px; background: linear-gradient(145deg, #475569, #0f172a); }
+    .art-badge { position: absolute; left: 24px; top: 24px; padding: 7px 10px; color: #fff; border-radius: 999px; background: #2563eb; font-size: 9px; font-weight: 760; }
+    .art-copy { position: absolute; left: 26px; right: 26px; bottom: 25px; }
+    .art-copy strong { display: block; color: #172554; font-size: 20px; letter-spacing: -.02em; }
+    .art-copy span { display: block; width: 210px; margin-top: 6px; color: #475569; font-size: 9px; line-height: 1.45; }
+    .canvas-status { display: flex; justify-content: center; gap: 10px; margin-top: 13px; color: #64748b; font-size: 8px; }
+
+    .rules { padding: 0 13px 14px; }
+    .rule-block { margin-top: 8px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fbfdff; }
+    .rule-label { color: #64748b; font-size: 8px; font-weight: 700; text-transform: uppercase; }
+    .rule-text { margin-top: 6px; color: #334155; font-size: 9px; line-height: 1.55; }
+    .token-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .token { padding: 3px 6px; color: #1d4ed8; border-radius: 5px; background: #eff6ff; font-size: 7px; }
+    .cost { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; color: #64748b; font-size: 8px; }
+    .cost strong { color: #0f172a; }
+
+    .platform-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 16px 16px; }
+    .platform-card { padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+    .platform-card.disabled { opacity: .68; background: #f8fafc; }
+    .platform-card-top { display: flex; align-items: center; justify-content: space-between; }
+    .platform-card-logo { display: grid; width: 33px; height: 33px; place-items: center; color: #fff; border-radius: 9px; background: linear-gradient(135deg, #2563eb, #7c3aed); font-size: 9px; font-weight: 760; }
+    .platform-card h3 { margin: 11px 0 4px; font-size: 11px; }
+    .platform-card p { margin: 0; color: #94a3b8; font-size: 8px; line-height: 1.5; }
+
+    .flow-list { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 4px 16px 16px; }
+    .flow-card { position: relative; min-height: 96px; padding: 11px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+    .flow-card:not(:last-child)::after { position: absolute; top: 47%; right: -9px; z-index: 2; width: 9px; content: "›"; color: #94a3b8; text-align: center; }
+    .flow-num { color: #2563eb; font-size: 8px; font-weight: 760; }
+    .flow-card strong { display: block; margin-top: 8px; font-size: 10px; }
+    .flow-card span { display: block; margin-top: 5px; color: #94a3b8; font-size: 8px; line-height: 1.4; }
+
+    .order-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 16px 16px; }
+    .order-col { padding: 10px; border: 1px solid #e2e8f0; border-radius: 11px; background: #f8fafc; }
+    .order-col-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; color: #334155; font-size: 9px; font-weight: 720; }
+    .order-col-title span { display: grid; width: 19px; height: 19px; place-items: center; color: #64748b; border-radius: 6px; background: #e2e8f0; font-size: 8px; }
+    .order-ticket { margin-top: 7px; padding: 9px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; box-shadow: 0 3px 8px rgba(15,23,42,.03); }
+    .ticket-id { color: #2563eb; font-size: 8px; font-weight: 700; }
+    .ticket-name { margin-top: 6px; color: #1e293b; font-size: 9px; font-weight: 650; }
+    .ticket-meta { display: flex; justify-content: space-between; margin-top: 8px; color: #94a3b8; font-size: 7px; }
+
+    .maturity { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 3px 16px 16px; }
+    .maturity-card { padding: 13px; border: 1px solid #e2e8f0; border-radius: 11px; background: #fff; }
+    .maturity-stage { color: #2563eb; font-size: 9px; font-weight: 780; }
+    .maturity-card h3 { margin: 8px 0 5px; font-size: 11px; }
+    .maturity-card p { min-height: 36px; margin: 0; color: #64748b; font-size: 8px; line-height: 1.5; }
+    .maturity-progress { height: 5px; margin-top: 11px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+    .maturity-progress span { display: block; height: 100%; background: linear-gradient(90deg, #2563eb, #22c55e); }
+
+    .governance-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 16px 16px; }
+    .governance-card { display: flex; gap: 10px; padding: 11px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fbfdff; }
+    .governance-icon { display: grid; width: 31px; height: 31px; flex: none; place-items: center; color: #2563eb; border-radius: 8px; background: #eff6ff; font-size: 11px; }
+    .governance-card strong { display: block; color: #1e293b; font-size: 9px; }
+    .governance-card span { display: block; margin-top: 4px; color: #94a3b8; font-size: 8px; line-height: 1.4; }
+
+    .mt { margin-top: 14px; }
+
+    @media (max-height: 820px) {
+      .nav-item { padding-top: 7px; padding-bottom: 7px; }
+      .nav-group { margin-top: 10px; }
+      .canvas { min-height: 470px; }
+      .artboard { width: 360px; height: 360px; }
+      .art-product { left: 90px; top: 78px; transform: scale(.88) rotate(-5deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <div class="brand-title">光序 ERP</div>
+          <div class="brand-subtitle">Global Commerce OS</div>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="workspace-label">当前业务空间</div>
+        <div class="workspace-value">
+          <span>俄罗斯 · Ozon</span>
+          <i class="live-dot"></i>
+        </div>
+      </div>
+
+      <nav class="nav-scroll" aria-label="终局 ERP 导航">
+        <div class="nav-group">
+          <div class="nav-caption">运营中心</div>
+          <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span><span class="nav-label">运营驾驶舱</span><span class="nav-pill">LIVE</span></button>
+          <button class="nav-item" data-view="dashboard"><span class="nav-icon">⌁</span><span class="nav-label">任务与异常</span><span class="nav-pill">18</span></button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-caption">商品中台</div>
+          <button class="nav-item" data-view="products"><span class="nav-icon">◇</span><span class="nav-label">商品与 SKU</span></button>
+          <button class="nav-item" data-view="products"><span class="nav-icon">⌕</span><span class="nav-label">采集与资料</span></button>
+          <button class="nav-item" data-view="products"><span class="nav-icon">≋</span><span class="nav-label">事实与属性</span><span class="nav-pill">P0-S02</span></button>
+          <button class="nav-item" data-view="products"><span class="nav-icon">¥</span><span class="nav-label">定价中心</span><span class="nav-pill">规划</span></button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-caption">内容生产</div>
+          <button class="nav-item" data-view="studio"><span class="nav-icon">AI</span><span class="nav-label">AI 视觉工坊</span><span class="nav-pill">P0-S03</span></button>
+          <button class="nav-item" data-view="studio"><span class="nav-icon">文</span><span class="nav-label">多语言内容</span></button>
+          <button class="nav-item" data-view="studio"><span class="nav-icon">✓</span><span class="nav-label">质检与审核</span></button>
+          <button class="nav-item" data-view="studio"><span class="nav-icon">▣</span><span class="nav-label">版本与素材库</span></button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-caption">渠道与交易</div>
+          <button class="nav-item" data-view="channels"><span class="nav-icon">↗</span><span class="nav-label">渠道发布中心</span><span class="nav-pill">P1</span></button>
+          <button class="nav-item" data-view="channels"><span class="nav-icon">▦</span><span class="nav-label">店铺管理</span></button>
+          <button class="nav-item" data-view="orders"><span class="nav-icon">☷</span><span class="nav-label">订单履约</span></button>
+          <button class="nav-item" data-view="orders"><span class="nav-icon">▥</span><span class="nav-label">库存与采购</span></button>
+          <button class="nav-item" data-view="orders"><span class="nav-icon">↻</span><span class="nav-label">售后与客服</span></button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-caption">数据与治理</div>
+          <button class="nav-item" data-view="governance"><span class="nav-icon">⌁</span><span class="nav-label">经营分析</span></button>
+          <button class="nav-item" data-view="governance"><span class="nav-icon">◎</span><span class="nav-label">自动化策略</span></button>
+          <button class="nav-item" data-view="governance"><span class="nav-icon">⌾</span><span class="nav-label">权限与审计</span></button>
+          <button class="nav-item" data-view="governance"><span class="nav-icon">⚙</span><span class="nav-label">集成与设置</span></button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="footer-row"><span>自动化额度</span><strong>68%</strong></div>
+        <div class="footer-bar"><span></span></div>
+        <div class="footer-row" style="margin-top:8px;color:#6f85a5"><span>本月 34,208 次任务</span><span>正常</span></div>
+      </div>
+    </aside>
+
+    <div class="content">
+      <header class="topbar">
+        <div class="search">⌕ <span>搜索商品、SKU、订单、店铺或任务</span><kbd>⌘ K</kbd></div>
+        <div class="top-actions">
+          <button class="context-chip"><i></i> Ozon · 莫斯科主店 ▾</button>
+          <button class="icon-button" aria-label="自动化任务">⚡</button>
+          <button class="icon-button" aria-label="消息">◌</button>
+          <div class="avatar" title="管理员">EL</div>
+        </div>
+      </header>
+
+      <div class="blueprint-banner">
+        <span>✦</span>
+        <span><strong>终局产品蓝图：</strong>用于确认成熟 ERP 的信息架构与体验方向，不代表当前所有模块均已实现。</span>
+        <span class="blueprint-tag">VISION 2030</span>
+      </div>
+
+      <main>
+        <section class="view active" id="dashboard">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Global Operations</div>
+              <h1>跨境运营驾驶舱</h1>
+              <div class="page-subtitle">从供应链资料到多平台成交的实时经营全景</div>
+            </div>
+            <div class="head-actions">
+              <button class="btn">近 30 天 ▾</button>
+              <button class="btn primary">＋ 创建自动化任务</button>
+            </div>
+          </div>
+
+          <div class="grid metrics">
+            <article class="card metric magic">
+              <div class="metric-top"><span class="metric-label">跨店 GMV</span><span class="metric-icon">¥</span></div>
+              <div class="metric-value">₽ 8,426,380</div>
+              <div class="metric-foot"><span class="up">↑ 18.6%</span><span>较上周期</span></div>
+            </article>
+            <article class="card metric magic">
+              <div class="metric-top"><span class="metric-label">在售商品</span><span class="metric-icon">◇</span></div>
+              <div class="metric-value">12,864</div>
+              <div class="metric-foot"><span class="up">＋326</span><span>本周新上架</span></div>
+            </article>
+            <article class="card metric magic">
+              <div class="metric-top"><span class="metric-label">自动化完成率</span><span class="metric-icon">⚡</span></div>
+              <div class="metric-value">96.8%</div>
+              <div class="metric-foot"><span class="up">↑ 2.1%</span><span>18 项待人工处理</span></div>
+            </article>
+            <article class="card metric magic">
+              <div class="metric-top"><span class="metric-label">预计毛利率</span><span class="metric-icon">↗</span></div>
+              <div class="metric-value">31.4%</div>
+              <div class="metric-foot"><span class="down">↓ 0.8%</span><span>汇率影响</span></div>
+            </article>
+          </div>
+
+          <article class="card mt">
+            <div class="section-head">
+              <div><div class="section-title">商品自动化流水线</div><div class="section-hint">当前 3,482 个 SKU 正在不同环节流转</div></div>
+              <span class="section-link">进入任务中心 →</span>
+            </div>
+            <div class="pipeline">
+              <div class="pipeline-step done"><div class="step-dot">01</div><div class="step-name">采集入库</div><div class="step-count">12,864</div></div>
+              <div class="pipeline-step done"><div class="step-dot">02</div><div class="step-name">事实与属性</div><div class="step-count">9,806</div></div>
+              <div class="pipeline-step current"><div class="step-dot">03</div><div class="step-name">多语言内容</div><div class="step-count">1,286</div></div>
+              <div class="pipeline-step"><div class="step-dot">04</div><div class="step-name">AI 图片</div><div class="step-count">846</div></div>
+              <div class="pipeline-step"><div class="step-dot">05</div><div class="step-name">质检审核</div><div class="step-count">421</div></div>
+              <div class="pipeline-step"><div class="step-dot">06</div><div class="step-name">渠道发布</div><div class="step-count">387</div></div>
+              <div class="pipeline-step"><div class="step-dot">07</div><div class="step-name">运营优化</div><div class="step-count">542</div></div>
+            </div>
+          </article>
+
+          <div class="grid two-col mt">
+            <article class="card">
+              <div class="section-head">
+                <div><div class="section-title">渠道销售趋势</div><div class="section-hint">GMV 与订单量按渠道汇总</div></div>
+                <span class="section-link">经营分析</span>
+              </div>
+              <div class="chart-area">
+                <div class="bars">
+                  <div class="bar" data-label="7/1" style="height:42%"></div>
+                  <div class="bar" data-label="7/5" style="height:57%"></div>
+                  <div class="bar" data-label="7/9" style="height:48%"></div>
+                  <div class="bar" data-label="7/13" style="height:72%"></div>
+                  <div class="bar" data-label="7/17" style="height:66%"></div>
+                  <div class="bar" data-label="7/21" style="height:84%"></div>
+                  <div class="bar" data-label="7/25" style="height:75%"></div>
+                  <div class="bar" data-label="7/28" style="height:94%"></div>
+                </div>
+                <div class="legend-list">
+                  <div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#2563eb"></i>Ozon</span><strong>₽ 6.82M</strong></div>
+                  <div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#8b5cf6"></i>Wildberries</span><strong>₽ 1.21M</strong></div>
+                  <div class="legend-row"><span class="legend-name"><i class="legend-dot" style="background:#06b6d4"></i>其他渠道</span><strong>₽ 0.39M</strong></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="section-head">
+                <div><div class="section-title">自动化健康度</div><div class="section-hint">任务、接口与店铺连接状态</div></div>
+              </div>
+              <div class="health">
+                <div class="ring"><div class="ring-value"><strong>96.8</strong><span>综合健康分</span></div></div>
+                <div class="health-list">
+                  <div class="health-row"><span>正常任务</span><strong>3,464</strong></div>
+                  <div class="health-row"><span>需要关注</span><strong style="color:#b45309">14</strong></div>
+                  <div class="health-row"><span>阻塞任务</span><strong style="color:#dc2626">4</strong></div>
+                  <div class="health-row"><span>店铺在线</span><strong style="color:#047857">8 / 8</strong></div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <article class="card mt">
+            <div class="section-head">
+              <div><div class="section-title">多店铺经营概览</div><div class="section-hint">跨平台统一观察，店铺数据仍保持权限与凭据隔离</div></div>
+              <span class="section-link">管理全部店铺 →</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>平台 / 店铺</th><th>地区</th><th>今日订单</th><th>在售 SKU</th><th>GMV</th><th>异常</th><th>连接状态</th></tr></thead>
+                <tbody>
+                  <tr><td><div class="platform"><span class="platform-logo">OZ</span>Ozon · 莫斯科主店</div></td><td>俄罗斯</td><td>386</td><td>6,248</td><td>₽ 428,360</td><td>3</td><td><span class="status good">在线</span></td></tr>
+                  <tr><td><div class="platform"><span class="platform-logo" style="background:linear-gradient(135deg,#7c3aed,#db2777)">WB</span>Wildberries · RU-02</div></td><td>俄罗斯</td><td>128</td><td>3,106</td><td>₽ 116,840</td><td>1</td><td><span class="status good">在线</span></td></tr>
+                  <tr><td><div class="platform"><span class="platform-logo" style="background:linear-gradient(135deg,#0891b2,#0f766e)">MP</span>Marketplace · 欧洲店</div></td><td>欧洲</td><td>—</td><td>—</td><td>—</td><td>—</td><td><span class="status plan">终局规划</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="view" id="products">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Product Intelligence</div>
+              <h1>商品与内容中台</h1>
+              <div class="page-subtitle">一个商品真源，驱动事实、内容、图片、定价与多渠道发布</div>
+            </div>
+            <div class="head-actions"><button class="btn">批量操作 ▾</button><button class="btn primary">＋ 导入商品</button></div>
+          </div>
+
+          <div class="product-layout">
+            <article class="card">
+              <div class="section-head"><div><div class="section-title">商品主数据</div><div class="section-hint">共 2,846 个 SPU / 12,864 个 SKU</div></div><span class="section-link">字段设置</span></div>
+              <div class="filters"><button class="filter active">全部商品</button><button class="filter">待补事实 128</button><button class="filter">文本生成中 64</button><button class="filter">待质检 42</button><button class="filter">已发布 8,614</button></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>商品</th><th>SKU</th><th>事实完整度</th><th>俄语内容</th><th>图片</th><th>渠道状态</th></tr></thead>
+                  <tbody>
+                    <tr><td><div class="product-cell"><span class="thumb"></span><div><div class="product-name">便携式多功能收纳包</div><div class="product-sku">1688 · 货号 GX-8821</div></div></div></td><td>8</td><td><div class="progress"><span style="width:92%"></span></div></td><td><span class="status good">已生成</span></td><td>18 / 24</td><td><span class="status info">Ozon 在售</span></td></tr>
+                    <tr><td><div class="product-cell"><span class="thumb" style="background:linear-gradient(145deg,#fef3c7,#fde68a)"></span><div><div class="product-name">厨房硅胶密封保鲜盖</div><div class="product-sku">1688 · 货号 GX-9027</div></div></div></td><td>12</td><td><div class="progress"><span style="width:74%"></span></div></td><td><span class="status warn">冲突 2</span></td><td>12 / 36</td><td><span class="status plan">未发布</span></td></tr>
+                    <tr><td><div class="product-cell"><span class="thumb" style="background:linear-gradient(145deg,#dcfce7,#86efac)"></span><div><div class="product-name">无线桌面迷你加湿器</div><div class="product-sku">1688 · 货号 GX-7716</div></div></div></td><td>6</td><td><div class="progress"><span style="width:86%"></span></div></td><td><span class="status info">待复核</span></td><td>20 / 20</td><td><span class="status good">2 店在售</span></td></tr>
+                    <tr><td><div class="product-cell"><span class="thumb" style="background:linear-gradient(145deg,#fce7f3,#f9a8d4)"></span><div><div class="product-name">旅行分装瓶组合套装</div><div class="product-sku">1688 · 货号 GX-6420</div></div></div></td><td>16</td><td><div class="progress"><span style="width:58%"></span></div></td><td><span class="status warn">资料不足</span></td><td>0 / 48</td><td><span class="status plan">已阻塞</span></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <aside class="card evidence-panel">
+              <div class="evidence-title">
+                <div><div class="section-title">事实与证据面板</div><div class="section-hint">当前 SKU：蓝色 · 30 × 20 cm</div></div>
+                <div class="evidence-score">92%</div>
+              </div>
+              <div class="fact-list">
+                <div class="fact"><div class="fact-top"><span class="fact-name">材质</span><span class="status good">可信</span></div><div class="fact-value">600D 牛津布</div><div class="fact-source">证据：详情页第 4 屏 · 文本区域 12</div></div>
+                <div class="fact"><div class="fact-top"><span class="fact-name">尺寸</span><span class="status good">SKU 级</span></div><div class="fact-value">30 × 20 × 12 cm</div><div class="fact-source">证据：规格表第 3 行 · SKU 蓝色</div></div>
+                <div class="fact conflict"><div class="fact-top"><span class="fact-name">承重</span><span class="status warn">存在冲突</span></div><div class="fact-value">页面 15 kg / 图片 20 kg</div><div class="fact-source">阻断：俄语卖点与规格字段</div></div>
+                <div class="fact"><div class="fact-top"><span class="fact-name">包装清单</span><span class="status info">待确认</span></div><div class="fact-value">收纳包 × 1，肩带 × 1</div><div class="fact-source">证据：包装图 OCR + 人工复核</div></div>
+              </div>
+              <button class="btn primary" style="width:100%;margin-top:12px">进入事实复核工作台</button>
+            </aside>
+          </div>
+
+          <div class="grid three-col mt">
+            <article class="card card-pad magic"><div class="section-title">俄语内容版本</div><div class="metric-value" style="font-size:19px">v4 · 待审核</div><div class="metric-foot">标题、5 条卖点、描述和 18 项规格均绑定证据</div></article>
+            <article class="card card-pad magic"><div class="section-title">渠道属性覆盖</div><div class="metric-value" style="font-size:19px">86%</div><div class="metric-foot">Ozon 必填属性 24 / 28，4 项待人工确认</div></article>
+            <article class="card card-pad magic"><div class="section-title">商品历史</div><div class="metric-value" style="font-size:19px">32 个版本</div><div class="metric-foot">采集、事实、内容、图片、冻结和发布记录不可覆盖</div></article>
+          </div>
+        </section>
+
+        <section class="view" id="studio">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">AI Creative Studio</div>
+              <h1>AI 视觉工坊</h1>
+              <div class="page-subtitle">以 SKU 事实为边界生成视觉草稿，精确文字、尺寸和数量由程序排版</div>
+            </div>
+            <div class="head-actions"><button class="btn">版本对比</button><button class="btn primary">生成低成本预览</button></div>
+          </div>
+
+          <div class="studio">
+            <article class="card">
+              <div class="panel-title">SKU 与任务</div>
+              <div class="filters" style="padding-left:12px"><button class="filter active">待制作 18</button><button class="filter">已完成 42</button></div>
+              <div class="sku-list">
+                <div class="sku-item active"><div class="sku-thumb"></div><div class="sku-meta"><strong>蓝色 · 30 × 20 cm</strong><span>主图 2 · 场景 3 · 卖点 2</span><span class="status info" style="margin-top:5px">生成中</span></div></div>
+                <div class="sku-item"><div class="sku-thumb" style="background:linear-gradient(145deg,#fecaca,#fda4af)"></div><div class="sku-meta"><strong>粉色 · 30 × 20 cm</strong><span>主图 2 · 场景 3 · 卖点 2</span><span class="status plan" style="margin-top:5px">等待</span></div></div>
+                <div class="sku-item"><div class="sku-thumb" style="background:linear-gradient(145deg,#d1fae5,#6ee7b7)"></div><div class="sku-meta"><strong>绿色 · 36 × 24 cm</strong><span>主图 2 · 场景 4 · 尺寸 1</span><span class="status warn" style="margin-top:5px">需补证据</span></div></div>
+                <div class="sku-item"><div class="sku-thumb" style="background:linear-gradient(145deg,#e5e7eb,#94a3b8)"></div><div class="sku-meta"><strong>灰色 · 36 × 24 cm</strong><span>主图 2 · 场景 4 · 尺寸 1</span><span class="status good" style="margin-top:5px">已通过</span></div></div>
+              </div>
+            </article>
+
+            <article class="card canvas">
+              <div class="canvas-toolbar">
+                <button class="tool active">◫</button><button class="tool">T</button><button class="tool">↔</button><button class="tool">⌕</button>
+                <span style="margin-left:auto;color:#64748b;font-size:8px">1:1 · Ozon 主图 · 1200 × 1200</span>
+              </div>
+              <div class="artboard">
+                <div class="art-badge">НОВИНКА</div>
+                <div class="art-product"></div>
+                <div class="art-copy"><strong>Порядок в каждой поездке</strong><span>Прочная ткань, удобное хранение и продуманная организация пространства</span></div>
+              </div>
+              <div class="canvas-status"><span>✓ SKU 参考图锁定</span><span>✓ 俄语文字程序排版</span><span>✓ 尺寸证据已绑定</span></div>
+            </article>
+
+            <aside class="card">
+              <div class="panel-title">生成约束与成本</div>
+              <div class="rules">
+                <div class="rule-block"><div class="rule-label">必须保留</div><div class="rule-text">蓝色商品主体、拉链结构、肩带接口、比例与包装数量。</div><div class="token-row"><span class="token">SKU-BLUE-30</span><span class="token">证据 18</span><span class="token">证据 24</span></div></div>
+                <div class="rule-block"><div class="rule-label">允许改变</div><div class="rule-text">背景、光线、桌面摆放、俄罗斯家庭旅行场景和非商品装饰。</div></div>
+                <div class="rule-block" style="border-color:#fecaca;background:#fff7f7"><div class="rule-label" style="color:#dc2626">禁止增加</div><div class="rule-text">未提供的配件、承重声明、品牌 Logo、认证标志和虚构功能。</div></div>
+                <div class="rule-block"><div class="rule-label">生成策略</div><div class="rule-text">先生成 4 张低清构图预览，人工选择 1 张后再生成终稿。</div><div class="cost"><span>预计本次成本</span><strong>$0.24</strong></div></div>
+                <button class="btn primary" style="width:100%;margin-top:10px">确认并生成 4 张预览</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view" id="channels">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Channel Orchestration</div>
+              <h1>多平台发布中心</h1>
+              <div class="page-subtitle">一个冻结商品版本，经差异预览和确认后安全发布到多个店铺</div>
+            </div>
+            <div class="head-actions"><button class="btn">发布规则</button><button class="btn primary">＋ 创建发布批次</button></div>
+          </div>
+
+          <article class="card">
+            <div class="section-head"><div><div class="section-title">渠道连接</div><div class="section-hint">平台适配器相互隔离，凭据仅由发布服务持有</div></div><span class="section-link">管理连接</span></div>
+            <div class="platform-grid">
+              <div class="platform-card"><div class="platform-card-top"><span class="platform-card-logo">OZ</span><span class="status good">8 店在线</span></div><h3>Ozon</h3><p>商品、价格、库存和发布结果已同步</p></div>
+              <div class="platform-card disabled"><div class="platform-card-top"><span class="platform-card-logo" style="background:linear-gradient(135deg,#7c3aed,#db2777)">WB</span><span class="status plan">终局规划</span></div><h3>Wildberries</h3><p>等待平台适配器与规则验证</p></div>
+              <div class="platform-card disabled"><div class="platform-card-top"><span class="platform-card-logo" style="background:linear-gradient(135deg,#f97316,#dc2626)">AM</span><span class="status plan">终局规划</span></div><h3>Amazon</h3><p>保留跨平台架构出口，不提前实施</p></div>
+              <div class="platform-card disabled"><div class="platform-card-top"><span class="platform-card-logo" style="background:linear-gradient(135deg,#0891b2,#0f766e)">＋</span><span class="status plan">可扩展</span></div><h3>其他跨境平台</h3><p>通过统一发布契约逐个平台接入</p></div>
+            </div>
+          </article>
+
+          <article class="card mt">
+            <div class="section-head"><div><div class="section-title">安全发布向导</div><div class="section-hint">真实外部写入必须经过差异、确认、幂等与审计</div></div></div>
+            <div class="flow-list">
+              <div class="flow-card"><span class="flow-num">STEP 01</span><strong>选择冻结版本</strong><span>只能选择通过质检且不可变的成品版本</span></div>
+              <div class="flow-card"><span class="flow-num">STEP 02</span><strong>映射店铺与类目</strong><span>按店铺读取平台规则和必填属性</span></div>
+              <div class="flow-card"><span class="flow-num">STEP 03</span><strong>查看发布差异</strong><span>清楚展示新增、修改、跳过与阻塞项</span></div>
+              <div class="flow-card"><span class="flow-num">STEP 04</span><strong>二次确认</strong><span>同一账号确认范围、成本和影响店铺</span></div>
+              <div class="flow-card"><span class="flow-num">STEP 05</span><strong>发布与补偿</strong><span>小批量写入、轮询结果、失败单项补偿</span></div>
+            </div>
+          </article>
+
+          <article class="card mt">
+            <div class="section-head"><div><div class="section-title">最近发布批次</div><div class="section-hint">请求、响应、错误与补偿动作全链路留痕</div></div><span class="section-link">全部发布历史</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>批次</th><th>目标店铺</th><th>商品 / SKU</th><th>操作</th><th>进度</th><th>结果</th><th>发起人</th></tr></thead>
+                <tbody>
+                  <tr><td>REL-20260728-018</td><td>Ozon · 莫斯科主店</td><td>24 / 168</td><td>创建＋更新</td><td>100%</td><td><span class="status good">全部成功</span></td><td>Eason</td></tr>
+                  <tr><td>REL-20260728-017</td><td>Ozon · RU-03</td><td>12 / 84</td><td>价格更新</td><td>92%</td><td><span class="status warn">7 项待补偿</span></td><td>自动策略</td></tr>
+                  <tr><td>REL-20260727-094</td><td>Ozon · 圣彼得堡店</td><td>8 / 48</td><td>库存同步</td><td>100%</td><td><span class="status good">已完成</span></td><td>库存任务</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="view" id="orders">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Commerce Operations</div>
+              <h1>多店铺履约中心</h1>
+              <div class="page-subtitle">统一处理订单、库存、采购和异常，同时保留平台与店铺数据边界</div>
+            </div>
+            <div class="head-actions"><button class="btn">仓库：全部 ▾</button><button class="btn primary">同步订单</button></div>
+          </div>
+
+          <div class="grid metrics">
+            <article class="card metric"><div class="metric-top"><span class="metric-label">今日订单</span><span class="metric-icon">☷</span></div><div class="metric-value">684</div><div class="metric-foot"><span class="up">↑ 12.4%</span><span>跨 8 个店铺</span></div></article>
+            <article class="card metric"><div class="metric-top"><span class="metric-label">待发货</span><span class="metric-icon">▣</span></div><div class="metric-value">126</div><div class="metric-foot"><span>最早剩余 2h 18m</span></div></article>
+            <article class="card metric"><div class="metric-top"><span class="metric-label">库存预警</span><span class="metric-icon">!</span></div><div class="metric-value">38</div><div class="metric-foot"><span class="down">12 个 SKU 高风险</span></div></article>
+            <article class="card metric"><div class="metric-top"><span class="metric-label">履约及时率</span><span class="metric-icon">✓</span></div><div class="metric-value">98.3%</div><div class="metric-foot"><span class="up">目标 ≥ 97%</span></div></article>
+          </div>
+
+          <article class="card mt">
+            <div class="section-head"><div><div class="section-title">订单履约看板</div><div class="section-hint">按风险和截止时间驱动处理优先级</div></div><span class="section-link">切换到表格视图</span></div>
+            <div class="order-board">
+              <div class="order-col"><div class="order-col-title">新订单 <span>48</span></div><div class="order-ticket"><div class="ticket-id">OZ-3829104</div><div class="ticket-name">收纳包 · 蓝色 × 2</div><div class="ticket-meta"><span>莫斯科主店</span><span>2 分钟前</span></div></div><div class="order-ticket"><div class="ticket-id">OZ-3829098</div><div class="ticket-name">保鲜盖套装 × 1</div><div class="ticket-meta"><span>RU-03</span><span>5 分钟前</span></div></div></div>
+              <div class="order-col"><div class="order-col-title">待分配库存 <span>21</span></div><div class="order-ticket"><div class="ticket-id">OZ-3828861</div><div class="ticket-name">加湿器 · 白色 × 3</div><div class="ticket-meta"><span>库存风险</span><span style="color:#dc2626">缺 1 件</span></div></div><div class="order-ticket"><div class="ticket-id">WB-771260</div><div class="ticket-name">旅行分装瓶 × 4</div><div class="ticket-meta"><span>海外仓 A</span><span>待锁定</span></div></div></div>
+              <div class="order-col"><div class="order-col-title">拣货与打包 <span>86</span></div><div class="order-ticket"><div class="ticket-id">WAVE-20260728-06</div><div class="ticket-name">第 6 批 · 42 个订单</div><div class="ticket-meta"><span>海外仓 A</span><span>78%</span></div></div><div class="order-ticket"><div class="ticket-id">WAVE-20260728-07</div><div class="ticket-name">第 7 批 · 44 个订单</div><div class="ticket-meta"><span>国内仓 B</span><span>31%</span></div></div></div>
+              <div class="order-col"><div class="order-col-title">异常处理 <span>9</span></div><div class="order-ticket" style="border-color:#fecaca"><div class="ticket-id" style="color:#dc2626">地址校验失败</div><div class="ticket-name">3 个订单需要人工确认</div><div class="ticket-meta"><span>阻塞发货</span><span>立即处理</span></div></div><div class="order-ticket" style="border-color:#fed7aa"><div class="ticket-id" style="color:#b45309">平台限流</div><div class="ticket-name">6 个面单等待重试</div><div class="ticket-meta"><span>自动恢复</span><span>4m 12s</span></div></div></div>
+            </div>
+          </article>
+
+          <div class="grid two-col mt">
+            <article class="card"><div class="section-head"><div><div class="section-title">智能补货建议</div><div class="section-hint">基于销售速度、在途和交付周期生成建议，不自动采购</div></div></div><div class="table-wrap"><table><thead><tr><th>SKU</th><th>可售</th><th>预计售罄</th><th>建议补货</th></tr></thead><tbody><tr><td>GX-8821-BLUE</td><td>42</td><td>6 天</td><td><strong style="color:#2563eb">＋180</strong></td></tr><tr><td>GX-7716-WHITE</td><td>18</td><td>3 天</td><td><strong style="color:#2563eb">＋240</strong></td></tr><tr><td>GX-9027-6PCS</td><td>126</td><td>18 天</td><td>暂不补货</td></tr></tbody></table></div></article>
+            <article class="card"><div class="section-head"><div><div class="section-title">仓库与在途</div><div class="section-hint">多仓库存与采购运输状态</div></div></div><div class="health"><div class="ring" style="background:conic-gradient(#10b981 0 62%,#2563eb 62% 84%,#f59e0b 84% 100%)"><div class="ring-value"><strong>18.6K</strong><span>总库存件数</span></div></div><div class="health-list"><div class="health-row"><span>海外仓可售</span><strong>11,624</strong></div><div class="health-row"><span>国内仓备货</span><strong>4,126</strong></div><div class="health-row"><span>运输在途</span><strong>2,864</strong></div></div></div></article>
+          </div>
+        </section>
+
+        <section class="view" id="governance">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Enterprise Foundation</div>
+              <h1>数据、自动化与系统治理</h1>
+              <div class="page-subtitle">成熟 ERP 不只是功能集合，还需要可信数据、权限、审计和可恢复运行</div>
+            </div>
+            <div class="head-actions"><button class="btn">系统状态</button><button class="btn primary">查看治理报告</button></div>
+          </div>
+
+          <article class="card">
+            <div class="section-head"><div><div class="section-title">产品成熟度路线</div><div class="section-hint">当前能力按真实验收证据逐步解锁，不用 UI 掩盖未实现功能</div></div></div>
+            <div class="maturity">
+              <div class="maturity-card"><span class="maturity-stage">P0 · 内容生产底座</span><h3>资料到可发布内容</h3><p>采集、SKU、事实、俄语文本、AI 图片、质检、冻结与导出。</p><div class="maturity-progress"><span style="width:34%"></span></div></div>
+              <div class="maturity-card"><span class="maturity-stage">P1 · Ozon 运营闭环</span><h3>公网与多店铺</h3><p>生产发布、Ozon 写入、类目属性、店铺隔离与发布审计。</p><div class="maturity-progress"><span style="width:8%"></span></div></div>
+              <div class="maturity-card"><span class="maturity-stage">P2 · 跨平台运营</span><h3>交易与供应链</h3><p>定价、订单、库存、采购、履约和跨平台适配器。</p><div class="maturity-progress"><span style="width:2%"></span></div></div>
+              <div class="maturity-card"><span class="maturity-stage">P3 · 成熟 ERP</span><h3>组织与经营智能</h3><p>财务利润、BI、组织权限、开放 API、容灾与规模化运营。</p><div class="maturity-progress"><span style="width:0%"></span></div></div>
+            </div>
+          </article>
+
+          <div class="grid two-col mt">
+            <article class="card">
+              <div class="section-head"><div><div class="section-title">企业级治理能力</div><div class="section-hint">贯穿所有业务模块的不可见底座</div></div></div>
+              <div class="governance-grid">
+                <div class="governance-card"><div class="governance-icon">⌾</div><div><strong>组织与数据权限</strong><span>账号、岗位、店铺和数据范围分层授权</span></div></div>
+                <div class="governance-card"><div class="governance-icon">≋</div><div><strong>不可变审计</strong><span>关键操作、版本、外部写入与补偿完整留痕</span></div></div>
+                <div class="governance-card"><div class="governance-icon">⚡</div><div><strong>自动化策略</strong><span>触发、限流、成本、暂停和人工确认边界</span></div></div>
+                <div class="governance-card"><div class="governance-icon">↻</div><div><strong>备份与恢复</strong><span>数据库、对象、镜像和配置可验证恢复</span></div></div>
+                <div class="governance-card"><div class="governance-icon">◎</div><div><strong>监控与告警</strong><span>错误率、延迟、队列、店铺与第三方依赖</span></div></div>
+                <div class="governance-card"><div class="governance-icon">↔</div><div><strong>开放集成</strong><span>版本化 API、Webhook、平台适配器和退出能力</span></div></div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="section-head"><div><div class="section-title">系统运行状态</div><div class="section-hint">所有关键依赖均有健康、容量和恢复证据</div></div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>服务</th><th>状态</th><th>延迟</th><th>最近恢复演练</th></tr></thead>
+                  <tbody>
+                    <tr><td>核心 API</td><td><span class="status good">健康</span></td><td>86 ms</td><td>2026-07-27</td></tr>
+                    <tr><td>异步任务</td><td><span class="status good">健康</span></td><td>队列 18</td><td>2026-07-27</td></tr>
+                    <tr><td>PostgreSQL</td><td><span class="status good">健康</span></td><td>12 ms</td><td>2026-07-27</td></tr>
+                    <tr><td>对象存储</td><td><span class="status good">健康</span></td><td>38 ms</td><td>2026-07-27</td></tr>
+                    <tr><td>Ozon API</td><td><span class="status plan">P1 规划</span></td><td>—</td><td>—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const navItems = [...document.querySelectorAll(".nav-item")];
+    const views = [...document.querySelectorAll(".view")];
+
+    navItems.forEach((item) => {
+      item.addEventListener("click", () => {
+        const target = item.dataset.view;
+        navItems.forEach((nav) => nav.classList.remove("active"));
+        item.classList.add("active");
+        views.forEach((view) => view.classList.toggle("active", view.id === target));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+  </script>
+</body>
+</html>
