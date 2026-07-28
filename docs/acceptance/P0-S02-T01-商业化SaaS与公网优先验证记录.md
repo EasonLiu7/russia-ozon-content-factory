@@ -2,7 +2,8 @@
 type: acceptance-record
 stage_id: P0-S02
 main_task_id: P0-S02-T01
-status: 已验证待验收
+status: 已阻塞
+blocked_by: P0-S02-T02
 verified_at: 2026-07-28T19:21:00Z
 candidate_git_sha: 19bc7ce1866218766b54823df9137567e22ff599
 evidence_git_sha: b8ab0f97ad5ee9bb7e46870b615d0053c2793ec9

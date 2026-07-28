@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 44,
+  "revision": 46,
   "current_stage_id": "P0-S02",
-  "current_main_task_id": "P0-S02-T01",
+  "current_main_task_id": "P0-S02-T02",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -166,15 +166,32 @@
       "parent_id": "P0-S02",
       "plan_path": "docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md",
       "acceptance_path": "docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-28T19:21:00Z",
+      "status": "已阻塞",
+      "status_updated_at": "2026-07-28T20:36:19Z",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-27T20:29:06Z", "evidence": "user:正式登记并设计 P0-S02；从已冻结标签 P0-S01 建立 codex/p0-s02，设计范围先承接事实证据化与俄语文本，不进入图片生成、Ozon 写入或多店铺" },
         { "from": "草拟中", "to": "待批准", "at": "2026-07-28T11:21:07Z", "evidence": "user:批准 P0-S02 书面规格；plan:docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md" },
         { "from": "待批准", "to": "已批准待实施", "at": "2026-07-28T11:28:49Z", "evidence": "user:P0-S02完全由你独立进行实施；批准计划并选择 Codex 单轨执行" },
         { "from": "已批准待实施", "to": "实施中", "at": "2026-07-28T11:28:50Z", "evidence": "execution:executing-plans and using-git-worktrees started for codex/p0-s02-t01" },
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-28T19:20:30Z", "evidence": "git:19bc7ce1866218766b54823df9137567e22ff599; WP01-WP05 implementation complete; Hostinger public candidate deployed" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-28T19:21:00Z", "evidence": "acceptance:docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md; backend 880 passed; frontend 220 passed; public Chromium 2 passed; HTTPS, DNS, firewall, backup/restore, PostgreSQL tenant isolation and image rollback verified" }
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-28T19:21:00Z", "evidence": "acceptance:docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md; backend 880 passed; frontend 220 passed; public Chromium 2 passed; HTTPS, DNS, firewall, backup/restore, PostgreSQL tenant isolation and image rollback verified" },
+        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-28T20:36:19Z", "previous_status": "已验证待验收", "evidence": "user:验收期指出导航业务定位、自有资料导入归属及数据表视觉不符合真实跨境 ERP 使用场景；批准完整功能框架基线并要求先完成 P0-S02-T02 纠偏" }
+      ]
+    },
+    {
+      "id": "P0-S02-T02",
+      "parent_id": "P0-S02",
+      "plan_path": "docs/superpowers/plans/2026-07-29-P0-S02-T02-完整功能框架与管理端导航纠偏实施计划.md",
+      "acceptance_path": "docs/acceptance/P0-S02-T02-完整功能框架与管理端导航纠偏验证记录.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-28T20:39:37Z",
+      "corrective_of": "P0-S02-T01",
+      "blocks_acceptance_of": "P0-S02-T01",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-28T20:30:00Z", "evidence": "user:要求从真实跨境 ERP 使用者角度给出完整入口、业务定位、未来能力和名称归属；竞品审计与终局功能框架完成" },
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-28T20:33:00Z", "evidence": "conversation:提交九个界面容器、十六个业务领域、十四类岗位、三种履约模式、三端边界及表格规范的完整功能框架基线" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-28T20:36:19Z", "evidence": "user:批准完整功能框架基线；沿用 P0-S02 完全由 Codex 独立实施和快速交付授权" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-28T20:39:37Z", "evidence": "execution:治理验证通过；在既有隔离工作树 codex/p0-s02-t01 启动四工作包的测试驱动连续实施" }
       ]
     }
   ]
