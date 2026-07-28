@@ -56,6 +56,9 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
 
   await login(page);
   await expect(page).toHaveTitle("光序 ERP");
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/imports$/u,
+  );
   await page.getByRole("button", { name: "新建自有商品导入" }).click();
   await expect(
     page.getByRole("dialog", { name: "新建自有商品导入" }),
@@ -92,7 +95,15 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
   await expect(importAudit.getByText("创建导入任务")).toBeVisible();
   await expect(importAudit.getByText("确认导入任务")).toBeVisible();
   await importAudit.getByRole("button", { name: "关闭" }).click();
-  await page.getByRole("link", { name: "配置 SKU" }).click();
+  const skuConfigurationLink = page.getByRole("link", { name: "配置 SKU" });
+  await expect(skuConfigurationLink).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/products/00000000-0000-0000-0000-000000000401/skus",
+  );
+  await skuConfigurationLink.click();
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/products\/00000000-0000-0000-0000-000000000401\/skus$/u,
+  );
 
   await expect(
     page.getByRole("heading", { name: "SKU 制作配置" }),
