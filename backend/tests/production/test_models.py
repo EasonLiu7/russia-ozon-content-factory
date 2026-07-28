@@ -42,7 +42,7 @@ def test_production_models_register_expected_tables_and_composite_boundaries() -
         for foreign_key in constraint.elements
     )
     assert any(
-        constraint.name == "uq_production_config_commands_account_key"
+        constraint.name == "uq_production_config_commands_org_account_key"
         for constraint in command.constraints
     )
     digest_constraint = next(

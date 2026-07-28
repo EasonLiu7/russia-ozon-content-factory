@@ -24,6 +24,7 @@ from tests.production.fixtures import (
     make_snapshot,
     make_snapshot_sku,
 )
+from tests.tenancy.helpers import install_tenant_override
 
 
 ORIGIN = "http://127.0.0.1:5173"
@@ -69,6 +70,7 @@ def api_client(test_settings) -> Iterator[TestClient]:
     application.dependency_overrides[get_current_principal] = (
         lambda: application.state.test_principal
     )
+    install_tenant_override(application, lambda: application.state.test_principal)
     try:
         yield TestClient(application, raise_server_exceptions=True)
     finally:

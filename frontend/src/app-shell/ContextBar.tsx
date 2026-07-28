@@ -1,27 +1,15 @@
 import { Building2, ChevronRight, Store } from "lucide-react";
+import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
-export type OrganizationContext = {
-  businessSpaceId: string;
-  businessSpaceName: string;
-  organizationId: string;
-  organizationName: string;
-  platformCode: string;
-  storeId?: string;
-};
-
-export const PREVIEW_ORGANIZATION_CONTEXT: OrganizationContext = {
-  businessSpaceId: "preview-ozon-ru",
+const PREVIEW_CONTEXT = {
   businessSpaceName: "俄罗斯 / Ozon",
-  organizationId: "preview-guangxu",
   organizationName: "光序测试组织",
   platformCode: "OZON",
+  role: "preview",
 };
 
-export function ContextBar({
-  context = PREVIEW_ORGANIZATION_CONTEXT,
-}: {
-  context?: OrganizationContext;
-}) {
+export function ContextBar() {
+  const context = useOptionalOrganization() ?? PREVIEW_CONTEXT;
   return (
     <div className="gx-context-bar">
       <span aria-label="组织上下文" aria-readonly="true" className="gx-context-item">
@@ -34,7 +22,7 @@ export function ContextBar({
         {context.businessSpaceName}
       </span>
       <span className="gx-context-platform">{context.platformCode}</span>
-      <span className="gx-context-mode">预览数据 · 只读上下文</span>
+      <span className="gx-context-mode">组织角色 · {context.role}</span>
     </div>
   );
 }

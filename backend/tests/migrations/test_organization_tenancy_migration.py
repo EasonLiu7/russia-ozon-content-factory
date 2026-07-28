@@ -38,6 +38,9 @@ def test_offline_upgrade_contains_internal_tenant_and_all_business_tables() -> N
         "production_config_commands",
     ):
         assert f"ALTER TABLE {table_name} ADD COLUMN organization_id UUID" in sql
+    assert "uq_upload_batches_org_account_idempotency" in sql
+    assert "uq_import_jobs_org_account_idempotency" in sql
+    assert "uq_production_config_commands_org_account_key" in sql
 
 
 def test_downgrade_sql_removes_tenant_columns_before_organization_tables() -> None:

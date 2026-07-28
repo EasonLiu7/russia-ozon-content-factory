@@ -32,6 +32,7 @@ from app.modules.production.service import (
     ProductionServiceError,
 )
 from tests.production.fixtures import make_product, make_sku, make_snapshot, make_snapshot_sku
+from tests.tenancy.helpers import install_tenant_override
 
 
 ACCOUNT_ID = UUID(int=1001)
@@ -248,6 +249,10 @@ def test_batch_api_returns_ordered_partial_success(engine: object, test_settings
         email_normalized="owner@example.test",
         roles=frozenset({"operator"}),
         capabilities=frozenset({"sku:configure"}),
+    )
+    install_tenant_override(
+        application,
+        application.dependency_overrides[get_current_principal],
     )
 
     request_items = [_request_item(sku_id) for sku_id in SKU_IDS]

@@ -1,3 +1,4 @@
+import { Alert } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
 import {
@@ -5,6 +6,7 @@ import {
   Outlet,
   Route,
   Routes,
+  useLocation,
   useParams,
 } from "react-router-dom";
 
@@ -13,6 +15,10 @@ import { PublicContentPage } from "@/features/public-site/PublicContentPage";
 import { PublicHomePage } from "@/features/public-site/PublicHomePage";
 import { CapabilityStatusPage } from "@/app-shell/CapabilityStatusPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import {
+  OrganizationProvider,
+  useOrganization,
+} from "@/features/organization/OrganizationProvider";
 
 import { AppShell } from "./AppShell";
 import { IMPORTS_ROUTE } from "./navigation";
@@ -35,6 +41,13 @@ const ProductSkusPage = lazy(async () => {
   return { default: module.ProductSkusPage };
 });
 
+const OrganizationSettingsPage = lazy(async () => {
+  const module = await import(
+    "@/features/organization/OrganizationSettingsPage"
+  );
+  return { default: module.OrganizationSettingsPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -52,9 +65,13 @@ function LazyRoute({
 function ProtectedAppShell() {
   const queryClient = useQueryClient();
   const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+  const organization = useOrganization();
 
   return (
-    <AppShell capabilities={session?.capabilities}>
+    <AppShell
+      accountEmail={session?.email}
+      capabilities={organization.capabilities}
+    >
       <Outlet />
     </AppShell>
   );
@@ -81,10 +98,18 @@ export function AppRoutes() {
         }
       />
       <Route element={<RequireSession />}>
-        <Route element={<ProtectedAppShell />}>
+        <Route path="/workspace/*" element={<LegacyWorkspaceRedirect />} />
+        <Route
+          path="/o/:organizationSlug/w/:workspaceSlug"
+          element={
+            <OrganizationProvider>
+              <ProtectedAppShell />
+            </OrganizationProvider>
+          }
+        >
           <Route element={<RequireCapability navigationItemId="imports" />}>
             <Route
-              path={IMPORTS_ROUTE}
+              path="imports"
               element={
                 <LazyRoute label="正在加载导入任务…">
                   <ImportListPage />
@@ -98,7 +123,7 @@ export function AppRoutes() {
             }
           >
             <Route
-              path="/workspace/products/:productId/skus"
+              path="products/:productId/skus"
               element={
                 <LazyRoute label="正在加载 SKU 制作配置…">
                   <ProductSkusPage />
@@ -107,9 +132,23 @@ export function AppRoutes() {
             />
           </Route>
           <Route
-            path="/workspace/capabilities/:capabilityId"
+            path="capabilities/:capabilityId"
             element={<CapabilityStatusRoute />}
           />
+          <Route
+            element={
+              <RequireCapability navigationItemId="accounts-and-permissions" />
+            }
+          >
+            <Route
+              path="settings/organization"
+              element={
+                <LazyRoute label="正在加载组织设置…">
+                  <OrganizationSettingsPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
         </Route>
       </Route>
       <Route
@@ -132,6 +171,29 @@ function LegacyProductSkusRedirect() {
     <Navigate
       to={`/workspace/products/${encodeURIComponent(productId ?? "")}/skus`}
       replace
+    />
+  );
+}
+
+function LegacyWorkspaceRedirect() {
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+  const organization =
+    session?.organizations?.find(
+      (item) => item.id === session.default_organization_id,
+    ) ?? session?.organizations?.[0];
+  const workspace = organization?.business_spaces[0];
+  if (!organization || !workspace) {
+    return <Alert type="error" showIcon title="当前账号没有可用组织空间" />;
+  }
+  const suffix = location.pathname.replace(/^\/workspace/, "");
+  return (
+    <Navigate
+      replace
+      to={`/o/${encodeURIComponent(organization.slug)}/w/${encodeURIComponent(
+        workspace.slug,
+      )}${suffix}${location.search}${location.hash}`}
     />
   );
 }

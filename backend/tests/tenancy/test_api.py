@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from fastapi.responses import JSONResponse
 
 from app.core.security import AuthenticatedPrincipal
 from app.modules.tenancy.dependencies import require_tenant_context
@@ -49,17 +50,24 @@ def test_tenant_dependency_requires_both_headers_and_returns_stable_400() -> Non
     ) -> dict[str, str]:
         return {"organization_id": str(context.organization_id)}
 
-    from app.modules.accounts.router import get_current_principal
+    from app.modules.accounts.router import ApiError, get_current_principal
     from app.modules.tenancy.dependencies import get_tenancy_service
 
     app.dependency_overrides[get_current_principal] = lambda: principal
+    app.add_exception_handler(
+        ApiError,
+        lambda _request, error: JSONResponse(
+            status_code=error.status_code,
+            content={"code": error.code, "message": error.message},
+        ),
+    )
     app.dependency_overrides[get_tenancy_service] = lambda: FakeTenancyService(
         account_id, uuid4(), uuid4()
     )
     response = TestClient(app).get("/protected")
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "TENANT_CONTEXT_REQUIRED"
+    assert response.json()["code"] == "TENANT_CONTEXT_REQUIRED"
 
 
 def test_tenant_dependency_accepts_valid_uuid_headers() -> None:

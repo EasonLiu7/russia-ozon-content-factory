@@ -82,6 +82,7 @@ class Account(Base):
                     organization_name=membership.organization.name,
                     organization_slug=membership.organization.slug,
                     role=membership.role.value,
+                    capabilities=membership.capabilities,
                     business_spaces=tuple(
                         (
                             space.id,

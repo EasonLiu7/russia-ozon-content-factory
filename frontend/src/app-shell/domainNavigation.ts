@@ -99,6 +99,7 @@ export function groupsForDomain(domainId: string): NavigationGroup[] {
 }
 
 export function domainForPath(pathname: string): DomainNavigationItem {
+  pathname = pathname.replace(/^\/o\/[^/]+\/w\/[^/]+/, "/workspace");
   if (pathname === "/workspace/imports") {
     return (
       DOMAIN_NAVIGATION.find(

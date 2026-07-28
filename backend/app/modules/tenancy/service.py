@@ -43,10 +43,10 @@ class TenancyService:
         )
         if business_space is None or not business_space.is_active:
             raise TenantResourceNotFound
+        self._repository.activate(organization_id)
         return TenantContext(
             account_id=principal.account_id,
             organization_id=organization_id,
             business_space_id=business_space_id,
             capabilities=membership.capabilities,
         )
-

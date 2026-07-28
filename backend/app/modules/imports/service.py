@@ -160,10 +160,14 @@ def _reject_sensitive_fields(value: object) -> None:
 
 def _is_idempotency_constraint_violation(error: IntegrityError) -> bool:
     diagnostic = getattr(error.orig, "diag", None)
-    if getattr(diagnostic, "constraint_name", None) == "uq_import_jobs_account_idempotency":
+    if (
+        getattr(diagnostic, "constraint_name", None)
+        == "uq_import_jobs_org_account_idempotency"
+    ):
         return True
     return isinstance(error.orig, sqlite3.IntegrityError) and str(error.orig) == (
-        "UNIQUE constraint failed: import_jobs.account_id, import_jobs.idempotency_key"
+        "UNIQUE constraint failed: import_jobs.organization_id, "
+        "import_jobs.account_id, import_jobs.idempotency_key"
     )
 
 

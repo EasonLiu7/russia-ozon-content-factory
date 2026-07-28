@@ -28,13 +28,14 @@ from app.modules.production.rules import (
     ValidatedProductionTarget,
     validate_target,
 )
+from app.modules.tenancy.session_scope import activate_tenant_session
 
 _DIMENSION_EVIDENCE_STALE = "DIMENSION_EVIDENCE_STALE"
 _EXPECTED_VERSION_INVALID = "_PRODUCTION_EXPECTED_VERSION_INVALID"
 _BATCH_COMMAND_INVALID = "_PRODUCTION_BATCH_COMMAND_INVALID"
 _COMMAND_OPERATION = "configure_one"
 _BATCH_COMMAND_OPERATION = "configure_batch"
-_IDEMPOTENCY_CONSTRAINT = "uq_production_config_commands_account_key"
+_IDEMPOTENCY_CONSTRAINT = "uq_production_config_commands_org_account_key"
 
 
 class ProductionServiceError(RuntimeError):
@@ -137,14 +138,21 @@ class ProductionConfigService:
         *,
         session_factory: sessionmaker[Session],
         audit_service: AuditService | None = None,
+        organization_id: UUID | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._audit = audit_service or AuditService()
+        self._organization_id = organization_id
+
+    def _activate_tenant(self, session: Session) -> None:
+        if self._organization_id is not None:
+            activate_tenant_session(session, self._organization_id)
 
     def get_product_skus(
         self, *, account_id: UUID, source_product_id: UUID
     ) -> ProductSkuListView:
         with self._session_factory() as session:
+            self._activate_tenant(session)
             contexts = ProductionRepository(session).product_skus(
                 account_id=account_id,
                 source_product_id=source_product_id,
@@ -168,6 +176,7 @@ class ProductionConfigService:
         request_digest = _request_digest(sku_id=sku_id, command=command)
         try:
             with self._session_factory.begin() as session:
+                self._activate_tenant(session)
                 repository = ProductionRepository(session)
                 existing = repository.command_by_key(
                     account_id=account_id,
@@ -223,6 +232,7 @@ class ProductionConfigService:
         request_digest = _batch_request_digest(command)
         try:
             with self._session_factory.begin() as session:
+                self._activate_tenant(session)
                 repository = ProductionRepository(session)
                 existing = repository.command_by_key(
                     account_id=account_id,
@@ -281,6 +291,7 @@ class ProductionConfigService:
         self, *, account_id: UUID, idempotency_key: str, request_digest: str
     ) -> ConfigureResult:
         with self._session_factory() as session:
+            self._activate_tenant(session)
             existing = ProductionRepository(session).command_by_key(
                 account_id=account_id,
                 idempotency_key=idempotency_key,
@@ -293,6 +304,7 @@ class ProductionConfigService:
         self, *, account_id: UUID, idempotency_key: str, request_digest: str
     ) -> BatchConfigureResult:
         with self._session_factory() as session:
+            self._activate_tenant(session)
             existing = ProductionRepository(session).command_by_key(
                 account_id=account_id,
                 idempotency_key=idempotency_key,
@@ -812,6 +824,6 @@ def _is_idempotency_constraint_violation(error: IntegrityError) -> bool:
     if getattr(diagnostic, "constraint_name", None) == _IDEMPOTENCY_CONSTRAINT:
         return True
     return isinstance(error.orig, sqlite3.IntegrityError) and str(error.orig) == (
-        "UNIQUE constraint failed: production_config_commands.account_id, "
-        "production_config_commands.idempotency_key"
+        "UNIQUE constraint failed: production_config_commands.organization_id, "
+        "production_config_commands.account_id, production_config_commands.idempotency_key"
     )

@@ -51,7 +51,10 @@ class ImportJob(Base):
     __table_args__ = (
         UniqueConstraint("account_id", "id", name="uq_import_jobs_account_id"),
         UniqueConstraint(
-            "account_id", "idempotency_key", name="uq_import_jobs_account_idempotency"
+            "organization_id",
+            "account_id",
+            "idempotency_key",
+            name="uq_import_jobs_org_account_idempotency",
         ),
         UniqueConstraint(
             "account_id", "upload_batch_id", name="uq_import_jobs_account_upload_batch"

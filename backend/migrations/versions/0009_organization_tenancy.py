@@ -36,6 +36,24 @@ TENANT_TABLES = (
     "production_config_commands",
 )
 
+TENANT_IDEMPOTENCY_CONSTRAINTS = (
+    (
+        "upload_batches",
+        "uq_upload_batches_account_idempotency",
+        "uq_upload_batches_org_account_idempotency",
+    ),
+    (
+        "import_jobs",
+        "uq_import_jobs_account_idempotency",
+        "uq_import_jobs_org_account_idempotency",
+    ),
+    (
+        "production_config_commands",
+        "uq_production_config_commands_account_key",
+        "uq_production_config_commands_org_account_key",
+    ),
+)
+
 
 def _enum_check(column: str, values: tuple[str, ...], name: str) -> sa.CheckConstraint:
     return sa.CheckConstraint(
@@ -254,6 +272,14 @@ def upgrade() -> None:
         )
         op.alter_column(table_name, "organization_id", server_default=None)
 
+    for table_name, old_name, new_name in TENANT_IDEMPOTENCY_CONSTRAINTS:
+        op.drop_constraint(old_name, table_name, type_="unique")
+        op.create_unique_constraint(
+            new_name,
+            table_name,
+            ["organization_id", "account_id", "idempotency_key"],
+        )
+
     op.add_column(
         "audit_events", sa.Column("organization_id", sa.Uuid(), nullable=True)
     )
@@ -279,6 +305,13 @@ def downgrade() -> None:
         "fk_audit_events_organization", "audit_events", type_="foreignkey"
     )
     op.drop_column("audit_events", "organization_id")
+    for table_name, old_name, new_name in reversed(TENANT_IDEMPOTENCY_CONSTRAINTS):
+        op.drop_constraint(new_name, table_name, type_="unique")
+        op.create_unique_constraint(
+            old_name,
+            table_name,
+            ["account_id", "idempotency_key"],
+        )
     for table_name in reversed(TENANT_TABLES):
         op.drop_index(f"ix_{table_name}_organization_id", table_name=table_name)
         op.drop_constraint(
@@ -291,4 +324,3 @@ def downgrade() -> None:
     op.drop_table("business_spaces")
     op.drop_table("organization_memberships")
     op.drop_table("organizations")
-

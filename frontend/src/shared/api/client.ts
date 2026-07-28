@@ -14,6 +14,11 @@ type StructuredError = {
   current_version?: unknown;
 };
 
+export type TenantRequestContext = {
+  organizationId: string;
+  businessSpaceId: string;
+};
+
 function isStructuredError(value: unknown): value is StructuredError {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -45,6 +50,7 @@ async function readJson(response: Response): Promise<unknown> {
 
 export class ApiClient {
   private sessionInvalidHandler: SessionInvalidHandler | undefined;
+  private tenantContext: TenantRequestContext | undefined;
 
   constructor(
     private readonly fetcher: Fetcher = (input, init) => globalThis.fetch(input, init),
@@ -60,11 +66,19 @@ export class ApiClient {
     };
   }
 
+  setTenantContext(context: TenantRequestContext | undefined): void {
+    this.tenantContext = context;
+  }
+
   async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     ensureRelativePath(path);
 
     const { headers: providedHeaders, json, ...requestOptions } = options;
     const headers = new Headers(providedHeaders);
+    if (this.tenantContext && !path.startsWith("/api/v1/auth/")) {
+      headers.set("X-Organization-ID", this.tenantContext.organizationId);
+      headers.set("X-Business-Space-ID", this.tenantContext.businessSpaceId);
+    }
     let body: BodyInit | undefined;
     if (json !== undefined) {
       headers.set("Content-Type", "application/json");

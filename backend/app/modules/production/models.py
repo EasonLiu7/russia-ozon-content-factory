@@ -182,7 +182,10 @@ class ProductionConfigCommand(Base):
     )
     __table_args__ = (
         UniqueConstraint(
-            "account_id", "idempotency_key", name="uq_production_config_commands_account_key"
+            "organization_id",
+            "account_id",
+            "idempotency_key",
+            name="uq_production_config_commands_org_account_key",
         ),
         ForeignKeyConstraint(
             ["account_id"], ["accounts.id"], name="fk_production_config_commands_account", ondelete="RESTRICT"

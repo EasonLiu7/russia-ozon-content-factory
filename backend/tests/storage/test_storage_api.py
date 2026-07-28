@@ -17,6 +17,7 @@ from app.modules.storage.models import UploadBatch, UploadBatchStatus
 from app.modules.storage.router import get_upload_batch_service
 from app.modules.storage.types import StoredObjectMetadata
 from tests.accounts.fixtures import FakeObjectStorage
+from tests.tenancy.helpers import install_tenant_override
 
 
 ORIGIN = "http://127.0.0.1:5173"
@@ -92,6 +93,7 @@ def api(
     application = create_app(settings=test_settings, container=container)
     application.state.test_principal = owner
     application.dependency_overrides[get_current_principal] = lambda: application.state.test_principal
+    install_tenant_override(application, lambda: application.state.test_principal)
     return TestClient(application), factory
 
 

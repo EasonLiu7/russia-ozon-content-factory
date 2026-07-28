@@ -24,6 +24,7 @@ import { GlobalActions } from "@/app-shell/GlobalActions";
 import { TopDomainNav } from "@/app-shell/TopDomainNav";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { cn } from "@/shared/lib/cn";
+import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
 import { resolveNavigationItems } from "./navigation";
 import { APP_THEME } from "./theme";
@@ -37,8 +38,10 @@ type AppShellProps = PropsWithChildren<{
 const NARROW_VIEWPORT_QUERY = "(max-width: 900px)";
 
 function productIdFromPath(pathname: string): string | undefined {
-  return matchPath("/workspace/products/:productId/skus", pathname)?.params
-    .productId;
+  return (
+    matchPath("/workspace/products/:productId/skus", pathname) ??
+    matchPath("/o/:organizationSlug/w/:workspaceSlug/products/:productId/skus", pathname)
+  )?.params.productId;
 }
 
 export function AppShell({
@@ -51,6 +54,8 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(narrowViewport);
   const previousNarrowViewport = useRef(narrowViewport);
   const location = useLocation();
+  const organization = useOptionalOrganization();
+  const routePrefix = organization?.path("") ?? "/workspace";
   const navigate = useNavigate();
   const routeDomain = domainForPath(location.pathname);
   const [activeDomainId, setActiveDomainId] = useState(routeDomain.id);
@@ -61,8 +66,9 @@ export function AppShell({
       resolveNavigationItems({
         capabilities,
         productId: productId ?? productIdFromPath(location.pathname),
+        routePrefix,
       }).filter((group) => activeDomain.groups.includes(group.id)),
-    [activeDomain.groups, capabilities, location.pathname, productId],
+    [activeDomain.groups, capabilities, location.pathname, productId, routePrefix],
   );
 
   useEffect(() => {
@@ -86,6 +92,7 @@ export function AppShell({
     const firstRoute = resolveNavigationItems({
       capabilities,
       productId: productId ?? productIdFromPath(location.pathname),
+      routePrefix,
     })
       .filter((group) => selectedDomain.groups.includes(group.id))
       .flatMap((group) => group.items)

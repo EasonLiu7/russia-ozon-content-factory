@@ -54,7 +54,12 @@ describe("ERP navigation", () => {
       route: undefined,
     });
     expect(audit?.disabledReason).toContain("实体");
-    expect(currentCapabilities).toEqual(["采集任务", "SKU 管理", "审计记录"]);
+    expect(currentCapabilities).toEqual([
+      "采集任务",
+      "SKU 管理",
+      "组织账号与权限",
+      "审计记录",
+    ]);
     expect(planned.length).toBeGreaterThan(0);
     expect(
       planned.every(

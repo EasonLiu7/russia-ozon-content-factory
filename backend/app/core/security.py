@@ -10,6 +10,7 @@ class OrganizationAccess:
     organization_name: str
     organization_slug: str
     role: str
+    capabilities: frozenset[str]
     business_spaces: tuple[tuple[UUID, str, str, str], ...]
 
 

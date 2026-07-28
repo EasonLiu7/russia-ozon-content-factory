@@ -6,8 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse
 
-from app.core.security import AuthenticatedPrincipal
-from app.modules.accounts.router import ApiError, require_capability
+from app.modules.accounts.router import ApiError
 from app.modules.audit.service import AuditService
 from app.modules.production.enums import ProductionErrorCode
 from app.modules.production.rules import ProductionTarget
@@ -25,6 +24,11 @@ from app.modules.production.service import (
     ProductionConfigService,
     ProductionServiceError,
 )
+from app.modules.tenancy.dependencies import (
+    require_tenant_capability,
+    require_tenant_context,
+)
+from app.modules.tenancy.service import TenantContext
 
 
 production_router = APIRouter()
@@ -35,10 +39,14 @@ _CONFLICT_CODES = {
 }
 
 
-def get_production_config_service(request: Request) -> ProductionConfigService:
+def get_production_config_service(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_context)],
+) -> ProductionConfigService:
     return ProductionConfigService(
         session_factory=request.app.state.container.session_factory,
         audit_service=AuditService(),
+        organization_id=context.organization_id,
     )
 
 
@@ -69,13 +77,13 @@ def _conflict_response(error: ProductionServiceError) -> JSONResponse:
 )
 def get_product_skus(
     product_id: UUID,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("product:read"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("product:read"))
     ],
     service: Annotated[ProductionConfigService, Depends(get_production_config_service)],
 ) -> ProductSkuListResponse:
     view = service.get_product_skus(
-        account_id=principal.account_id,
+        account_id=context.account_id,
         source_product_id=product_id,
     )
     if not view.skus:
@@ -91,8 +99,8 @@ def configure_production(
     sku_id: UUID,
     payload: ConfigureProductionRequest,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("sku:configure"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("sku:configure"))
     ],
     service: Annotated[ProductionConfigService, Depends(get_production_config_service)],
     idempotency_key: Annotated[
@@ -107,8 +115,8 @@ def configure_production(
 ) -> ProductionConfigResponse | JSONResponse:
     try:
         result = service.configure_one(
-            account_id=principal.account_id,
-            actor_id=principal.account_id,
+            account_id=context.account_id,
+            actor_id=context.account_id,
             sku_id=sku_id,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
@@ -135,8 +143,8 @@ def configure_production(
 def configure_production_batch(
     payload: BatchConfigureRequest,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("sku:configure"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("sku:configure"))
     ],
     service: Annotated[ProductionConfigService, Depends(get_production_config_service)],
     idempotency_key: Annotated[
@@ -151,8 +159,8 @@ def configure_production_batch(
 ) -> BatchConfigureResponse:
     try:
         result = service.configure_batch(
-            account_id=principal.account_id,
-            actor_id=principal.account_id,
+            account_id=context.account_id,
+            actor_id=context.account_id,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
             command=BatchConfigureCommand(

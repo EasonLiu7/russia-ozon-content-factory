@@ -18,6 +18,7 @@ from app.modules.imports.enums import ImportErrorCode, ImportJobStatus, OutboxSt
 from app.modules.imports.models import ImportDispatchOutbox, ImportJob
 from app.modules.imports.repository import ImportRepository
 from app.modules.storage.models import UploadBatch, UploadBatchStatus
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 
 
 def test_celery_uses_json_utc_and_at_least_once_delivery() -> None:
@@ -138,7 +139,9 @@ def test_dispatcher_sends_one_string_argument_and_marks_claim_sent() -> None:
     )
 
     job_id, dispatch_id, task_id = rows[0]
-    assert sender.calls == [((str(job_id),), task_id)]
+    assert sender.calls == [
+        ((str(INTERNAL_ORGANIZATION_ID), str(job_id)), task_id)
+    ]
     with factory() as session:
         dispatch = session.get(ImportDispatchOutbox, dispatch_id)
         assert dispatch is not None
@@ -167,8 +170,8 @@ def test_broker_failure_is_released_and_does_not_stop_later_dispatch() -> None:
     )
 
     assert sender.calls == [
-        ((str(first_job_id),), first_task_id),
-        ((str(second_job_id),), second_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(first_job_id)), first_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(second_job_id)), second_task_id),
     ]
     with factory.begin() as session:
         first = session.get(ImportDispatchOutbox, first_dispatch_id)
@@ -214,8 +217,8 @@ def test_slow_prior_send_bases_later_failure_backoff_on_actual_failure_time() ->
     )
 
     assert sender.calls == [
-        ((str(first_job_id),), first_task_id),
-        ((str(second_job_id),), second_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(first_job_id)), first_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(second_job_id)), second_task_id),
     ]
     assert clock.calls == 2
     with factory() as session:
@@ -251,8 +254,8 @@ def test_dispatch_outcome_time_never_precedes_batch_start_when_clock_rolls_back(
     )
 
     assert sender.calls == [
-        ((str(first_job_id),), first_task_id),
-        ((str(second_job_id),), second_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(first_job_id)), first_task_id),
+        ((str(INTERNAL_ORGANIZATION_ID), str(second_job_id)), second_task_id),
     ]
     assert clock.calls == 2
     with factory() as session:

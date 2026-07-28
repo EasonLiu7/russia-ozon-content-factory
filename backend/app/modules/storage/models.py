@@ -73,7 +73,10 @@ class UploadBatch(Base):
     __table_args__ = (
         UniqueConstraint("snapshot_id", name="uq_upload_batches_snapshot_id"),
         UniqueConstraint(
-            "account_id", "idempotency_key", name="uq_upload_batches_account_idempotency"
+            "organization_id",
+            "account_id",
+            "idempotency_key",
+            name="uq_upload_batches_org_account_idempotency",
         ),
         CheckConstraint("source_platform = '1688'", name="ck_upload_batches_source_platform"),
         CheckConstraint("item_count BETWEEN 1 AND 200", name="ck_upload_batches_item_count"),

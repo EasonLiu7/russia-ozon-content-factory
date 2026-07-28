@@ -64,6 +64,7 @@ export type NavigationGroup = {
 export type NavigationContext = {
   capabilities?: readonly string[];
   productId?: string;
+  routePrefix?: string;
 };
 
 export type ResolvedNavigationItem = NavigationItem & {
@@ -217,7 +218,11 @@ export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
     id: "system-governance",
     label: "系统与治理",
     items: [
-      item("system-governance", "accounts-and-permissions", "组织账号与权限", UserRoundCog),
+      item("system-governance", "accounts-and-permissions", "组织账号与权限", UserRoundCog, {
+        availability: "AVAILABLE",
+        requiredCapabilities: ["member:manage"],
+        route: "/workspace/settings/organization",
+      }),
       item("system-governance", "integrations-and-credentials", "集成与凭据", Plug),
       item("system-governance", "audit-records", "审计记录", FileText, {
         availability: "CONTEXTUAL",
@@ -241,6 +246,7 @@ export function getNavigationItemById(
 export function resolveNavigationItems(
   context: NavigationContext,
 ): ResolvedNavigationGroup[] {
+  const routePrefix = context.routePrefix ?? "/workspace";
   return ERP_NAVIGATION_GROUPS.map((group) => ({
     ...group,
     items: group.items.map((navigationItem) => {
@@ -248,7 +254,7 @@ export function resolveNavigationItems(
         return {
           ...navigationItem,
           disabled: false,
-          route: `/workspace/capabilities/${navigationItem.id}`,
+          route: `${routePrefix}/capabilities/${navigationItem.id}`,
         };
       }
 
@@ -278,7 +284,7 @@ export function resolveNavigationItems(
         return {
           ...navigationItem,
           disabled: false,
-          route: `/workspace/products/${encodeURIComponent(context.productId)}/skus`,
+          route: `${routePrefix}/products/${encodeURIComponent(context.productId)}/skus`,
         };
       }
 
@@ -294,6 +300,12 @@ export function resolveNavigationItems(
       return {
         ...navigationItem,
         disabled: false,
+        route:
+          navigationItem.route === IMPORTS_ROUTE
+            ? `${routePrefix}/imports`
+            : navigationItem.route === "/workspace/settings/organization"
+              ? `${routePrefix}/settings/organization`
+            : navigationItem.route,
       };
     }),
   }));

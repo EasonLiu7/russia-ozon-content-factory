@@ -8,6 +8,7 @@ from app.modules.tenancy.models import (
     Organization,
     OrganizationMembership,
 )
+from app.modules.tenancy.session_scope import activate_tenant_session
 
 
 class TenancyRepository:
@@ -53,3 +54,5 @@ class TenancyRepository:
         self._session.add(organization)
         self._session.flush()
 
+    def activate(self, organization_id: UUID) -> None:
+        activate_tenant_session(self._session, organization_id)

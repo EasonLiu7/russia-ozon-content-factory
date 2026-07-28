@@ -47,6 +47,7 @@ from app.modules.storage.models import (
     UploadItem,
     UploadItemStatus,
 )
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.types import ObjectStorage, original_object_key
 from tests.imports.conftest import MutableWorkerClock
@@ -680,6 +681,7 @@ def test_task_retry_budgets_are_independent_and_never_return_success() -> None:
         _retry_lease_recovery(
             task,
             ImportLeaseLost(expected_fence=1, observed_lease_until=None),
+            organization_id=INTERNAL_ORGANIZATION_ID,
             import_job_id=uuid4(),
             countdown=1,
         )
@@ -707,7 +709,7 @@ def test_task_preclaim_retries_twice_with_job_id_only_payload(
 ) -> None:
     job_id = uuid4()
     service = _TaskLayerService(ImportPreclaimDatabaseUnavailable())
-    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda _org: service)
 
     with pytest.raises(_RetryRequested) as first:
         _run_task_layer(monkeypatch, job_id=job_id, retries=0, headers={})
@@ -831,7 +833,7 @@ def test_task_lease_and_postclaim_recovery_have_separate_finite_budget(
 ) -> None:
     job_id = uuid4()
     service = _TaskLayerService(error)
-    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda _org: service)
 
     with pytest.raises(_RetryRequested) as retry:
         _run_task_layer(
@@ -859,7 +861,7 @@ def test_task_lease_held_uses_the_observed_lease_expiry_for_countdown(
             observed_lease_until=NOW + timedelta(seconds=17),
         )
     )
-    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda _org: service)
     monkeypatch.setattr(import_tasks, "datetime", _FixedTaskDatetime)
 
     with pytest.raises(_RetryRequested) as retry:
@@ -883,12 +885,14 @@ def test_task_recovery_exhaustion_persists_then_raises_not_ack(
 
     def persist(
         *,
+        organization_id: UUID,
         import_job_id: UUID,
         error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
     ) -> None:
+        assert organization_id == INTERNAL_ORGANIZATION_ID
         persisted.append((import_job_id, isinstance(error, ImportPostclaimDatabaseUnavailable)))
 
-    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: service)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda _org: service)
     monkeypatch.setattr(import_tasks, "_persist_exhausted_recovery", persist)
 
     with pytest.raises(ImportRecoveryExhausted):
@@ -921,7 +925,7 @@ def test_task_exhaustion_with_new_owner_preserves_lease_and_adds_one_future_disp
         observed_lease_until=stale.lease_until,
     )
     task_service = _PersistentTaskLayerService(import_service, error)
-    monkeypatch.setattr(import_tasks, "_build_import_service", lambda: task_service)
+    monkeypatch.setattr(import_tasks, "_build_import_service", lambda _org: task_service)
     monkeypatch.setattr(_FixedTaskDatetime, "value", NOW + timedelta(seconds=362))
     monkeypatch.setattr(import_tasks, "datetime", _FixedTaskDatetime)
 
@@ -1251,6 +1255,7 @@ def _live_confirmed_import(
     sha256_hex = hashlib.sha256(payload).hexdigest()
     checksum = base64.b64encode(hashlib.sha256(payload).digest()).decode("ascii")
     object_key = original_object_key(
+        organization_id=INTERNAL_ORGANIZATION_ID,
         supplier_product_id="123456",
         snapshot_id=snapshot_id,
         sha256=sha256_hex,

@@ -62,17 +62,27 @@ class ObjectStorage(PresignedUploadSigner, Protocol):
 
 
 def original_object_key(
-    *, supplier_product_id: str, snapshot_id: UUID, sha256: str, content_type: str
+    *,
+    organization_id: UUID,
+    supplier_product_id: str,
+    snapshot_id: UUID,
+    sha256: str,
+    content_type: str,
 ) -> str:
     """Build the only permitted content-addressed key for an original image."""
     if not _SUPPLIER_PRODUCT_ID_PATTERN.fullmatch(supplier_product_id):
         raise InvalidUploadDeclaration("supplier product ID must be a 1688 numeric identifier")
     if not isinstance(snapshot_id, UUID):
         raise InvalidUploadDeclaration("snapshot ID must be a UUID")
+    if not isinstance(organization_id, UUID):
+        raise InvalidUploadDeclaration("organization ID must be a UUID")
     if not _SHA256_PATTERN.fullmatch(sha256):
         raise InvalidUploadDeclaration("SHA-256 must be 64 lowercase hexadecimal characters")
     try:
         extension = ALLOWED_CONTENT_TYPES[content_type]
     except KeyError as error:
         raise InvalidUploadDeclaration("content type is not supported for original uploads") from error
-    return f"original/1688/{supplier_product_id}/{snapshot_id}/{sha256}.{extension}"
+    return (
+        f"organizations/{organization_id}/original/1688/"
+        f"{supplier_product_id}/{snapshot_id}/{sha256}.{extension}"
+    )

@@ -63,6 +63,24 @@ function authenticatedUser(capabilities: string[]) {
     email: "owner@example.com",
     roles: ["operator"],
     capabilities,
+    default_organization_id: "00000000-0000-0000-0000-000000000101",
+    organizations: [
+      {
+        id: "00000000-0000-0000-0000-000000000101",
+        name: "光序测试组织",
+        slug: "guangxu-internal",
+        role: "owner",
+        capabilities,
+        business_spaces: [
+          {
+            id: "00000000-0000-0000-0000-000000000102",
+            name: "俄罗斯 / Ozon",
+            slug: "ru-ozon",
+            platform_code: "OZON",
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -130,7 +148,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/workspace/imports");
+    renderApp("/o/guangxu-internal/w/ru-ozon/imports");
 
     expect(
       await screen.findByRole(
@@ -199,7 +217,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp(`/workspace/products/${productId}/skus`);
+    renderApp(`/o/guangxu-internal/w/ru-ozon/products/${productId}/skus`);
 
     expect(
       await screen.findByRole("heading", { name: "SKU 制作配置" }),
@@ -219,7 +237,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/workspace/imports");
+    renderApp("/o/guangxu-internal/w/ru-ozon/imports");
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
@@ -240,7 +258,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", fetcher);
 
     renderApp(
-      "/workspace/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus",
+      "/o/guangxu-internal/w/ru-ozon/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus",
     );
 
     const alert = await screen.findByRole("alert");

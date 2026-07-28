@@ -29,6 +29,8 @@ from app.modules.imports.service import (
     ImportService,
 )
 from app.modules.storage.repository import UploadBatchRepository
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
+from app.modules.tenancy.session_scope import tenant_session_factory
 
 
 _PRECLAIM_RETRY_HEADER = "x-import-preclaim-retries"
@@ -50,6 +52,7 @@ class _TaskSender(Protocol):
 @dataclass(frozen=True, slots=True)
 class _ClaimedDispatch:
     dispatch_id: UUID
+    organization_id: UUID
     import_job_id: UUID
     task_id: str
     claim_token: UUID
@@ -74,6 +77,7 @@ def _retry_lease_recovery(
     task: Task,
     error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
     *,
+    organization_id: UUID,
     import_job_id: UUID,
     countdown: int,
 ) -> None:
@@ -82,6 +86,7 @@ def _retry_lease_recovery(
     count = _header_int(headers.get(_LEASE_RECOVERY_RETRY_HEADER))
     if count >= _LEASE_RECOVERY_RETRY_LIMIT:
         _persist_exhausted_recovery(
+            organization_id=organization_id,
             import_job_id=import_job_id,
             error=error,
         )
@@ -132,9 +137,14 @@ def _shutdown_worker_process(**_kwargs: object) -> None:
             _worker_container = None
 
 
-def _build_import_service() -> ImportService:
+def _build_import_service(
+    organization_id: UUID = INTERNAL_ORGANIZATION_ID,
+) -> ImportService:
     container = _get_worker_container()
-    session_factory = container.session_factory
+    session_factory = tenant_session_factory(
+        container.session_factory,
+        organization_id,
+    )
     session = session_factory()
     return ImportService(
         session=session,
@@ -149,11 +159,12 @@ def _build_import_service() -> ImportService:
 
 def _persist_exhausted_recovery(
     *,
+    organization_id: UUID,
     import_job_id: UUID,
     error: ImportPostclaimDatabaseUnavailable | ImportLeaseHeld | ImportLeaseLost,
 ) -> None:
     """Create a durable business retry when it is safe, then always let the task fail."""
-    service = _build_import_service()
+    service = _build_import_service(organization_id)
     try:
         service.persist_exhausted_recovery(
             job_id=import_job_id,
@@ -194,6 +205,7 @@ def _dispatch_import_outbox(
             claimed.append(
                 _ClaimedDispatch(
                     dispatch_id=model.id,
+                    organization_id=model.organization_id,
                     import_job_id=model.import_job_id,
                     task_id=model.task_id,
                     claim_token=claim_token,
@@ -204,7 +216,7 @@ def _dispatch_import_outbox(
     for claim in claimed:
         try:
             sender.apply_async(
-                args=(str(claim.import_job_id),),
+                args=(str(claim.organization_id), str(claim.import_job_id)),
                 task_id=claim.task_id,
             )
         except Exception:
@@ -250,14 +262,26 @@ def dispatch_import_outbox() -> None:
 
 
 @shared_task(bind=True, name="imports.run_job", autoretry_for=())  # type: ignore[misc]
-def run_import_job(task: Task, import_job_id: str) -> None:
+def run_import_job(
+    task: Task,
+    organization_id: str,
+    import_job_id: str | None = None,
+) -> None:
     """Run one job; only a total database outage uses bounded Celery transport retry."""
+    if import_job_id is None:
+        import_job_id = organization_id
+        tenant_id = INTERNAL_ORGANIZATION_ID
+    else:
+        try:
+            tenant_id = UUID(organization_id)
+        except ValueError:
+            return
     try:
         job_id = UUID(import_job_id)
     except ValueError:
         return
     try:
-        service = _build_import_service()
+        service = _build_import_service(tenant_id)
         try:
             service.run_job(job_id=job_id, now=datetime.now(UTC))
         finally:
@@ -268,8 +292,26 @@ def run_import_job(task: Task, import_job_id: str) -> None:
         _retry_preclaim(task, error)
     except ImportLeaseHeld as error:
         delay = max(1, ceil((error.retry_at - datetime.now(UTC)).total_seconds()))
-        _retry_lease_recovery(task, error, import_job_id=job_id, countdown=delay)
+        _retry_lease_recovery(
+            task,
+            error,
+            organization_id=tenant_id,
+            import_job_id=job_id,
+            countdown=delay,
+        )
     except ImportLeaseLost as error:
-        _retry_lease_recovery(task, error, import_job_id=job_id, countdown=1)
+        _retry_lease_recovery(
+            task,
+            error,
+            organization_id=tenant_id,
+            import_job_id=job_id,
+            countdown=1,
+        )
     except ImportPostclaimDatabaseUnavailable as error:
-        _retry_lease_recovery(task, error, import_job_id=job_id, countdown=1)
+        _retry_lease_recovery(
+            task,
+            error,
+            organization_id=tenant_id,
+            import_job_id=job_id,
+            countdown=1,
+        )

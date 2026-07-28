@@ -239,6 +239,7 @@ def me(
             "name": access.organization_name,
             "slug": access.organization_slug,
             "role": access.role,
+            "capabilities": sorted(access.capabilities),
             "business_spaces": [
                 {
                     "id": str(space_id),
