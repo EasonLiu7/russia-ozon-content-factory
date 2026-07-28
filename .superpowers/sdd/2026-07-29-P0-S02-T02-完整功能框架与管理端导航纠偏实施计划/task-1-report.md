@@ -36,3 +36,10 @@ Fix1 commit 1ecd36764d07cb41b729913fef02ad0c52b0906a 的生成器 --check 未通
 - GREEN：实现 fail-closed parser，校验 9 容器、16 领域、30 分组、164 入口、容器计数、唯一 ID、状态路由与全部元数据；破坏输入均被拒绝。
 - 文档：生成器从 JSON 写入产品文档，随后 --check 逐字节通过。
 - 验证：Vitest 6/6、tsc lint、治理验证与 git diff --check 均退出 0。
+
+## Fix round 3
+
+修复前 SHA：624128b3acf3b4b07dde512c4639f8500ca423bb。JSON 升级为包含容器、领域、岗位、业务主链、履约模式、三端边界、22 条纠偏与 164 个入口的单一产品模型；parser 对整个对象 fail-closed，生成器从该对象生成文档。
+
+- RED：新增产品模型断言在 ERP_PRODUCT_MODEL 未导出时失败。
+- GREEN：Vitest 8/8、tsc lint、生成器与 --check 通过；--check 输出“能力目录文档检查通过：164 个入口。”。

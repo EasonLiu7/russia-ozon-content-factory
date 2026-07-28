@@ -1,92 +1,45 @@
-import capabilityCatalogData from "./capabilityCatalog.data.json";
+import rawModel from "./capabilityCatalog.data.json";
 
 export type CapabilityStatus = "AVAILABLE" | "CONTEXTUAL" | "PLANNED";
-
 export type ErpContainer = { id: string; label: string };
 export type ErpDomain = { id: string; label: string; containerId: string };
-export type CapabilityCatalogEntry = {
-  id: string; containerId: string; containerLabel: string; domainId: string; domainLabel: string;
-  groupId: string; groupLabel: string; label: string; status: CapabilityStatus; route: string | null;
-  positioning: string; roles: readonly string[]; businessObjects: readonly string[];
-  futureCapabilities: readonly string[]; upstream: readonly string[]; downstream: readonly string[];
-  targetStage: string; availableFoundation: readonly string[]; missingCapabilities: readonly string[];
-};
+export type CapabilityCatalogEntry = { id: string; containerId: string; containerLabel: string; domainId: string; domainLabel: string; groupId: string; groupLabel: string; label: string; status: CapabilityStatus; route: string | null; positioning: string; roles: readonly string[]; businessObjects: readonly string[]; futureCapabilities: readonly string[]; upstream: readonly string[]; downstream: readonly string[]; targetStage: string; availableFoundation: readonly string[]; missingCapabilities: readonly string[] };
+export type Correction = { current: string; recommended: string; reason: string };
+export type ErpProductModel = { schemaVersion: string; containers: readonly ErpContainer[]; domains: readonly ErpDomain[]; roles: readonly string[]; businessFlow: readonly string[]; fulfillmentModes: readonly string[]; productBoundaries: readonly string[]; corrections: readonly Correction[]; entries: readonly CapabilityCatalogEntry[] };
 
-export const ERP_CONTAINERS: readonly ErpContainer[] = [
-  { id: "workbench", label: "工作台" }, { id: "sourcing", label: "选品与货源" },
-  { id: "product-content", label: "商品与内容" }, { id: "listing-store", label: "刊登与店铺" },
-  { id: "orders-service", label: "订单与客服" }, { id: "procurement-fulfillment", label: "采购与履约" },
-  { id: "automation", label: "自动化" }, { id: "data-finance", label: "数据与财务" },
-  { id: "system-ecosystem", label: "系统与生态" },
-];
-
-export const ERP_DOMAINS: readonly ErpDomain[] = [
-  ["workbench", "工作台", "workbench"], ["market-selection", "市场与选品", "sourcing"], ["source-hub", "货源中心", "sourcing"], ["product-hub", "商品中心", "product-content"], ["content-ai", "内容与 AI", "product-content"], ["pricing-profit", "定价与利润", "listing-store"], ["listing-online-products", "刊登与在线商品", "listing-store"], ["store-operations", "店铺运营", "listing-store"], ["orders-after-sales", "订单与售后", "orders-service"], ["procurement-suppliers", "采购与供应商", "procurement-fulfillment"], ["inventory-warehouse", "库存与仓储", "procurement-fulfillment"], ["logistics-fulfillment", "物流与履约", "procurement-fulfillment"], ["automation-center", "自动化中心", "automation"], ["data-bi", "数据与 BI", "data-finance"], ["finance-settlement", "财务与结算", "data-finance"], ["system-ecosystem", "系统与生态", "system-ecosystem"],
-].map(([id, label, containerId]) => ({ id, label, containerId }));
-
-const expectedContainerCounts = [10, 21, 20, 22, 12, 28, 10, 16, 25];
-const nonEmptyStringArray = (value: unknown, field: string): value is string[] => {
-  if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) {
-    throw new Error(`能力目录字段 ${field} 必须是非空字符串数组`);
-  }
+const nonEmpty = (value: unknown, field: string): value is string[] => {
+  if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) throw new Error(`${field} 必须是非空字符串数组`);
   return true;
 };
 
-export function parseCapabilityCatalog(value: unknown): readonly CapabilityCatalogEntry[] {
-  if (!Array.isArray(value) || value.length !== 164) {
-    throw new Error("能力目录必须包含 164 个入口");
+export function parseCapabilityCatalog(value: unknown): ErpProductModel {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("能力目录必须是产品模型对象");
+  const model = value as Record<string, unknown>;
+  if (model.schemaVersion !== "1.0") throw new Error("schemaVersion 非法");
+  for (const field of ["containers", "domains", "roles", "businessFlow", "fulfillmentModes", "productBoundaries", "corrections", "entries"]) if (!(field in model)) throw new Error(`缺少 ${field}`);
+  if (!Array.isArray(model.containers) || model.containers.length !== 9 || !Array.isArray(model.domains) || model.domains.length !== 16 || !Array.isArray(model.entries) || model.entries.length !== 164 || !nonEmpty(model.roles, "roles") || !nonEmpty(model.businessFlow, "businessFlow") || !nonEmpty(model.fulfillmentModes, "fulfillmentModes") || !nonEmpty(model.productBoundaries, "productBoundaries") || !Array.isArray(model.corrections) || model.corrections.length !== 22) throw new Error("产品模型数量非法");
+  const containers = model.containers as ErpContainer[], domains = model.domains as ErpDomain[], entries = model.entries as CapabilityCatalogEntry[];
+  if (new Set(containers.map(({ id }) => id)).size !== 9 || new Set(domains.map(({ id }) => id)).size !== 16) throw new Error("容器或领域 ID 必须唯一");
+  const expected = [10,21,20,22,12,28,10,16,25], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
+  for (const entry of entries) {
+    for (const field of ["id","containerId","containerLabel","domainId","domainLabel","groupId","groupLabel","label","positioning","targetStage"]) if (typeof entry[field as keyof CapabilityCatalogEntry] !== "string" || !(entry[field as keyof CapabilityCatalogEntry] as string).trim()) throw new Error(`字段 ${field} 非法`);
+    for (const field of ["roles","businessObjects","futureCapabilities","upstream","downstream","availableFoundation","missingCapabilities"] as const) nonEmpty(entry[field], field);
+    if (ids.has(entry.id)) throw new Error("ID 必须唯一"); ids.add(entry.id);
+    if (/^终局能力 \d+$/.test(entry.label) || entry.roles.includes("对应业务岗位") || entry.businessObjects.includes("对应业务对象")) throw new Error("禁止占位数据");
+    const container = containers.find(({ id }) => id === entry.containerId), domain = domains.find(({ id }) => id === entry.domainId);
+    if (!container || !domain || domain.containerId !== container.id || container.label !== entry.containerLabel || domain.label !== entry.domainLabel) throw new Error("容器或领域归属不一致");
+    if (!["AVAILABLE","CONTEXTUAL","PLANNED"].includes(entry.status)) throw new Error("status 非法");
+    if (entry.status === "AVAILABLE" && entry.route !== "/imports") throw new Error("AVAILABLE 路由非法");
+    if (entry.status === "CONTEXTUAL" && entry.route !== null) throw new Error("CONTEXTUAL 路由非法");
+    if (entry.status === "PLANNED" && (typeof entry.route !== "string" || !entry.route.startsWith("/workspace/capabilities/"))) throw new Error("PLANNED 路由非法");
+    groups.add(`${entry.containerId}:${entry.groupId}`); counts.set(entry.containerId, (counts.get(entry.containerId) ?? 0) + 1);
   }
-  const ids = new Set<string>();
-  const groups = new Set<string>();
-  const counts = new Map<string, number>();
-
-  const parsed = value.map((candidate, index) => {
-    if (candidate === null || typeof candidate !== "object" || Array.isArray(candidate)) {
-      throw new Error(`能力目录第 ${index + 1} 项必须是对象`);
-    }
-    const entry = candidate as Record<string, unknown>;
-    const scalarFields = ["id", "containerId", "containerLabel", "domainId", "domainLabel", "groupId", "groupLabel", "label", "positioning", "targetStage"];
-    for (const field of scalarFields) {
-      if (typeof entry[field] !== "string" || entry[field].trim() === "") {
-        throw new Error(`能力目录字段 ${field} 必须是非空字符串`);
-      }
-    }
-    if (!["AVAILABLE", "CONTEXTUAL", "PLANNED"].includes(entry.status as string)) {
-      throw new Error("能力目录 status 非法");
-    }
-    if (entry.route !== null && typeof entry.route !== "string") {
-      throw new Error("能力目录 route 非法");
-    }
-    for (const field of ["roles", "businessObjects", "futureCapabilities", "upstream", "downstream", "availableFoundation", "missingCapabilities"]) {
-      nonEmptyStringArray(entry[field], field);
-    }
-    const id = entry.id as string;
-    if (ids.has(id)) throw new Error("能力目录 ID 必须唯一");
-    ids.add(id);
-    if (/^终局能力 \d+$/.test(entry.label as string)) throw new Error("能力目录禁止占位标签");
-    if ((entry.roles as string[]).includes("对应业务岗位") || (entry.businessObjects as string[]).includes("对应业务对象")) {
-      throw new Error("能力目录禁止占位元数据");
-    }
-    const container = ERP_CONTAINERS.find(({ id: containerId }) => containerId === entry.containerId);
-    const domain = ERP_DOMAINS.find(({ id: domainId }) => domainId === entry.domainId);
-    if (!container || !domain || domain.containerId !== container.id || container.label !== entry.containerLabel || domain.label !== entry.domainLabel) {
-      throw new Error("能力目录容器或领域归属不一致");
-    }
-    if (entry.status === "AVAILABLE" && entry.route !== "/imports") throw new Error("AVAILABLE 入口必须指向真实 /imports 路由");
-    if (entry.status === "PLANNED" && (typeof entry.route !== "string" || !entry.route.startsWith("/workspace/capabilities/"))) throw new Error("PLANNED 入口必须使用能力说明路由");
-    if (entry.status === "CONTEXTUAL" && entry.route !== null) throw new Error("CONTEXTUAL 入口不得伪装为全局路由");
-    groups.add(`${entry.containerId}:${entry.groupId}`);
-    counts.set(entry.containerId as string, (counts.get(entry.containerId as string) ?? 0) + 1);
-    return entry as unknown as CapabilityCatalogEntry;
-  });
-
-  if (groups.size !== 30) throw new Error("能力目录必须包含 30 个分组");
-  ERP_CONTAINERS.forEach((container, index) => {
-    if (counts.get(container.id) !== expectedContainerCounts[index]) {
-      throw new Error(`容器 ${container.id} 入口数不一致`);
-    }
-  });
-  return parsed;
+  if (groups.size !== 30 || containers.some((container, index) => counts.get(container.id) !== expected[index])) throw new Error("分组或容器计数非法");
+  for (const correction of model.corrections as Correction[]) if (!correction || !correction.current || !correction.recommended || !correction.reason) throw new Error("纠偏记录非法");
+  return { ...(model as unknown as ErpProductModel), containers, domains, entries };
 }
 
-export const CAPABILITY_CATALOG = parseCapabilityCatalog(capabilityCatalogData);
+export const ERP_PRODUCT_MODEL = parseCapabilityCatalog(rawModel);
+export const ERP_CONTAINERS = ERP_PRODUCT_MODEL.containers;
+export const ERP_DOMAINS = ERP_PRODUCT_MODEL.domains;
+export const CAPABILITY_CATALOG = ERP_PRODUCT_MODEL.entries;

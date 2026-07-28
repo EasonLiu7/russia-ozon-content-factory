@@ -4,8 +4,10 @@ import {
   CAPABILITY_CATALOG,
   ERP_CONTAINERS,
   ERP_DOMAINS,
+  ERP_PRODUCT_MODEL,
   parseCapabilityCatalog,
 } from "./capabilityCatalog";
+import type { CapabilityCatalogEntry } from "./capabilityCatalog";
 
 describe("光序 ERP 能力目录", () => {
   it("定义九个 ID 唯一的界面容器", () => {
@@ -58,28 +60,28 @@ describe("光序 ERP 能力目录", () => {
   });
 
   it("拒绝破坏过的目录数据而不是把它断言成可信类型", () => {
-    const duplicateId = [...structuredClone(CAPABILITY_CATALOG)];
-    duplicateId[1] = { ...duplicateId[1], id: duplicateId[0].id };
+    const duplicateId = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    duplicateId.entries[1] = { ...duplicateId.entries[1], id: duplicateId.entries[0].id };
     expect(() => parseCapabilityCatalog(duplicateId)).toThrow(/ID/);
 
-    const wrongContainer = [...structuredClone(CAPABILITY_CATALOG)];
-    wrongContainer[0] = { ...wrongContainer[0], containerId: "automation" };
+    const wrongContainer = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    wrongContainer.entries[0] = { ...wrongContainer.entries[0], containerId: "automation" };
     expect(() => parseCapabilityCatalog(wrongContainer)).toThrow(/容器/);
 
-    const emptyMetadata = [...structuredClone(CAPABILITY_CATALOG)];
-    emptyMetadata[0] = { ...emptyMetadata[0], roles: [] };
+    const emptyMetadata = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    emptyMetadata.entries[0] = { ...emptyMetadata.entries[0], roles: [] };
     expect(() => parseCapabilityCatalog(emptyMetadata)).toThrow(/roles/);
 
-    const placeholder = [...structuredClone(CAPABILITY_CATALOG)];
-    placeholder[0] = { ...placeholder[0], label: "终局能力 001" };
+    const placeholder = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    placeholder.entries[0] = { ...placeholder.entries[0], label: "终局能力 001" };
     expect(() => parseCapabilityCatalog(placeholder)).toThrow(/占位/);
 
-    const wrongRoute = [...structuredClone(CAPABILITY_CATALOG)];
-    const importsIndex = wrongRoute.findIndex(
+    const wrongRoute = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    const importsIndex = wrongRoute.entries.findIndex(
       ({ id }) => id === "owned-product-import",
     );
-    wrongRoute[importsIndex] = {
-      ...wrongRoute[importsIndex],
+    wrongRoute.entries[importsIndex] = {
+      ...wrongRoute.entries[importsIndex],
       route: "/workspace/capabilities/not-imports",
     };
     expect(() => parseCapabilityCatalog(wrongRoute)).toThrow(/AVAILABLE/);
@@ -97,6 +99,8 @@ describe("光序 ERP 能力目录", () => {
     );
 
     expect(available).toHaveLength(1);
+    expect(contextual).toHaveLength(3);
+    expect(planned).toHaveLength(160);
     expect(available.every((capability) => capability.route === "/imports")).toBe(true);
     expect(
       planned.every((capability) =>
@@ -109,6 +113,34 @@ describe("光序 ERP 能力目录", () => {
           capability.route === null,
       ),
     ).toBe(true);
+  });
+
+  it("从完整产品模型派生岗位、履约、边界与全部纠偏", () => {
+    expect(ERP_PRODUCT_MODEL.schemaVersion).toBe("1.0");
+    expect(ERP_PRODUCT_MODEL.roles).toHaveLength(14);
+    expect(ERP_PRODUCT_MODEL.fulfillmentModes).toHaveLength(3);
+    expect(ERP_PRODUCT_MODEL.productBoundaries).toHaveLength(3);
+    expect(ERP_PRODUCT_MODEL.corrections).toHaveLength(22);
+    expect(
+      ERP_PRODUCT_MODEL.corrections.map((correction) => correction.current),
+    ).toEqual(
+      expect.arrayContaining(["黑色整行反转表格", "采集任务指向 /imports", "资料导入", "系统治理", "通知与告警"]),
+    );
+  });
+
+  it("锁定三个实体上下文入口与两个执行终端的稳定消歧", () => {
+    expect(
+      CAPABILITY_CATALOG.filter((capability) => capability.status === "CONTEXTUAL").map(
+        ({ id, label, route }) => ({ id, label, route }),
+      ),
+    ).toEqual([
+      { id: "product-hub-032", label: "标准商品（SPU）", route: null },
+      { id: "product-hub-034", label: "SKU 制作配置", route: null },
+      { id: "system-ecosystem-146", label: "实体审计记录", route: null },
+    ]);
+    const terminals = CAPABILITY_CATALOG.filter(({ label }) => label === "执行终端");
+    expect(terminals).toHaveLength(2);
+    expect(new Set(terminals.map(({ id }) => id)).size).toBe(2);
   });
 
   it("明确区分自有商品导入和规划中的采集任务", () => {
