@@ -22,6 +22,8 @@ def test_public_compose_has_immutable_beta_and_preview_frontends() -> None:
     assert "VITE_APP_VERSION:" in source
     assert '"80:80"' in source
     assert '"443:443"' in source
+    assert "ip_range: 172.31.91.128/25" in source
+    assert "ipv4_address: 172.31.91.10" in source
 
 
 def test_public_caddy_isolates_beta_from_private_routes_and_protects_preview() -> None:

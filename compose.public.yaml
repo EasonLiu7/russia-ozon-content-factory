@@ -353,6 +353,7 @@ networks:
     ipam:
       config:
         - subnet: 172.31.91.0/24
+          ip_range: 172.31.91.128/25
 
 volumes:
   runtime-secrets:
