@@ -118,6 +118,7 @@ describe("光序 ERP 能力目录", () => {
   it("从完整产品模型派生岗位、履约、边界与全部纠偏", () => {
     expect(ERP_PRODUCT_MODEL.schemaVersion).toBe("1.0");
     expect(ERP_PRODUCT_MODEL.roles).toHaveLength(14);
+    expect(ERP_PRODUCT_MODEL.businessFlow).toHaveLength(11);
     expect(ERP_PRODUCT_MODEL.fulfillmentModes).toHaveLength(3);
     expect(ERP_PRODUCT_MODEL.productBoundaries).toHaveLength(3);
     expect(ERP_PRODUCT_MODEL.corrections).toHaveLength(22);
@@ -126,6 +127,41 @@ describe("光序 ERP 能力目录", () => {
     ).toEqual(
       expect.arrayContaining(["黑色整行反转表格", "采集任务指向 /imports", "资料导入", "系统治理", "通知与告警"]),
     );
+  });
+
+  it.each([
+    ["roles", /roles/],
+    ["businessFlow", /businessFlow/],
+    ["fulfillmentModes", /fulfillmentModes/],
+    ["productBoundaries", /productBoundaries/],
+  ] as const)("删除批准基线的一个 %s 项时 fail closed", (field, expectedError) => {
+    const damaged = structuredClone(ERP_PRODUCT_MODEL) as unknown as Record<
+      string,
+      unknown
+    >;
+    (damaged[field] as unknown[]).pop();
+
+    expect(() => parseCapabilityCatalog(damaged)).toThrow(expectedError);
+  });
+
+  it("保存并校验三端隔离、内部默认拒绝和工单限权政策", () => {
+    expect(ERP_PRODUCT_MODEL.boundaryPolicy).toEqual({
+      crossSurfaceIsolation: "三端不得共享菜单、角色或默认数据访问",
+      internalStaffDefaultAccess: "光序内部人员默认不可读取客户商品、订单、素材",
+      supportAccess: "客户工单协助必须限人、限时、限数据范围",
+    });
+
+    for (const field of [
+      "crossSurfaceIsolation",
+      "internalStaffDefaultAccess",
+      "supportAccess",
+    ] as const) {
+      const damaged = structuredClone(ERP_PRODUCT_MODEL) as unknown as {
+        boundaryPolicy: Record<string, string>;
+      };
+      damaged.boundaryPolicy[field] = "";
+      expect(() => parseCapabilityCatalog(damaged)).toThrow(/boundaryPolicy/);
+    }
   });
 
   it("锁定三个实体上下文入口与两个执行终端的稳定消歧", () => {

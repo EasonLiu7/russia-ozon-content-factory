@@ -10,6 +10,11 @@
   "businessFlow": ["市场机会", "货源发现 / 自有供应链", "来源事实与快照", "标准 SPU / SKU", "内容与图片资产", "售前成本、定价与利润", "平台商品草稿", "店铺刊登与在线商品", "销售订单与售后", "采购 / 库存 / 平台仓履约分流", "结算、真实利润与经营复盘"],
   "fulfillmentModes": ["跨境直发 / 按单采购", "自营仓 / 第三方仓现货", "平台仓 / 全托管 / 半托管备货"],
   "productBoundaries": ["app.yesri.fun：客户 ERP", "ops.yesri.fun：光序内部后台", "浏览器执行终端：客户本机登录态、插件、验证码和人工接管"],
+  "boundaryPolicy": {
+    "crossSurfaceIsolation": "三端不得共享菜单、角色或默认数据访问",
+    "internalStaffDefaultAccess": "光序内部人员默认不可读取客户商品、订单、素材",
+    "supportAccess": "客户工单协助必须限人、限时、限数据范围"
+  },
   "corrections": [
     { "current": "运营总览顶层域", "recommended": "工作台", "reason": "承接待办、异常、审批、计划与经营概览" }, { "current": "商品增长", "recommended": "拆入五个正式领域", "reason": "避免混合业务边界" }, { "current": "平台销售", "recommended": "拆入刊登、店铺、订单", "reason": "分离销售链路" }, { "current": "供应链履约", "recommended": "拆入采购、库存、物流", "reason": "货源采集迁出" }, { "current": "数据经营", "recommended": "数据与 BI、财务与结算", "reason": "统一分析和账务边界" }, { "current": "系统治理", "recommended": "系统与生态", "reason": "平台治理只在 ops" }, { "current": "采集任务指向 /imports", "recommended": "采集任务独立规划入口", "reason": "不得与导入共用路由" }, { "current": "资料导入", "recommended": "自有商品导入", "reason": "归属自有供应链" }, { "current": "1688 商品库", "recommended": "货源商品库", "reason": "1688 是来源筛选" }, { "current": "供应商管理", "recommended": "采购与供应商", "reason": "选品只保留深链" }, { "current": "原始素材库", "recommended": "来源素材与证据", "reason": "归商品与内容" }, { "current": "SKU 管理", "recommended": "SKU 制作配置", "reason": "当前未实现完整标准 SKU" }, { "current": "任务队列", "recommended": "运行任务 / 执行中心", "reason": "不暴露技术实现" }, { "current": "定时任务", "recommended": "触发器与计划", "reason": "使用业务语言" }, { "current": "异常处理", "recommended": "异常与人工接管", "reason": "明确恢复责任" }, { "current": "通知与告警", "recommended": "消息中心与通知规则分离", "reason": "阅读和配置分离" }, { "current": "黑色整行反转表格", "recommended": "浅中性色表头和浅色行", "reason": "保障高密度可读性" }, { "current": "平台或 Ozon 顶层领域", "recommended": "业务空间上下文", "reason": "平台不是领域" }, { "current": "单一履约字段", "recommended": "订单行履约分支", "reason": "支持混合履约" }, { "current": "内部后台与客户菜单混用", "recommended": "三端隔离", "reason": "保护客户数据" }, { "current": "规划入口灰色死菜单", "recommended": "只读能力说明页", "reason": "真实表达边界" }, { "current": "未实现动作伪装可用", "recommended": "禁止假数据和假按钮", "reason": "防止误导用户" }
   ],

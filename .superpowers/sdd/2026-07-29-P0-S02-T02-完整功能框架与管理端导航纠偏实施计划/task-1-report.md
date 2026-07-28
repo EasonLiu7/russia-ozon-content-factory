@@ -43,3 +43,16 @@ Fix1 commit 1ecd36764d07cb41b729913fef02ad0c52b0906a 的生成器 --check 未通
 
 - RED：新增产品模型断言在 ERP_PRODUCT_MODEL 未导出时失败。
 - GREEN：Vitest 8/8、tsc lint、生成器与 --check 通过；--check 输出“能力目录文档检查通过：164 个入口。”。
+
+## Fix round 4
+
+修复前 HEAD 与 fix3 commit 均为 `17c6b790025c0493d10ba9daafa7690f965f6083`。本轮只收紧 WP01 的 JSON 产品模型、fail-closed parser、文档生成器和相关测试：业务主链、履约模式与岗位由 JSON 逐项生成；新增结构化三端全局边界政策；批准基线固定为 14 个岗位、11 个主链节点、3 种履约模式和 3 个产品端边界。
+
+- RED：在 `frontend` 执行 `npm.cmd test -- --run src/app/capabilityCatalog.test.ts --maxWorkers=1`，退出 1；共 13 项，8 通过、5 失败。四项删项破坏测试证明旧 parser 会接受少一个角色、主链节点、履约模式或产品边界，另一项证明 `boundaryPolicy` 缺失。
+- GREEN：同一命令退出 0，1 个测试文件、13/13 通过；新增测试同时验证三个 `boundaryPolicy` 字段任一为空都会 fail closed。
+- 生成：在仓库根执行 `node scripts/generate-erp-capability-doc.mjs`，退出 0，输出“已生成能力目录文档：164 个入口。”。
+- 逐字节检查：在仓库根执行 `node scripts/generate-erp-capability-doc.mjs --check`，退出 0，输出“能力目录文档检查通过：164 个入口。”。
+- 类型检查：在 `frontend` 执行 `npm.cmd run lint`，退出 0。
+- 治理：在仓库根执行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/验证-任务编号与状态.ps1 -ProjectRoot .`，退出 0，输出“任务编号与状态一致性验证通过。”。
+- 差异：在仓库根执行 `git diff --check`，退出 0。
+- 自审：改动仅涉及 JSON 产品模型、目录 parser/测试、生成器、生成文档与本报告；未修改 backend、导航、导入、主题或部署。终局入口仍只代表已定义能力，不代表已实现。
