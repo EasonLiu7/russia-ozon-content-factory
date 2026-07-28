@@ -67,4 +67,3 @@ def test_business_space_slug_is_unique_only_inside_its_organization(
         session.rollback()
     else:
         raise AssertionError("同一组织内不得重复业务空间 slug")
-

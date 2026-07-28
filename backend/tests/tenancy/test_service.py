@@ -101,4 +101,3 @@ def test_non_member_frozen_member_and_cross_organization_space_are_hidden(
             organization_id=organization.id,
             business_space_id=space.id,
         )
-

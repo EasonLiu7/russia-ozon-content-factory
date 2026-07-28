@@ -253,4 +253,3 @@ class OrganizationInvitation(Base):
 
 
 from app.modules.accounts.models import Account  # noqa: E402
-
