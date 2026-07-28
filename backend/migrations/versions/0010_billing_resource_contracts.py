@@ -166,8 +166,16 @@ def upgrade() -> None:
             "'internal-preview-v1', 0, 'USD', "
             "'2026-07-01T00:00:00+00:00', '2099-12-31T23:59:59+00:00')"
         ).bindparams(
-            id=INTERNAL_SUBSCRIPTION_ID,
-            organization_id=INTERNAL_ORGANIZATION_ID,
+            sa.bindparam(
+                "id",
+                value=INTERNAL_SUBSCRIPTION_ID,
+                type_=sa.Uuid(),
+            ),
+            sa.bindparam(
+                "organization_id",
+                value=INTERNAL_ORGANIZATION_ID,
+                type_=sa.Uuid(),
+            ),
         )
     )
     op.execute(
@@ -175,8 +183,16 @@ def upgrade() -> None:
             "INSERT INTO ai_wallet_accounts (id, organization_id, currency) "
             "VALUES (:id, :organization_id, 'USD')"
         ).bindparams(
-            id=INTERNAL_WALLET_ID,
-            organization_id=INTERNAL_ORGANIZATION_ID,
+            sa.bindparam(
+                "id",
+                value=INTERNAL_WALLET_ID,
+                type_=sa.Uuid(),
+            ),
+            sa.bindparam(
+                "organization_id",
+                value=INTERNAL_ORGANIZATION_ID,
+                type_=sa.Uuid(),
+            ),
         )
     )
 

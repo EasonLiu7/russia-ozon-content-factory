@@ -26,5 +26,7 @@ def test_offline_upgrade_creates_only_non_production_resource_contracts() -> Non
     ):
         assert f"CREATE TABLE {table}" in sql
     assert "internal-preview" in sql
+    assert "00000000-0000-0000-0000-000000000110" in sql
+    assert "00000000-0000-0000-0000-000000000111" in sql
     for forbidden in ("invoices", "payments", "refunds", "receivables"):
         assert forbidden not in sql.lower()
