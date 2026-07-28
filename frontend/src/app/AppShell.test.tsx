@@ -92,7 +92,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
     expect(screen.getByRole("link", { name: "采集任务" })).toHaveAttribute(
       "href",
-      "/imports",
+      "/workspace/imports",
     );
     expect(screen.getByRole("button", { name: /经营总览.*规划中/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /SKU 管理.*需要商品上下文/ })).toBeDisabled();

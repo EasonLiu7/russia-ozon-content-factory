@@ -124,6 +124,10 @@ services:
     image: ${FRONTEND_IMAGE:-ozon-content-factory-frontend:0.1.0}
     build:
       context: ./frontend
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set GIT_SHA in .env}
+        VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION in .env}
+        VITE_APP_CHANNEL: ${APP_CHANNEL:-preview}
     restart: unless-stopped
 
   caddy:

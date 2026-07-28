@@ -1,8 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useParams,
+} from "react-router-dom";
 
 import type { AuthenticatedUser } from "@/features/auth/types";
+import { PublicContentPage } from "@/features/public-site/PublicContentPage";
+import { PublicHomePage } from "@/features/public-site/PublicHomePage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
 import { AppShell } from "./AppShell";
@@ -54,7 +62,15 @@ function ProtectedAppShell() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={IMPORTS_ROUTE} replace />} />
+      <Route path="/" element={<PublicHomePage />} />
+      <Route
+        path="/features"
+        element={<PublicContentPage page="features" />}
+      />
+      <Route path="/roadmap" element={<PublicContentPage page="roadmap" />} />
+      <Route path="/privacy" element={<PublicContentPage page="privacy" />} />
+      <Route path="/terms" element={<PublicContentPage page="terms" />} />
+      <Route path="/imports" element={<Navigate to={IMPORTS_ROUTE} replace />} />
       <Route
         path="/login"
         element={
@@ -81,7 +97,7 @@ export function AppRoutes() {
             }
           >
             <Route
-              path="/products/:productId/skus"
+              path="/workspace/products/:productId/skus"
               element={
                 <LazyRoute label="正在加载 SKU 制作配置…">
                   <ProductSkusPage />
@@ -91,7 +107,21 @@ export function AppRoutes() {
           </Route>
         </Route>
       </Route>
+      <Route
+        path="/products/:productId/skus"
+        element={<LegacyProductSkusRedirect />}
+      />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+  );
+}
+
+function LegacyProductSkusRedirect() {
+  const { productId = "" } = useParams();
+  return (
+    <Navigate
+      to={`/workspace/products/${encodeURIComponent(productId ?? "")}/skus`}
+      replace
+    />
   );
 }

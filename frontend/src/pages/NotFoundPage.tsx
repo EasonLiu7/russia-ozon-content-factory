@@ -11,7 +11,7 @@ export function NotFoundPage() {
         title={<h1>页面未找到</h1>}
         subTitle="请检查地址，或返回资料导入页面。"
         extra={
-          <Button type="primary" onClick={() => navigate("/imports")}>
+          <Button type="primary" onClick={() => navigate("/workspace/imports")}>
             返回资料导入
           </Button>
         }

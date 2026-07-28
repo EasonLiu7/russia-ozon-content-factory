@@ -1,0 +1,37 @@
+{
+    email {$ACME_EMAIL:ops@yesri.fun}
+}
+
+{$BETA_DOMAIN:beta.yesri.fun} {
+    encode zstd gzip
+
+    @private path /api/* /workspace/*
+    respond @private 404
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    reverse_proxy frontend-beta:8080
+}
+
+{$PREVIEW_DOMAIN:preview.yesri.fun} {
+    encode zstd gzip
+
+    basic_auth {
+        {$PREVIEW_USERNAME} {$PREVIEW_PASSWORD_HASH}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        X-Robots-Tag "noindex, nofollow, noarchive"
+    }
+
+    reverse_proxy frontend-preview:8080
+}

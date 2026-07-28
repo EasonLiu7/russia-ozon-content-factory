@@ -46,7 +46,7 @@ describe("ERP navigation", () => {
     expect(imports).toMatchObject({
       availability: "AVAILABLE",
       disabled: false,
-      route: "/imports",
+      route: "/workspace/imports",
     });
     expect(audit).toMatchObject({
       availability: "CONTEXTUAL",
@@ -83,7 +83,7 @@ describe("ERP navigation", () => {
     expect(withProduct).toMatchObject({
       availability: "CONTEXTUAL",
       disabled: false,
-      route: "/products/product-42/skus",
+      route: "/workspace/products/product-42/skus",
     });
   });
 

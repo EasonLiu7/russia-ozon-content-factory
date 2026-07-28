@@ -75,7 +75,7 @@ export type ResolvedNavigationGroup = Omit<NavigationGroup, "items"> & {
   items: ResolvedNavigationItem[];
 };
 
-export const IMPORTS_ROUTE = "/imports";
+export const IMPORTS_ROUTE = "/workspace/imports";
 
 type ItemOptions = Omit<
   NavigationItem,
@@ -279,7 +279,7 @@ export function resolveNavigationItems(
         return {
           ...navigationItem,
           disabled: false,
-          route: `/products/${encodeURIComponent(context.productId)}/skus`,
+          route: `/workspace/products/${encodeURIComponent(context.productId)}/skus`,
         };
       }
 

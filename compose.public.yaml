@@ -1,0 +1,53 @@
+name: guangxu-erp-public
+
+x-frontend-build: &frontend-build
+  context: ./frontend
+  args:
+    VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+    VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+
+services:
+  frontend-beta:
+    image: guangxu-erp-frontend-beta:${GIT_SHA:?set at least 12-character GIT_SHA}
+    build:
+      <<: *frontend-build
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+        VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+        VITE_APP_CHANNEL: beta
+    restart: unless-stopped
+
+  frontend-preview:
+    image: guangxu-erp-frontend-preview:${GIT_SHA:?set at least 12-character GIT_SHA}
+    build:
+      <<: *frontend-build
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+        VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+        VITE_APP_CHANNEL: preview
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.0-alpine
+    environment:
+      BETA_DOMAIN: ${BETA_DOMAIN:-beta.yesri.fun}
+      PREVIEW_DOMAIN: ${PREVIEW_DOMAIN:-preview.yesri.fun}
+      PREVIEW_USERNAME: ${PREVIEW_USERNAME:?set PREVIEW_USERNAME}
+      PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:?set PREVIEW_PASSWORD_HASH}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      frontend-beta:
+        condition: service_healthy
+      frontend-preview:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

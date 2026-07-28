@@ -71,33 +71,18 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("routes the public root entry through the protected imports landing page", async () => {
-    installMatchMedia();
-    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
-      String(input) === "/api/v1/auth/me"
-        ? new Response(
-            JSON.stringify({
-              code: "SESSION_INVALID",
-              message: "Session is invalid.",
-            }),
-            {
-              headers: { "Content-Type": "application/json" },
-              status: 401,
-            },
-          )
-        : Response.json({}),
-    );
+  it("renders the public root without probing the private session", () => {
+    const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
 
     renderAppWithMemoryRouter("/");
 
     expect(
-      await screen.findByLabelText("正在返回登录页"),
+      screen.getByRole("heading", {
+        name: "把跨境商品运营，从重复劳动变成可控流水线",
+      }),
     ).toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledWith(
-      "/api/v1/auth/me",
-      expect.objectContaining({ credentials: "include" }),
-    );
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("maps the public login route without probing the session", async () => {
@@ -145,7 +130,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/imports");
+    renderApp("/workspace/imports");
 
     expect(
       await screen.findByRole(
@@ -214,7 +199,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp(`/products/${productId}/skus`);
+    renderApp(`/workspace/products/${productId}/skus`);
 
     expect(
       await screen.findByRole("heading", { name: "SKU 制作配置" }),
@@ -234,7 +219,7 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/imports");
+    renderApp("/workspace/imports");
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
@@ -254,7 +239,9 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus");
+    renderApp(
+      "/workspace/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus",
+    );
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();

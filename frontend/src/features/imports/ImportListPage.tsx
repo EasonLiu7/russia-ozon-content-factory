@@ -293,7 +293,7 @@ export function ImportListPage() {
           if (row.status === "SUCCEEDED" && row.source_product_id) {
             rowAction = (
               <Link
-                to={`/products/${encodeURIComponent(row.source_product_id)}/skus`}
+                  to={`/workspace/products/${encodeURIComponent(row.source_product_id)}/skus`}
               >
                 配置 SKU
               </Link>

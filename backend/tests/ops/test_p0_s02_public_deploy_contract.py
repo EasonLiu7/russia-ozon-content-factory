@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT_PATH = PROJECT_ROOT / "scripts" / "public-deploy.sh"
+
+
+def test_public_deploy_is_sha_pinned_and_preflighted() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    assert "set -euo pipefail" in source
+    assert "preflight" in source
+    assert "deploy" in source
+    assert "verify" in source
+    assert "rollback" in source
+    assert "compose.public.yaml" in source
+    assert "git rev-parse --verify" in source
+    assert "docker compose" in source
+    assert "caddy validate" in source
+    assert "beta.yesri.fun" in source
+    assert "preview.yesri.fun" in source
+    assert "rm -rf" not in source
+    assert ":latest" not in source
+
+
+def test_public_deploy_requires_secrets_outside_the_repository() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    assert "/opt/guangxu-erp/public" in source
+    assert "/etc/guangxu-erp/public.env" in source
+    assert "PREVIEW_PASSWORD_HASH" in source
+    assert "chmod 600" in source
+    assert "--dry-run" in source

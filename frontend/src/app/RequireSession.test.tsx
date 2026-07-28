@@ -41,12 +41,12 @@ describe("safeReturnTo", () => {
   it.each([
     ["/imports?status=QUEUED", "/imports?status=QUEUED"],
     ["/products/4a0f/skus#selected", "/products/4a0f/skus#selected"],
-    ["//attacker.example", "/imports"],
-    ["/\\attacker.example", "/imports"],
-    ["/\n/attacker.example", "/imports"],
-    ["https://attacker.example", "/imports"],
-    ["imports", "/imports"],
-    [null, "/imports"],
+    ["//attacker.example", "/workspace/imports"],
+    ["/\\attacker.example", "/workspace/imports"],
+    ["/\n/attacker.example", "/workspace/imports"],
+    ["https://attacker.example", "/workspace/imports"],
+    ["imports", "/workspace/imports"],
+    [null, "/workspace/imports"],
   ])("normalizes %s to %s", (candidate, expected) => {
     expect(safeReturnTo(candidate)).toBe(expected);
   });

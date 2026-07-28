@@ -23,7 +23,7 @@ function renderLogin(route = "/login") {
         <CurrentLocation />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/imports" element={<h1>资料导入</h1>} />
+          <Route path="/workspace/imports" element={<h1>资料导入</h1>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -136,7 +136,9 @@ describe("LoginPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "登录" }));
 
     expect(await screen.findByRole("heading", { name: "资料导入" })).toBeInTheDocument();
-    expect(screen.getByLabelText("当前位置")).toHaveTextContent("/imports");
+    expect(screen.getByLabelText("当前位置")).toHaveTextContent(
+      "/workspace/imports",
+    );
     expect(storageWrite).not.toHaveBeenCalled();
   });
 });

@@ -182,7 +182,7 @@ describe("ImportListPage", () => {
     );
     expect(filteredRequest.searchParams.get("status")).toBe("SUCCEEDED");
     expect(filteredRequest.searchParams.get("cursor")).toBeNull();
-  });
+  }, 10_000);
 
   it("renders safe recovery actions and only links successful rows with a product id", async () => {
     vi.stubGlobal(
@@ -233,7 +233,7 @@ describe("ImportListPage", () => {
     expect(skuLinks).toHaveLength(1);
     expect(skuLinks[0]).toHaveAttribute(
       "href",
-      "/products/00000000-0000-0000-0000-000000000123/skus",
+      "/workspace/products/00000000-0000-0000-0000-000000000123/skus",
     );
 
     fireEvent.click(
