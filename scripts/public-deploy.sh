@@ -129,25 +129,31 @@ for argument in "$@"; do
   esac
 done
 
+readonly requested_git_sha="${GIT_SHA:-}"
+readonly requested_rollback_sha="${ROLLBACK_SHA:-}"
+
 case "${command_name}" in
   preflight)
     preflight
     ;;
   deploy)
-    : "${GIT_SHA:?deploy requires GIT_SHA}"
+    : "${requested_git_sha:?deploy requires GIT_SHA}"
     preflight
-    deploy_sha "${GIT_SHA}"
+    deploy_sha "${requested_git_sha}"
+    export GIT_SHA="${requested_git_sha}"
     verify
     ;;
   verify)
+    : "${requested_git_sha:?verify requires GIT_SHA}"
     preflight
+    export GIT_SHA="${requested_git_sha}"
     verify
     ;;
   rollback)
-    : "${ROLLBACK_SHA:?rollback requires ROLLBACK_SHA}"
+    : "${requested_rollback_sha:?rollback requires ROLLBACK_SHA}"
     preflight
-    deploy_sha "${ROLLBACK_SHA}"
-    export GIT_SHA="${ROLLBACK_SHA}"
+    deploy_sha "${requested_rollback_sha}"
+    export GIT_SHA="${requested_rollback_sha}"
     verify
     ;;
   *)

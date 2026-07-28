@@ -33,3 +33,14 @@ def test_public_deploy_requires_secrets_outside_the_repository() -> None:
     assert "PREVIEW_PASSWORD_HASH" in source
     assert "chmod 600" in source
     assert "--dry-run" in source
+
+
+def test_public_deploy_preserves_the_caller_pinned_sha_over_runtime_env() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    assert 'readonly requested_git_sha="${GIT_SHA:-}"' in source
+    assert 'readonly requested_rollback_sha="${ROLLBACK_SHA:-}"' in source
+    assert 'deploy_sha "${requested_git_sha}"' in source
+    assert 'export GIT_SHA="${requested_git_sha}"' in source
+    assert 'deploy_sha "${requested_rollback_sha}"' in source
+    assert 'export GIT_SHA="${requested_rollback_sha}"' in source
