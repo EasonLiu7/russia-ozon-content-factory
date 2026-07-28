@@ -23,6 +23,7 @@ def test_public_acceptance_requires_four_https_urls_and_fixed_sha() -> None:
         "https://",
         "/api/v1/meta/build",
         "billing/overview",
+        "X-Business-Space-ID",
         "PUBLIC_ACCEPTANCE_PASS",
     ):
         assert token in source

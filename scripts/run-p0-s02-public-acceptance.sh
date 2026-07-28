@@ -134,7 +134,7 @@ PY
   me_payload="$(curl --fail --silent --show-error \
     --cookie "${cookie_jar}" \
     "${app_url}/api/v1/auth/me")"
-  read -r organization_id organization_slug workspace_slug < <(
+  read -r organization_id organization_slug workspace_id workspace_slug < <(
     PUBLIC_ME_PAYLOAD="${me_payload}" python3 - <<'PY'
 import json
 import os
@@ -142,12 +142,18 @@ import os
 payload = json.loads(os.environ["PUBLIC_ME_PAYLOAD"])
 organization = payload["organizations"][0]
 workspace = organization["business_spaces"][0]
-print(organization["id"], organization["slug"], workspace["slug"])
+print(
+    organization["id"],
+    organization["slug"],
+    workspace["id"],
+    workspace["slug"],
+)
 PY
   )
   curl --fail --silent --show-error \
     --cookie "${cookie_jar}" \
     --header "X-Organization-ID: ${organization_id}" \
+    --header "X-Business-Space-ID: ${workspace_id}" \
     "${app_url}/api/v1/billing/overview" |
     PUBLIC_EXPECTED_ORGANIZATION_ID="${organization_id}" python3 -c \
       'import json,os,sys; p=json.load(sys.stdin); assert p["organization_id"] == os.environ["PUBLIC_EXPECTED_ORGANIZATION_ID"]; assert p["billing_mode"] == "NON_PRODUCTION"'
