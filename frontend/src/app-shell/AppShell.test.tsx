@@ -63,6 +63,25 @@ describe("final ERP AppShell", () => {
     ]);
   });
 
+  it("keeps one top-container tab stop and supports arrow-key activation", async () => {
+    const user = userEvent.setup();
+    renderShell();
+
+    const tabs = screen.getAllByRole("tab");
+    const activeTab = screen.getByRole("tab", { name: "选品与货源" });
+    expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([activeTab]);
+    expect(
+      tabs.filter((tab) => tab !== activeTab).every((tab) => tab.tabIndex === -1),
+    ).toBe(true);
+
+    activeTab.focus();
+    await user.keyboard("{ArrowRight}");
+
+    const nextTab = screen.getByRole("tab", { name: "商品与内容" });
+    expect(nextTab).toHaveFocus();
+    expect(nextTab).toHaveAttribute("aria-selected", "true");
+  });
+
   it("shows container, domain, group and entry levels and switches them together", async () => {
     const user = userEvent.setup();
     renderShell();

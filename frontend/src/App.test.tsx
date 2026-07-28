@@ -123,7 +123,12 @@ describe("App", () => {
     renderApp("/future-erp-page");
 
     expect(screen.getByRole("heading", { name: "页面未找到" })).toBeInTheDocument();
-    expect(screen.getByText("请检查地址，或返回资料导入页面。")).toBeInTheDocument();
+    expect(
+      screen.getByText("请检查地址，或返回自有商品导入页面。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "返回自有商品导入" }),
+    ).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -153,8 +158,8 @@ describe("App", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "资料导入" },
-        { timeout: 5_000 },
+        { name: "自有商品导入" },
+        { timeout: 4_000 },
       ),
     ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
@@ -242,7 +247,7 @@ describe("App", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "资料导入" }),
+      screen.queryByRole("heading", { name: "自有商品导入" }),
     ).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith(
