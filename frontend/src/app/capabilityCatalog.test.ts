@@ -26,7 +26,10 @@ describe("光序 ERP 能力目录", () => {
     expect(new Set(CAPABILITY_CATALOG.map((capability) => capability.id)).size).toBe(
       CAPABILITY_CATALOG.length,
     );
-    expect(CAPABILITY_CATALOG.length).toBeGreaterThan(100);
+    expect(CAPABILITY_CATALOG).toHaveLength(164);
+    expect(CAPABILITY_CATALOG.map((capability) => capability.id)).toContain(
+      "automation-center-119",
+    );
     expect(
       CAPABILITY_CATALOG.every(
         (capability) =>
@@ -39,6 +42,18 @@ describe("光序 ERP 能力目录", () => {
           capability.missingCapabilities.length > 0,
       ),
     ).toBe(true);
+    expect(
+      CAPABILITY_CATALOG.some((capability) =>
+        /^终局能力 \d+$/.test(capability.label),
+      ),
+    ).toBe(false);
+    expect(
+      CAPABILITY_CATALOG.some(
+        (capability) =>
+          capability.roles.includes("对应业务岗位") ||
+          capability.businessObjects.includes("对应业务对象"),
+      ),
+    ).toBe(false);
   });
 
   it("使状态和路由反映真实可达性", () => {
@@ -62,8 +77,7 @@ describe("光序 ERP 能力目录", () => {
     expect(
       contextual.every(
         (capability) =>
-          capability.route === null &&
-          capability.missingCapabilities.includes("需要实体上下文后才可进入"),
+          capability.route === null,
       ),
     ).toBe(true);
   });

@@ -1,0 +1,5924 @@
+[
+  {
+    "id": "workbench-001",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-01",
+    "groupLabel": "我的工作",
+    "label": "今日待办",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-001",
+    "positioning": "按当前人员职责汇总今天必须处理的业务事项。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "待办",
+      "责任人",
+      "SLA"
+    ],
+    "futureCapabilities": [
+      "处理临近超时订单、刊登失败、缺货、低毛利、售后、审批和授权到期。",
+      "按责任人、优先级、业务空间、店铺和截止时间分派与闭环。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-002",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-01",
+    "groupLabel": "我的工作",
+    "label": "我的审批",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-002",
+    "positioning": "高风险动作和金额门槛的审批工作台。",
+    "roles": [
+      "管理者",
+      "财务",
+      "负责人"
+    ],
+    "businessObjects": [
+      "审批单",
+      "策略",
+      "审计"
+    ],
+    "futureCapabilities": [
+      "审批批量刊登、改价、下架、采购付款、账务调整和自动化启用。",
+      "查看申请理由、影响范围、差异、回滚方案和历史意见。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-003",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-01",
+    "groupLabel": "我的工作",
+    "label": "运行任务",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-003",
+    "positioning": "用户可理解的长任务中心，不暴露底层 Celery/Worker。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "业务任务",
+      "任务步骤",
+      "异常"
+    ],
+    "futureCapabilities": [
+      "查看采集、导入、翻译、生图、刊登、同步、导出进度。",
+      "暂停、取消、重试、继续人工接管，并查看输入、输出和费用。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-004",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-01",
+    "groupLabel": "我的工作",
+    "label": "消息中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-004",
+    "positioning": "个人与组织业务消息的统一阅读入口，固定在顶部工具区。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "Message",
+      "Notification"
+    ],
+    "futureCapabilities": [
+      "查看业务、审批、资源、订阅、安全和系统公告，按对象下钻并标记已读。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "通知规则在系统与生态配置，这里只负责阅读与处理。"
+    ]
+  },
+  {
+    "id": "workbench-005",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-01",
+    "groupLabel": "我的工作",
+    "label": "常用操作",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-005",
+    "positioning": "按角色和最近使用动态生成快捷入口。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "快捷动作"
+    ],
+    "futureCapabilities": [
+      "快速新建采集、导入商品、创建刊登、处理订单、发起采购。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "不做固定广告卡片。"
+    ]
+  },
+  {
+    "id": "workbench-006",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-02",
+    "groupLabel": "经营与健康",
+    "label": "经营总览",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-006",
+    "positioning": "当前组织与业务空间的经营入口，数据服务于决策。",
+    "roles": [
+      "老板",
+      "运营负责人"
+    ],
+    "businessObjects": [
+      "指标快照",
+      "报表"
+    ],
+    "futureCapabilities": [
+      "查看销售、利润、订单、商品、库存、店铺、自动化和资源趋势。",
+      "从异常指标下钻到真实业务对象和责任人。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-007",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-02",
+    "groupLabel": "经营与健康",
+    "label": "统一异常中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-007",
+    "positioning": "跨业务域、可分派、可恢复的异常案件库。",
+    "roles": [
+      "负责人",
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "异常案件",
+      "恢复动作"
+    ],
+    "futureCapabilities": [
+      "处理采集、内容、刊登、订单、采购、库存、物流和结算异常。",
+      "自动重试、补偿、转人工、关闭或关联根因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "业务售后不放这里；售后归订单与客服。"
+    ]
+  },
+  {
+    "id": "workbench-008",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-02",
+    "groupLabel": "经营与健康",
+    "label": "连接与终端状态",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-008",
+    "positioning": "展示平台 API、店铺授权、插件和客户执行终端健康。",
+    "roles": [
+      "管理员",
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "连接",
+      "终端",
+      "健康事件"
+    ],
+    "futureCapabilities": [
+      "发现授权到期、接口限流、终端离线、验证码等待和版本过旧。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-009",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-02",
+    "groupLabel": "经营与健康",
+    "label": "运营计划与日历",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-009",
+    "positioning": "多人协作的上新、促销、补货和内容计划。",
+    "roles": [
+      "管理者",
+      "各业务负责人"
+    ],
+    "businessObjects": [
+      "OperationPlan",
+      "Calendar"
+    ],
+    "futureCapabilities": [
+      "按团队、平台、店铺和负责人排期，关联任务、审批、截止时间和完成结果。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "workbench-010",
+    "containerId": "workbench",
+    "containerLabel": "工作台",
+    "domainId": "workbench",
+    "domainLabel": "工作台",
+    "groupId": "workbench-02",
+    "groupLabel": "经营与健康",
+    "label": "公告与平台变更",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/workbench-010",
+    "positioning": "把平台政策、API 故障和光序更新变成运营信息。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "公告",
+      "影响范围"
+    ],
+    "futureCapabilities": [
+      "按相关平台、站点、店铺和权限定向提醒并确认已读。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "工作台"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "market-selection-011",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "market-selection",
+    "domainLabel": "市场与选品",
+    "groupId": "market-selection-01",
+    "groupLabel": "市场机会",
+    "label": "平台热销与趋势",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/market-selection-011",
+    "positioning": "从目标平台数据发现值得评估的类目和商品。",
+    "roles": [
+      "选品",
+      "商品开发"
+    ],
+    "businessObjects": [
+      "市场快照",
+      "机会"
+    ],
+    "futureCapabilities": [
+      "按类目、价格、销量、GMV、增长、评分、上架时间、卖家数、履约方式筛选。",
+      "保存视图并加入选品项目。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "市场与选品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "market-selection-012",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "market-selection",
+    "domainLabel": "市场与选品",
+    "groupId": "market-selection-01",
+    "groupLabel": "市场机会",
+    "label": "关键词与类目机会",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/market-selection-012",
+    "positioning": "分析搜索需求、竞争强度和供给缺口。",
+    "roles": [
+      "选品"
+    ],
+    "businessObjects": [
+      "关键词",
+      "类目机会"
+    ],
+    "futureCapabilities": [
+      "追踪关键词、排除词、类目趋势、季节性与站点差异。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "市场与选品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "market-selection-013",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "market-selection",
+    "domainLabel": "市场与选品",
+    "groupId": "market-selection-01",
+    "groupLabel": "市场机会",
+    "label": "竞品商品与店铺监控",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/market-selection-013",
+    "positioning": "持续观察目标商品、品牌和卖家的变化。",
+    "roles": [
+      "选品",
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "竞品",
+      "监控任务"
+    ],
+    "futureCapabilities": [
+      "监控价格、销量、变体、内容、评论、活动、上下架和新款。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "市场与选品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "market-selection-014",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "market-selection",
+    "domainLabel": "市场与选品",
+    "groupId": "market-selection-01",
+    "groupLabel": "市场机会",
+    "label": "选品项目与机会池",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/market-selection-014",
+    "positioning": "承接从发现到立项/淘汰的选品决策。",
+    "roles": [
+      "选品负责人"
+    ],
+    "businessObjects": [
+      "选品项目",
+      "机会",
+      "决策"
+    ],
+    "futureCapabilities": [
+      "分派负责人，记录评分、风险、货源匹配、利润测算、样品和决策原因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "市场与选品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "market-selection-015",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "market-selection",
+    "domainLabel": "市场与选品",
+    "groupId": "market-selection-01",
+    "groupLabel": "市场机会",
+    "label": "准入与风险初筛",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/market-selection-015",
+    "positioning": "在投入采集和内容成本前筛掉不可经营对象。",
+    "roles": [
+      "选品",
+      "合规"
+    ],
+    "businessObjects": [
+      "风险检查",
+      "证据"
+    ],
+    "futureCapabilities": [
+      "检查品牌/IP、禁限售、认证、危险品、尺寸重量、目的国和平台准入。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "市场与选品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-016",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "单个 / 多链接采集",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-016",
+    "positioning": "手动采集一个或多个 1688 等货源网页。",
+    "roles": [
+      "货源运营"
+    ],
+    "businessObjects": [
+      "采集任务",
+      "来源商品",
+      "快照"
+    ],
+    "futureCapabilities": [
+      "抓取商品、SKU、价格阶梯、MOQ、销量、发货地、属性、素材和供应商。",
+      "支持选择 SKU、去重、限速、失败重试和快照留存。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-017",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "关键词 / 类目采集",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-017",
+    "positioning": "从货源平台搜索结果批量发现候选商品。",
+    "roles": [
+      "货源运营"
+    ],
+    "businessObjects": [
+      "采集策略",
+      "候选商品"
+    ],
+    "futureCapabilities": [
+      "设置关键词、类目、排除词、页数、数量上限和排序方式。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-018",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "以图搜同款",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-018",
+    "positioning": "用平台图、自有图或竞品图召回货源候选。",
+    "roles": [
+      "选品",
+      "货源运营"
+    ],
+    "businessObjects": [
+      "图片查询",
+      "候选货源"
+    ],
+    "futureCapabilities": [
+      "比较相似度、SKU 完整度、价格、销量、供应商质量和可采购性。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-019",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "整店 / 供应商采集",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-019",
+    "positioning": "采集指定货源店铺或供应商的商品集合。",
+    "roles": [
+      "货源运营"
+    ],
+    "businessObjects": [
+      "供应商",
+      "采集范围"
+    ],
+    "futureCapabilities": [
+      "增量发现新品、下架、涨价、库存、交期和 SKU 变化。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-020",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "插件与来源链接导入",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-020",
+    "positioning": "用浏览器插件或带来源链接的文件创建真实采集任务。",
+    "roles": [
+      "货源运营"
+    ],
+    "businessObjects": [
+      "执行终端",
+      "采集任务"
+    ],
+    "futureCapabilities": [
+      "使用客户本机已登录会话执行；登录、验证码和平台风控转人工。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "不能把绕过平台风控设计成默认能力。"
+    ]
+  },
+  {
+    "id": "source-hub-021",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "智能条件采集",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-021",
+    "positioning": "按业务策略定时自动发现符合条件的货源。",
+    "roles": [
+      "选品",
+      "货源运营"
+    ],
+    "businessObjects": [
+      "采集策略",
+      "计划任务"
+    ],
+    "futureCapabilities": [
+      "组合类目、价格、上架时间、销量、发货地、MOQ、供应商年限、回头率、响应率、发货速度、SKU 数、重量体积、库存和服务标签。",
+      "设置数量/预算上限、去重、质检、频率和人工确认阈值。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-022",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "采集策略",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-022",
+    "positioning": "保存可复用的来源、条件、频率和质量门槛。",
+    "roles": [
+      "货源负责人"
+    ],
+    "businessObjects": [
+      "策略版本"
+    ],
+    "futureCapabilities": [
+      "版本化策略、灰度执行、暂停、克隆和比较效果。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-collection-tasks",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-02",
+    "groupLabel": "货源发现与采集",
+    "label": "采集任务",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-collection-tasks",
+    "positioning": "只承载真实网页/API/插件采集，不承载自有资料上传。",
+    "roles": [
+      "货源运营"
+    ],
+    "businessObjects": [
+      "采集任务",
+      "步骤",
+      "日志"
+    ],
+    "futureCapabilities": [
+      "查看采集/接纳/去重/失败数量、执行终端、日志、快照、重试和人工接管。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "当前“采集任务”页面实际是文件资料导入，必须迁出。"
+    ]
+  },
+  {
+    "id": "source-hub-024",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-03",
+    "groupLabel": "货源资产",
+    "label": "货源商品库",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-024",
+    "positioning": "保存各来源平台的原始商品和不可变快照。",
+    "roles": [
+      "货源运营",
+      "商品专员"
+    ],
+    "businessObjects": [
+      "SourceProduct",
+      "SourceSKU",
+      "Snapshot"
+    ],
+    "futureCapabilities": [
+      "查看来源商品、SKU、价格、销量、发货地、素材、供应商和历史变化。",
+      "同一来源商品可配对多个标准商品，但不能直接当作企业商品主数据。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "“1688 商品库”升级为多来源“货源商品库”，1688 是来源筛选。"
+    ]
+  },
+  {
+    "id": "source-hub-025",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-03",
+    "groupLabel": "货源资产",
+    "label": "货源对比与同款匹配",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-025",
+    "positioning": "比较多个候选货源并确认主货源/备选货源。",
+    "roles": [
+      "选品",
+      "采购"
+    ],
+    "businessObjects": [
+      "货源匹配",
+      "报价"
+    ],
+    "futureCapabilities": [
+      "按规格覆盖、采购价、交期、质量、供应商和物流成本评分。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-026",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-03",
+    "groupLabel": "货源资产",
+    "label": "来源变更监控",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-026",
+    "positioning": "跟踪货源页面关键事实的变化。",
+    "roles": [
+      "货源运营",
+      "采购"
+    ],
+    "businessObjects": [
+      "变更事件",
+      "影响关系"
+    ],
+    "futureCapabilities": [
+      "发现涨价、下架、缺货、SKU 变化、交期变化并影响到关联商品和自动化。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-027",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-03",
+    "groupLabel": "货源资产",
+    "label": "来源素材与证据",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-027",
+    "positioning": "保存原图、视频、规格表及其来源授权。",
+    "roles": [
+      "商品",
+      "内容",
+      "合规"
+    ],
+    "businessObjects": [
+      "原始资产",
+      "证据"
+    ],
+    "futureCapabilities": [
+      "按来源商品、SKU、快照和授权证据检索，供事实提取与内容加工使用。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-028",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-04",
+    "groupLabel": "自有供应链",
+    "label": "自有商品库",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-028",
+    "positioning": "管理工厂、自营品牌、线下供应商或授权资料形成的内部供给。",
+    "roles": [
+      "商品",
+      "采购"
+    ],
+    "businessObjects": [
+      "自有供给商品"
+    ],
+    "futureCapabilities": [
+      "维护内部货号、成本、可供库存、交期、包装、供应商和可售状态。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "owned-product-import",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-04",
+    "groupLabel": "自有供应链",
+    "label": "自有商品导入",
+    "status": "AVAILABLE",
+    "route": "/imports",
+    "positioning": "上传清单与素材，经校验、快照、SKU 拆分进入商品治理。",
+    "roles": [
+      "商品专员"
+    ],
+    "businessObjects": [
+      "导入批次",
+      "快照",
+      "SKU"
+    ],
+    "futureCapabilities": [
+      "查看导入批次、产品/SKU/素材数量、校验错误、版本、创建者和恢复动作。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "P0-S01（已验证底座）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 拆分与审计底座"
+    ],
+    "missingCapabilities": [
+      "承接当前已经实现的“资料导入/采集任务”页面。"
+    ]
+  },
+  {
+    "id": "source-hub-030",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-04",
+    "groupLabel": "自有供应链",
+    "label": "1688 上架关联",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-030",
+    "positioning": "把同一自有商品与其 1688 公开商品关联，而非复制覆盖。",
+    "roles": [
+      "商品",
+      "采购"
+    ],
+    "businessObjects": [
+      "自有商品",
+      "来源商品",
+      "关联"
+    ],
+    "futureCapabilities": [
+      "复用公开素材、销量与规格证据，同时保留内部成本、库存和主数据真源。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "source-hub-031",
+    "containerId": "sourcing",
+    "containerLabel": "选品与货源",
+    "domainId": "source-hub",
+    "domainLabel": "货源中心",
+    "groupId": "source-hub-04",
+    "groupLabel": "自有供应链",
+    "label": "供应信息更新",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/source-hub-031",
+    "positioning": "批量更新自有供给的成本、库存、交期和停供状态。",
+    "roles": [
+      "采购",
+      "商品"
+    ],
+    "businessObjects": [
+      "供给版本",
+      "变更事件"
+    ],
+    "futureCapabilities": [
+      "文件/API 同步，保留版本，触发价格、库存和刊登影响分析。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "货源中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-032",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "标准商品（SPU）",
+    "status": "CONTEXTUAL",
+    "route": null,
+    "positioning": "平台无关的企业商品事实主档。",
+    "roles": [
+      "商品专员"
+    ],
+    "businessObjects": [
+      "Product/SPU"
+    ],
+    "futureCapabilities": [
+      "关联货源、自有供给、SKU、内容版本、平台草稿和店铺商品。",
+      "管理草稿、在售、停用、归档生命周期。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-033",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "商品认领与标准化",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-033",
+    "positioning": "把采集候选或自有供给转成正式企业商品的治理入口。",
+    "roles": [
+      "商品专员"
+    ],
+    "businessObjects": [
+      "ProductClaim",
+      "Normalization"
+    ],
+    "futureCapabilities": [
+      "查重、合并、规范单位与属性，创建或关联 SPU/SKU，并记录人工决策。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-034",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "SKU 制作配置",
+    "status": "CONTEXTUAL",
+    "route": null,
+    "positioning": "可独立定价、采购、库存和刊登的销售规格。",
+    "roles": [
+      "商品专员"
+    ],
+    "businessObjects": [
+      "SKU",
+      "Variant"
+    ],
+    "futureCapabilities": [
+      "维护变体轴、条码、包装、重量尺寸、货源 SKU 与平台 SKU 映射。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "当前页面只实现 SKU 制作选择时，应临时叫“SKU 制作配置”，不能冒充完整 SKU 管理。"
+    ]
+  },
+  {
+    "id": "product-hub-035",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "货源配对",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-035",
+    "positioning": "确认每个标准商品/SKU 使用哪些主货源和备用货源。",
+    "roles": [
+      "商品",
+      "采购"
+    ],
+    "businessObjects": [
+      "SourceBinding"
+    ],
+    "futureCapabilities": [
+      "设置优先级、采购倍数、规格换算、替代规则和有效期。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-036",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "类目与属性",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-036",
+    "positioning": "维护企业类目并适配多个平台的类目属性。",
+    "roles": [
+      "商品",
+      "刊登"
+    ],
+    "businessObjects": [
+      "Category",
+      "AttributeMapping"
+    ],
+    "futureCapabilities": [
+      "自动匹配、填充、校验必填项，显示无法共用的平台差异。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-037",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "品牌、认证与合规资料",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-037",
+    "positioning": "管理品牌授权、证书、检测报告和目的国合规事实。",
+    "roles": [
+      "商品",
+      "合规"
+    ],
+    "businessObjects": [
+      "Brand",
+      "Certificate"
+    ],
+    "futureCapabilities": [
+      "按商品、类目、国家、平台和有效期复用，并在过期前告警。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-038",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "包装与计量",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-038",
+    "positioning": "管理单品、销售包装、箱规、重量和尺寸。",
+    "roles": [
+      "商品",
+      "仓库",
+      "物流"
+    ],
+    "businessObjects": [
+      "PackageSpec",
+      "Measurement"
+    ],
+    "futureCapabilities": [
+      "支撑平台属性、物流计费、仓储、组包、采购和利润计算。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-039",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "组合商品与套装",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-039",
+    "positioning": "管理套装、赠品和多 SKU 组合关系。",
+    "roles": [
+      "商品",
+      "库存"
+    ],
+    "businessObjects": [
+      "Bundle",
+      "Component"
+    ],
+    "futureCapabilities": [
+      "计算组件库存、成本、刊登变体和拆包履约。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "product-hub-040",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "product-hub",
+    "domainLabel": "商品中心",
+    "groupId": "product-hub-01",
+    "groupLabel": "标准商品中台",
+    "label": "商品质检与生命周期",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-040",
+    "positioning": "商品进入内容、刊登和销售前的统一质量门禁。",
+    "roles": [
+      "商品审核"
+    ],
+    "businessObjects": [
+      "QualityCheck",
+      "Lifecycle"
+    ],
+    "futureCapabilities": [
+      "检查重复、身份冲突、缺图、缺属性、无货源、无成本、合规阻断和版本冻结。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "商品中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-041",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "事实证据",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-041",
+    "positioning": "从货源/自有资料提取可用于生成的事实，不把 AI 输出当事实源。",
+    "roles": [
+      "商品",
+      "内容审核"
+    ],
+    "businessObjects": [
+      "Evidence"
+    ],
+    "futureCapabilities": [
+      "记录来源位置、适用 SKU、置信度、审核状态和冲突。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-042",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "多语言文案",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-042",
+    "positioning": "生成标题、卖点、描述、规格和搜索词。",
+    "roles": [
+      "内容运营"
+    ],
+    "businessObjects": [
+      "TextAsset",
+      "Localization"
+    ],
+    "futureCapabilities": [
+      "按国家、语言、平台、类目和店铺风格生成、翻译、审核和回退。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-043",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "属性智能填充",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-043",
+    "positioning": "用证据和规则补齐平台属性。",
+    "roles": [
+      "商品",
+      "刊登"
+    ],
+    "businessObjects": [
+      "AttributeValue",
+      "Evidence"
+    ],
+    "futureCapabilities": [
+      "显示自动值、来源、置信度、冲突和人工修改，不编造无证据属性。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-044",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "AI 图片工坊",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-044",
+    "positioning": "生产主图、场景图、卖点图、尺寸图等商品视觉资产。",
+    "roles": [
+      "视觉内容"
+    ],
+    "businessObjects": [
+      "ImageAsset",
+      "GenerationJob"
+    ],
+    "futureCapabilities": [
+      "按 SKU/平台/模板批量生成、编辑、质检、计费、重试与人工审核。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-045",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "图片处理",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-045",
+    "positioning": "提供去背景、裁剪、翻译、水印、尺寸适配和压缩。",
+    "roles": [
+      "视觉内容"
+    ],
+    "businessObjects": [
+      "AssetTransform"
+    ],
+    "futureCapabilities": [
+      "非生成式批处理与 AI 生图分账，保留原图与派生关系。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-046",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "视频与字幕",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-046",
+    "positioning": "管理商品视频、剪辑、配音和字幕版本。",
+    "roles": [
+      "内容运营"
+    ],
+    "businessObjects": [
+      "VideoAsset"
+    ],
+    "futureCapabilities": [
+      "按平台比例、时长、语言和审核规则输出。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-047",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "模板中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-047",
+    "positioning": "沉淀品牌、类目、平台和店铺可复用模板。",
+    "roles": [
+      "内容负责人"
+    ],
+    "businessObjects": [
+      "Template",
+      "TemplateVersion"
+    ],
+    "futureCapabilities": [
+      "版本化文案提示、图片排版、属性规则和审核规则。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-048",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
+    "label": "内容版本与审核",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-048",
+    "positioning": "统一管理草稿、待审、通过、冻结、驳回和回退。",
+    "roles": [
+      "内容审核",
+      "刊登"
+    ],
+    "businessObjects": [
+      "ContentVersion",
+      "Review"
+    ],
+    "futureCapabilities": [
+      "刊登只引用冻结版本；比较版本差异、证据、成本和审核意见。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-049",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-03",
+    "groupLabel": "内容合规",
+    "label": "侵权与品牌风险",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-049",
+    "positioning": "检查商标、版权、外观专利和未经授权素材。",
+    "roles": [
+      "合规",
+      "商品"
+    ],
+    "businessObjects": [
+      "RiskFinding"
+    ],
+    "futureCapabilities": [
+      "按风险等级阻断、转人工或记录豁免证据。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-050",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-03",
+    "groupLabel": "内容合规",
+    "label": "禁限词与平台政策",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-050",
+    "positioning": "按国家、语言、类目和平台检查禁限词与夸大声明。",
+    "roles": [
+      "内容审核",
+      "刊登"
+    ],
+    "businessObjects": [
+      "PolicyRule"
+    ],
+    "futureCapabilities": [
+      "在生成、翻译、刊登前后多次检查并定位原句。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "content-ai-051",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-03",
+    "groupLabel": "内容合规",
+    "label": "内容质量门禁",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/content-ai-051",
+    "positioning": "检查图片、文案、属性和平台规范的一致性。",
+    "roles": [
+      "内容审核"
+    ],
+    "businessObjects": [
+      "QualityGate"
+    ],
+    "futureCapabilities": [
+      "发现 SKU 串图、尺寸不符、信息矛盾、低质量翻译和缺失字段。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "内容与 AI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-052",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-01",
+    "groupLabel": "渠道与店铺",
+    "label": "渠道授权",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-052",
+    "positioning": "面向运营人员查看平台、站点和经营模式是否可用。",
+    "roles": [
+      "店铺管理员"
+    ],
+    "businessObjects": [
+      "PlatformConnection"
+    ],
+    "futureCapabilities": [
+      "连接 Ozon 后逐步接入其他平台；查看授权能力、有效期和影响范围。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "敏感密钥实际由凭据保险箱管理。"
+    ]
+  },
+  {
+    "id": "listing-online-products-053",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-01",
+    "groupLabel": "渠道与店铺",
+    "label": "店铺管理",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-053",
+    "positioning": "管理组织下各平台店铺的经营配置。",
+    "roles": [
+      "店铺管理员"
+    ],
+    "businessObjects": [
+      "Store"
+    ],
+    "futureCapabilities": [
+      "维护站点、币种、仓库映射、物流、价格、刊登目标、负责人和运行状态。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-054",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-01",
+    "groupLabel": "渠道与店铺",
+    "label": "站点与经营模式",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-054",
+    "positioning": "区分平台、国家站点、跨境/本土、POP/全托管/半托管和平台仓。",
+    "roles": [
+      "渠道管理员"
+    ],
+    "businessObjects": [
+      "Site",
+      "OperatingMode"
+    ],
+    "futureCapabilities": [
+      "让专用流程以适配器扩展，不污染统一商品和订单对象。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-055",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-01",
+    "groupLabel": "渠道与店铺",
+    "label": "平台规则中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-055",
+    "positioning": "同步平台类目、属性、图片、价格、物流和限制规则。",
+    "roles": [
+      "渠道管理员",
+      "刊登"
+    ],
+    "businessObjects": [
+      "PlatformSchema"
+    ],
+    "futureCapabilities": [
+      "显示版本、更新时间、受影响商品和迁移建议。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "pricing-profit-056",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "pricing-profit",
+    "domainLabel": "定价与利润",
+    "groupId": "pricing-profit-02",
+    "groupLabel": "定价与售前利润",
+    "label": "成本模板",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/pricing-profit-056",
+    "positioning": "汇总采购、包装、国内物流、跨境物流、平台佣金、税费和风险成本。",
+    "roles": [
+      "定价",
+      "财务"
+    ],
+    "businessObjects": [
+      "CostTemplate"
+    ],
+    "futureCapabilities": [
+      "按货源、SKU、平台、站点和履约方式建立版本。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "定价与利润"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "pricing-profit-057",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "pricing-profit",
+    "domainLabel": "定价与利润",
+    "groupId": "pricing-profit-02",
+    "groupLabel": "定价与售前利润",
+    "label": "定价规则",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/pricing-profit-057",
+    "positioning": "配置售价、划线价、活动价和利润目标。",
+    "roles": [
+      "定价",
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "PricingRule"
+    ],
+    "futureCapabilities": [
+      "按平台、店铺、币种、类目、价格区间批量计算。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "定价与利润"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "pricing-profit-058",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "pricing-profit",
+    "domainLabel": "定价与利润",
+    "groupId": "pricing-profit-02",
+    "groupLabel": "定价与售前利润",
+    "label": "运费税费与汇率",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/pricing-profit-058",
+    "positioning": "维护外部价格因子及生效时间。",
+    "roles": [
+      "定价",
+      "财务"
+    ],
+    "businessObjects": [
+      "Rate",
+      "FeeVersion"
+    ],
+    "futureCapabilities": [
+      "更新后计算影响，避免静默改写已冻结价格。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "定价与利润"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "pricing-profit-059",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "pricing-profit",
+    "domainLabel": "定价与利润",
+    "groupId": "pricing-profit-02",
+    "groupLabel": "定价与售前利润",
+    "label": "利润模拟",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/pricing-profit-059",
+    "positioning": "发布前模拟不同价格、履约和退货情况下的利润。",
+    "roles": [
+      "定价",
+      "管理者"
+    ],
+    "businessObjects": [
+      "ProfitScenario"
+    ],
+    "futureCapabilities": [
+      "比较情景，识别亏损点、价格带和建议售价。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "定价与利润"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "pricing-profit-060",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "pricing-profit",
+    "domainLabel": "定价与利润",
+    "groupId": "pricing-profit-02",
+    "groupLabel": "定价与售前利润",
+    "label": "价格与利润门禁",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/pricing-profit-060",
+    "positioning": "阻止低于底价、毛利或异常波动的外部写入。",
+    "roles": [
+      "定价负责人"
+    ],
+    "businessObjects": [
+      "PriceGuard",
+      "Approval"
+    ],
+    "futureCapabilities": [
+      "按店铺、类目、数量设置审批阈值和自动回滚/暂停。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "定价与利润"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-061",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "刊登准备池",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-061",
+    "positioning": "聚合已完成商品、内容、价格和合规准备的版本。",
+    "roles": [
+      "刊登运营"
+    ],
+    "businessObjects": [
+      "ListingCandidate"
+    ],
+    "futureCapabilities": [
+      "显示缺失项、阻断项、平台适配状态和负责人。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-062",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "平台商品草稿",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-062",
+    "positioning": "把标准商品转换为某平台规则下的 Listing。",
+    "roles": [
+      "刊登运营"
+    ],
+    "businessObjects": [
+      "PlatformListing"
+    ],
+    "futureCapabilities": [
+      "维护平台类目、属性、标题、图片、变体和物流信息。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-063",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "刊登校验与 Dry-run",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-063",
+    "positioning": "真实写入前冻结版本并模拟平台校验。",
+    "roles": [
+      "刊登审核"
+    ],
+    "businessObjects": [
+      "ValidationRun"
+    ],
+    "futureCapabilities": [
+      "显示字段差异、风险、预计写入对象、店铺和回滚能力。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-064",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "批量刊登",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-064",
+    "positioning": "把已批准版本发布到一个或多个店铺。",
+    "roles": [
+      "刊登运营"
+    ],
+    "businessObjects": [
+      "PublishJob"
+    ],
+    "futureCapabilities": [
+      "限流、幂等、分店铺结果、部分成功、未知回查和人工确认。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-065",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "发布任务与历史",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-065",
+    "positioning": "跟踪每次外部写入的输入、结果和证据。",
+    "roles": [
+      "刊登运营",
+      "审计"
+    ],
+    "businessObjects": [
+      "PublishJob",
+      "AuditEvent"
+    ],
+    "futureCapabilities": [
+      "查看成功、失败、未知、重试、补偿、平台 ID 和审计。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "listing-online-products-066",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "listing-online-products",
+    "domainLabel": "刊登与在线商品",
+    "groupId": "listing-online-products-03",
+    "groupLabel": "刊登作业",
+    "label": "刊登异常",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/listing-online-products-066",
+    "positioning": "处理平台拒绝、重复、限流、授权和异步未知状态。",
+    "roles": [
+      "刊登运营"
+    ],
+    "businessObjects": [
+      "PublishException"
+    ],
+    "futureCapabilities": [
+      "查询后再重试，禁止超时后盲目重复创建。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "刊登与在线商品"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-067",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "在线商品",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-067",
+    "positioning": "管理已经存在于具体店铺的经营实例。",
+    "roles": [
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "StoreListing"
+    ],
+    "futureCapabilities": [
+      "查看平台 ID、状态、价格、库存、评分、违规、流量和负责人。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-068",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "商品差异与同步",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-068",
+    "positioning": "比较 ERP 冻结版本与平台当前值。",
+    "roles": [
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "ListingDiff"
+    ],
+    "futureCapabilities": [
+      "选择以 ERP 覆盖、接受平台值或人工合并，保留差异审计。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-069",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "改价、库存与上下架",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-069",
+    "positioning": "对在线商品执行受控批量变更。",
+    "roles": [
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "StoreListingCommand"
+    ],
+    "futureCapabilities": [
+      "预览影响、审批、限流、部分失败恢复和结果回查。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-070",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "商品搬家与复制",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-070",
+    "positioning": "从既有在线商品生成另一店铺或平台的新草稿。",
+    "roles": [
+      "刊登",
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "ListingClone"
+    ],
+    "futureCapabilities": [
+      "选择可复用字段，重新做类目、属性、价格、内容和合规适配；不复制成新的标准商品。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-071",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "营销活动",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-071",
+    "positioning": "管理折扣、优惠券和平台促销。",
+    "roles": [
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "Promotion"
+    ],
+    "futureCapabilities": [
+      "按利润门槛选择商品、参加活动并评估效果。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-072",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "广告与流量",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-072",
+    "positioning": "管理支持平台的广告和自然流量表现。",
+    "roles": [
+      "广告运营"
+    ],
+    "businessObjects": [
+      "AdCampaign"
+    ],
+    "futureCapabilities": [
+      "关联 Listing、关键词、花费、转化和利润，后续逐平台扩展。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "store-operations-073",
+    "containerId": "listing-store",
+    "containerLabel": "刊登与店铺",
+    "domainId": "store-operations",
+    "domainLabel": "店铺运营",
+    "groupId": "store-operations-04",
+    "groupLabel": "在线商品与店铺运营",
+    "label": "店铺健康与违规",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/store-operations-073",
+    "positioning": "监控授权、绩效、限售、违规和服务指标。",
+    "roles": [
+      "店铺负责人"
+    ],
+    "businessObjects": [
+      "StoreHealth",
+      "Violation"
+    ],
+    "futureCapabilities": [
+      "形成待办、责任人和申诉证据。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "店铺运营"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-074",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "订单中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-074",
+    "positioning": "统一接收多平台订单并保留平台原始状态与内部状态。",
+    "roles": [
+      "订单运营"
+    ],
+    "businessObjects": [
+      "Order",
+      "OrderEvent"
+    ],
+    "futureCapabilities": [
+      "筛选、审核、标记、分派、导出，并按事件版本防止状态倒退。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-075",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "审单与订单规则",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-075",
+    "positioning": "用规则检查地址、库存、价格、风险、物流和申报。",
+    "roles": [
+      "订单运营"
+    ],
+    "businessObjects": [
+      "OrderRule",
+      "Review"
+    ],
+    "futureCapabilities": [
+      "自动通过、拦截、转人工并解释规则命中原因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-076",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "拆单、合单与关联",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-076",
+    "positioning": "决定订单、包裹、采购和库存的关系。",
+    "roles": [
+      "订单运营"
+    ],
+    "businessObjects": [
+      "FulfillmentPlan"
+    ],
+    "futureCapabilities": [
+      "按仓库、物流、SKU、平台限制拆合，保留原始订单不变。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-077",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "订单异常",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-077",
+    "positioning": "处理缺货、地址、重复、超卖、取消、平台状态冲突。",
+    "roles": [
+      "订单运营"
+    ],
+    "businessObjects": [
+      "OrderException"
+    ],
+    "futureCapabilities": [
+      "转采购、换货源、取消、暂停或恢复履约。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-078",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "手工订单",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-078",
+    "positioning": "补录线下、样品、补发和换货订单，并复用统一履约流程。",
+    "roles": [
+      "订单",
+      "客服"
+    ],
+    "businessObjects": [
+      "ManualOrder"
+    ],
+    "futureCapabilities": [
+      "标明来源与原因，经过相同库存、采购、物流和财务规则，避免形成系统外黑箱。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-079",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-01",
+    "groupLabel": "销售订单",
+    "label": "申报与订单单据",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-079",
+    "positioning": "管理报关信息、发票、拣配/交接单等业务文档。",
+    "roles": [
+      "订单",
+      "物流",
+      "财务"
+    ],
+    "businessObjects": [
+      "Declaration",
+      "Document"
+    ],
+    "futureCapabilities": [
+      "按国家、平台和物流规则生成并版本化。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-080",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-02",
+    "groupLabel": "客户沟通",
+    "label": "多平台消息",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-080",
+    "positioning": "集中处理平台站内信和买家沟通。",
+    "roles": [
+      "客服"
+    ],
+    "businessObjects": [
+      "Conversation",
+      "Message"
+    ],
+    "futureCapabilities": [
+      "分派、翻译、模板回复、SLA 计时和敏感信息保护。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-081",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-02",
+    "groupLabel": "客户沟通",
+    "label": "评价与问答",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-081",
+    "positioning": "管理商品评价、店铺评价和买家问答。",
+    "roles": [
+      "客服",
+      "商品运营"
+    ],
+    "businessObjects": [
+      "Review",
+      "Q&A"
+    ],
+    "futureCapabilities": [
+      "翻译、分类、回复、提炼产品问题并回流商品和内容。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-082",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-02",
+    "groupLabel": "客户沟通",
+    "label": "客户与黑名单",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-082",
+    "positioning": "保存必要的买家服务记录和风险标记。",
+    "roles": [
+      "客服",
+      "风控"
+    ],
+    "businessObjects": [
+      "CustomerProfile",
+      "RiskTag"
+    ],
+    "futureCapabilities": [
+      "按平台规则处理欺诈、骚扰、重复投诉和服务偏好。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-083",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-03",
+    "groupLabel": "售后与工单",
+    "label": "退货与退款",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-083",
+    "positioning": "处理平台售后请求及其商品、库存和财务影响。",
+    "roles": [
+      "客服",
+      "仓库",
+      "财务"
+    ],
+    "businessObjects": [
+      "Return",
+      "Refund"
+    ],
+    "futureCapabilities": [
+      "审核证据、分派责任、计算退款、追踪退货物流和入库结果。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-084",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-03",
+    "groupLabel": "售后与工单",
+    "label": "纠纷与申诉",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-084",
+    "positioning": "管理平台纠纷、拒付、违规申诉和证据时限。",
+    "roles": [
+      "客服",
+      "风控"
+    ],
+    "businessObjects": [
+      "Dispute",
+      "Appeal"
+    ],
+    "futureCapabilities": [
+      "收集订单、物流、沟通和商品证据，形成可审计处理记录。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "orders-after-sales-085",
+    "containerId": "orders-service",
+    "containerLabel": "订单与客服",
+    "domainId": "orders-after-sales",
+    "domainLabel": "订单与售后",
+    "groupId": "orders-after-sales-03",
+    "groupLabel": "售后与工单",
+    "label": "客服工单与 SLA",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/orders-after-sales-085",
+    "positioning": "承载跨岗位协同的客户问题。",
+    "roles": [
+      "客服负责人"
+    ],
+    "businessObjects": [
+      "SupportCase"
+    ],
+    "futureCapabilities": [
+      "分级、转派、内部备注、升级、关闭和服务质量分析。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "订单与售后"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-086",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-01",
+    "groupLabel": "履约控制",
+    "label": "履约工作台",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-086",
+    "positioning": "按订单和履约模式展示待采购、待配货、待发运、在途和异常。",
+    "roles": [
+      "订单",
+      "采购",
+      "仓库",
+      "物流"
+    ],
+    "businessObjects": [
+      "FulfillmentPlan"
+    ],
+    "futureCapabilities": [
+      "在直发、库存仓、平台仓三条路径中分流，查看时限和责任人。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-087",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-01",
+    "groupLabel": "履约控制",
+    "label": "包裹中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-087",
+    "positioning": "统一管理订单行到包裹、运单和发运批次的关系。",
+    "roles": [
+      "订单",
+      "仓库",
+      "物流"
+    ],
+    "businessObjects": [
+      "Package",
+      "Shipment"
+    ],
+    "futureCapabilities": [
+      "组包、拆包、称重、面单、交运、追踪和补录单号。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-088",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-01",
+    "groupLabel": "履约控制",
+    "label": "履约异常",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-088",
+    "positioning": "处理缺货、迟发、错货、丢件、拒收和平台交运失败。",
+    "roles": [
+      "履约负责人"
+    ],
+    "businessObjects": [
+      "FulfillmentException"
+    ],
+    "futureCapabilities": [
+      "定位环节、执行补发/取消/换货源/换物流并计算影响。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-089",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "采购建议与计划",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-089",
+    "positioning": "根据订单、库存、销量和交期形成按单采购或备货计划。",
+    "roles": [
+      "采购"
+    ],
+    "businessObjects": [
+      "PurchaseSuggestion",
+      "Plan"
+    ],
+    "futureCapabilities": [
+      "解释需求来源、合并需求、选择供应商和审核数量。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-090",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "采购订单",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-090",
+    "positioning": "管理采购创建、审核、付款、发货、到货和关闭。",
+    "roles": [
+      "采购",
+      "财务"
+    ],
+    "businessObjects": [
+      "PurchaseOrder"
+    ],
+    "futureCapabilities": [
+      "关联货源 SKU、需求订单、仓库、成本和上游物流。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-091",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "1688 采购",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-091",
+    "positioning": "由受控浏览器执行终端协助创建上游订单。",
+    "roles": [
+      "采购"
+    ],
+    "businessObjects": [
+      "PurchaseExecution"
+    ],
+    "futureCapabilities": [
+      "自动选规格与数量、回写订单号和物流；登录、验证码、支付由人工完成。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-092",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "付款与审批",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-092",
+    "positioning": "按金额、供应商和异常程度控制采购付款。",
+    "roles": [
+      "采购",
+      "财务"
+    ],
+    "businessObjects": [
+      "PaymentRequest"
+    ],
+    "futureCapabilities": [
+      "预付款、尾款、退款和付款凭证留痕。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-093",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "到货、退换与索赔",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-093",
+    "positioning": "追踪采购到货和质量数量差异。",
+    "roles": [
+      "采购",
+      "仓库"
+    ],
+    "businessObjects": [
+      "Receiving",
+      "PurchaseReturn"
+    ],
+    "futureCapabilities": [
+      "签收、质检、入库、退货、换货、索赔和成本调整。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-094",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "供应商中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-094",
+    "positioning": "管理从候选到合作供应商的档案、合同和绩效。",
+    "roles": [
+      "采购负责人"
+    ],
+    "businessObjects": [
+      "Supplier"
+    ],
+    "futureCapabilities": [
+      "维护资质、联系人、账期、报价、样品、交期、质量、缺货和对账表现。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "选品与货源可从候选货源深链到这里。"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-095",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-02",
+    "groupLabel": "采购与供应商",
+    "label": "供应商对账",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-095",
+    "positioning": "核对采购、退款、费用和应付。",
+    "roles": [
+      "采购",
+      "财务"
+    ],
+    "businessObjects": [
+      "SupplierStatement"
+    ],
+    "futureCapabilities": [
+      "按账期生成对账单，处理差异并形成财务凭证。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-096",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-03",
+    "groupLabel": "直发 / 按单采购",
+    "label": "直发订单池",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-096",
+    "positioning": "承接无现货、订单产生后向上游采购的履约方式。",
+    "roles": [
+      "采购",
+      "订单"
+    ],
+    "businessObjects": [
+      "DropshipOrder"
+    ],
+    "futureCapabilities": [
+      "按供应商、货源、集运仓和时限合并或拆分采购。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-097",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-03",
+    "groupLabel": "直发 / 按单采购",
+    "label": "上游订单与规格匹配",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-097",
+    "positioning": "确保销售 SKU 与采购规格、数量和赠品一致。",
+    "roles": [
+      "采购"
+    ],
+    "businessObjects": [
+      "SourceSKU",
+      "Substitution"
+    ],
+    "futureCapabilities": [
+      "缺货/涨价时推荐备选货源并要求确认。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "procurement-suppliers-098",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "procurement-suppliers",
+    "domainLabel": "采购与供应商",
+    "groupId": "procurement-suppliers-03",
+    "groupLabel": "直发 / 按单采购",
+    "label": "上游物流与集运入库",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/procurement-suppliers-098",
+    "positioning": "追踪供应商到集运/中转仓的国内物流。",
+    "roles": [
+      "采购",
+      "集运仓"
+    ],
+    "businessObjects": [
+      "InboundParcel"
+    ],
+    "futureCapabilities": [
+      "签收、称重、验货、合包、异常和跨境交运衔接。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "采购与供应商"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-099",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "仓库管理",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-099",
+    "positioning": "管理自营仓、第三方仓、集运仓和平台仓档案。",
+    "roles": [
+      "仓库管理员"
+    ],
+    "businessObjects": [
+      "Warehouse"
+    ],
+    "futureCapabilities": [
+      "配置库位、服务范围、时区、计费、承运能力和权限。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-100",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "库存中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-100",
+    "positioning": "维护现有、可售、占用、在途、质检和残次库存。",
+    "roles": [
+      "仓库",
+      "采购",
+      "运营"
+    ],
+    "businessObjects": [
+      "InventoryBalance",
+      "Ledger"
+    ],
+    "futureCapabilities": [
+      "按仓库、批次、SKU、所有权和状态查询，保留不可变流水。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-101",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "库存预占与分配",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-101",
+    "positioning": "订单进入后按规则锁定实际可履约库存。",
+    "roles": [
+      "订单",
+      "仓库"
+    ],
+    "businessObjects": [
+      "Reservation"
+    ],
+    "futureCapabilities": [
+      "缺货时转采购、拆单或切换仓库，防止超卖。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-102",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "入库、上架与出库",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-102",
+    "positioning": "执行收货、质检、上架、拣货、复核、包装和出库。",
+    "roles": [
+      "仓库"
+    ],
+    "businessObjects": [
+      "Inbound",
+      "Outbound"
+    ],
+    "futureCapabilities": [
+      "扫码、批次、差异和操作人留痕。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-103",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "调拨、盘点与调整",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-103",
+    "positioning": "处理仓间调拨、周期盘点和有原因的库存调整。",
+    "roles": [
+      "仓库负责人"
+    ],
+    "businessObjects": [
+      "Transfer",
+      "Stocktake"
+    ],
+    "futureCapabilities": [
+      "任何调整记录前后值、原因、审批和责任人。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-104",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "补货与库存预警",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-104",
+    "positioning": "结合销量、库存、采购和物流时效预测缺货。",
+    "roles": [
+      "采购",
+      "仓库",
+      "运营"
+    ],
+    "businessObjects": [
+      "Replenishment"
+    ],
+    "futureCapabilities": [
+      "生成建议，不直接静默下单；可配置审批和预算。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-105",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "包材与辅料",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-105",
+    "positioning": "管理纸箱、袋子、标签、赠品和其他仓储耗材。",
+    "roles": [
+      "仓库",
+      "财务"
+    ],
+    "businessObjects": [
+      "PackagingMaterial"
+    ],
+    "futureCapabilities": [
+      "记录库存、耗用、适配规则、成本和缺货预警，并计入包裹成本。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "inventory-warehouse-106",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "inventory-warehouse",
+    "domainLabel": "库存与仓储",
+    "groupId": "inventory-warehouse-04",
+    "groupLabel": "库存与仓储",
+    "label": "条码、波次与 PDA",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/inventory-warehouse-106",
+    "positioning": "在订单规模增长后支撑仓内高效率执行。",
+    "roles": [
+      "仓库"
+    ],
+    "businessObjects": [
+      "Barcode",
+      "Wave"
+    ],
+    "futureCapabilities": [
+      "条码、货架、波次、分拣、称重和移动扫描。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "库存与仓储"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "属于成熟阶段能力，不阻塞早期直发闭环。"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-107",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "物流渠道与线路",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-107",
+    "positioning": "管理物流商、服务、路线、国家、尺寸重量和禁运限制。",
+    "roles": [
+      "物流管理员"
+    ],
+    "businessObjects": [
+      "Carrier",
+      "Route"
+    ],
+    "futureCapabilities": [
+      "维护价格、时效、揽收、面单和可用状态。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-108",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "物流匹配",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-108",
+    "positioning": "为包裹推荐或自动选择合适物流。",
+    "roles": [
+      "物流",
+      "订单"
+    ],
+    "businessObjects": [
+      "ShippingRule"
+    ],
+    "futureCapabilities": [
+      "综合费用、时效、重量体积、平台要求、申报和风险。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-109",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "运单、面单与交运",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-109",
+    "positioning": "申请单号、打印面单、预约揽收并回传平台。",
+    "roles": [
+      "物流",
+      "仓库"
+    ],
+    "businessObjects": [
+      "Waybill",
+      "Handover"
+    ],
+    "futureCapabilities": [
+      "批量处理、失败恢复、补录和交接证据。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-110",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "物流追踪与异常件",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-110",
+    "positioning": "同步采购、直发、销售和退货物流。",
+    "roles": [
+      "物流",
+      "客服"
+    ],
+    "businessObjects": [
+      "TrackingEvent"
+    ],
+    "futureCapabilities": [
+      "超时、丢件、退回、清关、签收异常形成待办。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-111",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "物流费用与对账",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-111",
+    "positioning": "核对预估运费、实收运费、附加费和账单。",
+    "roles": [
+      "物流",
+      "财务"
+    ],
+    "businessObjects": [
+      "FreightBill"
+    ],
+    "futureCapabilities": [
+      "自动匹配包裹，差异进入财务处理。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-112",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "平台仓 / 托管备货",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-112",
+    "positioning": "管理 FBO/FBA/FBP 或全/半托管的备货履约。",
+    "roles": [
+      "供应链",
+      "平台运营"
+    ],
+    "businessObjects": [
+      "PlatformShipment"
+    ],
+    "futureCapabilities": [
+      "补货建议、发货计划、货件、预约、装箱、在途、入仓和仓差异。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "logistics-fulfillment-113",
+    "containerId": "procurement-fulfillment",
+    "containerLabel": "采购与履约",
+    "domainId": "logistics-fulfillment",
+    "domainLabel": "物流与履约",
+    "groupId": "logistics-fulfillment-05",
+    "groupLabel": "物流与平台仓",
+    "label": "平台仓库存",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/logistics-fulfillment-113",
+    "positioning": "同步平台仓可售、在途、预留和异常库存。",
+    "roles": [
+      "供应链",
+      "运营"
+    ],
+    "businessObjects": [
+      "PlatformInventory"
+    ],
+    "futureCapabilities": [
+      "对比 ERP 计划与平台实际，生成补货或差异处理。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "物流与履约"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-114",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-01",
+    "groupLabel": "流程设计",
+    "label": "自动化场景",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-114",
+    "positioning": "以业务结果为入口的预置自动化模板。",
+    "roles": [
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "AutomationScenario"
+    ],
+    "futureCapabilities": [
+      "启用自动采集、内容加工、定价、刊登、同步、采购和告警场景。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-115",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-01",
+    "groupLabel": "流程设计",
+    "label": "工作流编排",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-115",
+    "positioning": "把跨模块步骤、条件、审批和补偿连接成有状态流程。",
+    "roles": [
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "WorkflowDefinition"
+    ],
+    "futureCapabilities": [
+      "版本化、测试、发布、暂停、回滚和影响分析。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-116",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-01",
+    "groupLabel": "流程设计",
+    "label": "规则引擎",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-116",
+    "positioning": "沉淀选品、采集、定价、审单、物流、补货等业务判断。",
+    "roles": [
+      "业务负责人"
+    ],
+    "businessObjects": [
+      "BusinessRule"
+    ],
+    "futureCapabilities": [
+      "按组织、空间、平台、店铺、类目复用，解释命中原因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-117",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-01",
+    "groupLabel": "流程设计",
+    "label": "事件与定时触发",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-117",
+    "positioning": "按业务事件、时间、阈值或外部 Webhook 启动流程。",
+    "roles": [
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "Trigger"
+    ],
+    "futureCapabilities": [
+      "防重复触发、设置冷却期、时区和追赶策略。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-118",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-01",
+    "groupLabel": "流程设计",
+    "label": "自动化审批门禁",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-118",
+    "positioning": "为外部写入、采购、费用和大批量动作加入人工确认。",
+    "roles": [
+      "负责人",
+      "管理员"
+    ],
+    "businessObjects": [
+      "HumanGate"
+    ],
+    "futureCapabilities": [
+      "批准后从原步骤继续，拒绝时执行明确补偿。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-119",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-02",
+    "groupLabel": "执行与恢复",
+    "label": "运行实例",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-119",
+    "positioning": "查看每次业务自动化从输入到结果的完整状态。",
+    "roles": [
+      "自动化管理员",
+      "业务人员"
+    ],
+    "businessObjects": [
+      "WorkflowRun"
+    ],
+    "futureCapabilities": [
+      "暂停、取消、重试步骤、从检查点恢复和复制运行。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-120",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-02",
+    "groupLabel": "执行与恢复",
+    "label": "执行终端",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-120",
+    "positioning": "管理客户本机浏览器插件或桌面执行设备。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "ExecutionTerminal"
+    ],
+    "futureCapabilities": [
+      "绑定、撤销、查看在线/版本/权限/当前任务；终端离线时任务等待或转移。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "主配置入口位于系统与生态；自动化提供运行视图。"
+    ]
+  },
+  {
+    "id": "automation-center-121",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-02",
+    "groupLabel": "执行与恢复",
+    "label": "异常与人工接管",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-121",
+    "positioning": "集中处理验证码、登录、平台风控、数据冲突和无法自动恢复步骤。",
+    "roles": [
+      "业务人员"
+    ],
+    "businessObjects": [
+      "TakeoverCase"
+    ],
+    "futureCapabilities": [
+      "限定操作者和时间，完成后继续原流程并记录证据。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-122",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-02",
+    "groupLabel": "执行与恢复",
+    "label": "执行记录与证据",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-122",
+    "positioning": "保存输入、输出、版本、耗时、外部请求、费用和恢复动作。",
+    "roles": [
+      "自动化管理员",
+      "审计"
+    ],
+    "businessObjects": [
+      "ExecutionEvidence"
+    ],
+    "futureCapabilities": [
+      "回放、审计、计算自动化收益并定位根因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "automation-center-123",
+    "containerId": "automation",
+    "containerLabel": "自动化",
+    "domainId": "automation-center",
+    "domainLabel": "自动化中心",
+    "groupId": "automation-center-02",
+    "groupLabel": "执行与恢复",
+    "label": "并发、预算与告警",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/automation-center-123",
+    "positioning": "控制组织/店铺/API/AI 的任务并发和资源消耗。",
+    "roles": [
+      "管理员"
+    ],
+    "businessObjects": [
+      "Quota",
+      "Budget"
+    ],
+    "futureCapabilities": [
+      "超限排队、预算预警、熔断、限速和防止单租户挤占平台。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "自动化中心"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-124",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "销售分析",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-124",
+    "positioning": "统一口径分析销售额、订单、客单、退款和趋势。",
+    "roles": [
+      "管理者",
+      "运营"
+    ],
+    "businessObjects": [
+      "SalesMetric"
+    ],
+    "futureCapabilities": [
+      "按平台、站点、店铺、商品、国家、负责人和时间下钻。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-125",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "商品与 Listing 表现",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-125",
+    "positioning": "连接选品、内容、价格、流量、转化和生命周期。",
+    "roles": [
+      "商品",
+      "店铺运营"
+    ],
+    "businessObjects": [
+      "ProductMetric"
+    ],
+    "futureCapabilities": [
+      "比较内容版本与经营结果，识别淘汰、优化和补货对象。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-126",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "选品与内容效果",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-126",
+    "positioning": "衡量机会命中、货源质量、内容成本和转化提升。",
+    "roles": [
+      "选品",
+      "内容负责人"
+    ],
+    "businessObjects": [
+      "ExperimentMetric"
+    ],
+    "futureCapabilities": [
+      "比较策略、模板、模型和人工审核结果。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-127",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "店铺与平台对比",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-127",
+    "positioning": "用统一口径比较不同店铺、站点和经营模式。",
+    "roles": [
+      "管理者"
+    ],
+    "businessObjects": [
+      "StoreMetric"
+    ],
+    "futureCapabilities": [
+      "识别授权、流量、利润、履约和售后差异。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-128",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "供应链分析",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-128",
+    "positioning": "分析采购、库存、仓储、物流和供应商效率。",
+    "roles": [
+      "供应链负责人"
+    ],
+    "businessObjects": [
+      "SupplyMetric"
+    ],
+    "futureCapabilities": [
+      "交期、缺货、周转、仓差、妥投和费用异常。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-129",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-01",
+    "groupLabel": "经营分析",
+    "label": "自动化成效",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-129",
+    "positioning": "衡量自动执行带来的时间、成功率、费用和人工接管。",
+    "roles": [
+      "管理者",
+      "自动化管理员"
+    ],
+    "businessObjects": [
+      "AutomationMetric"
+    ],
+    "futureCapabilities": [
+      "定位高失败步骤和不值得自动化的流程。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-130",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "订单利润",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-130",
+    "positioning": "按真实收入、平台费、采购、物流、广告、退款和汇损核算订单利润。",
+    "roles": [
+      "财务",
+      "管理者"
+    ],
+    "businessObjects": [
+      "OrderProfit"
+    ],
+    "futureCapabilities": [
+      "区分预估、暂估、结算和最终利润。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-131",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "平台结算与回款",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-131",
+    "positioning": "核对平台结算单、应收、回款、扣费和差异。",
+    "roles": [
+      "财务"
+    ],
+    "businessObjects": [
+      "Settlement",
+      "Receivable"
+    ],
+    "futureCapabilities": [
+      "关联订单和费用，处理未匹配与申诉。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-132",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "费用中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-132",
+    "positioning": "管理平台、物流、仓储、广告、服务和手工费用。",
+    "roles": [
+      "财务"
+    ],
+    "businessObjects": [
+      "CostEntry"
+    ],
+    "futureCapabilities": [
+      "导入账单、自动匹配、分摊并保留调整历史。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-133",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "采购与物流对账",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-133",
+    "positioning": "核对供应商、物流商和仓储服务商账单。",
+    "roles": [
+      "财务",
+      "采购",
+      "物流"
+    ],
+    "businessObjects": [
+      "Payable",
+      "Statement"
+    ],
+    "futureCapabilities": [
+      "形成应付、差异、付款审批和冲正记录。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-134",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "库存成本",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-134",
+    "positioning": "在具备真实库存后核算入库、出库和库存价值。",
+    "roles": [
+      "财务",
+      "仓库"
+    ],
+    "businessObjects": [
+      "InventoryCost"
+    ],
+    "futureCapabilities": [
+      "选择并冻结计价规则，保留批次成本和调整轨迹。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "finance-settlement-135",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "finance-settlement",
+    "domainLabel": "财务与结算",
+    "groupId": "finance-settlement-02",
+    "groupLabel": "经营财务",
+    "label": "税费、汇率与申报",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/finance-settlement-135",
+    "positioning": "管理跨境经营涉及的汇率、税费和申报数据。",
+    "roles": [
+      "财务",
+      "合规"
+    ],
+    "businessObjects": [
+      "TaxRecord",
+      "FX"
+    ],
+    "futureCapabilities": [
+      "按国家和业务模式输出核对材料，不冒充法定会计系统。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "财务与结算"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-136",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-03",
+    "groupLabel": "报表与计划",
+    "label": "指标字典",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-136",
+    "positioning": "定义每个经营指标的口径、来源和更新时间。",
+    "roles": [
+      "数据管理员"
+    ],
+    "businessObjects": [
+      "MetricDefinition"
+    ],
+    "futureCapabilities": [
+      "避免不同页面对 GMV、利润、库存使用不同算法。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-137",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-03",
+    "groupLabel": "报表与计划",
+    "label": "自定义报表",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-137",
+    "positioning": "按授权数据域组合维度、指标和筛选。",
+    "roles": [
+      "管理者",
+      "分析"
+    ],
+    "businessObjects": [
+      "Report"
+    ],
+    "futureCapabilities": [
+      "保存视图、共享、权限控制、导出和定时发送。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-138",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-03",
+    "groupLabel": "报表与计划",
+    "label": "目标、预算与预测",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-138",
+    "positioning": "把经营目标与商品、店铺、供应链和费用计划关联。",
+    "roles": [
+      "管理者",
+      "财务"
+    ],
+    "businessObjects": [
+      "Plan",
+      "Forecast"
+    ],
+    "futureCapabilities": [
+      "跟踪完成率、偏差和预测，形成责任人待办。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "data-bi-139",
+    "containerId": "data-finance",
+    "containerLabel": "数据与财务",
+    "domainId": "data-bi",
+    "domainLabel": "数据与 BI",
+    "groupId": "data-bi-03",
+    "groupLabel": "报表与计划",
+    "label": "数据导出与订阅",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/data-bi-139",
+    "positioning": "受控导出或定时接收报表。",
+    "roles": [
+      "授权人员"
+    ],
+    "businessObjects": [
+      "ExportJob"
+    ],
+    "futureCapabilities": [
+      "大批量导出审批、水印、有效期、脱敏和审计。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "数据与 BI"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-140",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "组织资料",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-140",
+    "positioning": "客户企业或个人经营主体的基础信息。",
+    "roles": [
+      "组织所有者"
+    ],
+    "businessObjects": [
+      "Organization"
+    ],
+    "futureCapabilities": [
+      "维护主体、地区、时区、币种、账单联系人和数据地区。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-141",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "业务空间",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-141",
+    "positioning": "按市场、品牌、业务线或环境隔离经营上下文。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "BusinessSpace"
+    ],
+    "futureCapabilities": [
+      "新建、归档、切换并设置默认平台、语言、币种和时区。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-142",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "成员与邀请",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-142",
+    "positioning": "管理人员加入、停用、恢复和离职移交。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "Membership"
+    ],
+    "futureCapabilities": [
+      "邀请、撤销、停用、重新激活，移交任务、工作流和服务账号。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-143",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "角色与权限",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-143",
+    "positioning": "定义操作能力，不直接等同数据可见范围。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "Role",
+      "Capability"
+    ],
+    "futureCapabilities": [
+      "预设/自定义角色，后端强制 capability 权限。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-144",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "团队与数据范围",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-144",
+    "positioning": "限制成员可见的空间、品牌、平台、店铺、仓库和字段。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "Team",
+      "DataScope"
+    ],
+    "futureCapabilities": [
+      "按团队授权并防止搜索、导出、缓存串租户。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-145",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "审批规则",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-145",
+    "positioning": "配置高风险动作的人员、金额和数量门槛。",
+    "roles": [
+      "组织所有者"
+    ],
+    "businessObjects": [
+      "ApprovalPolicy"
+    ],
+    "futureCapabilities": [
+      "刊登、改价、下架、采购、账务和自动化审批。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-146",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-01",
+    "groupLabel": "组织与权限",
+    "label": "实体审计记录",
+    "status": "CONTEXTUAL",
+    "route": null,
+    "positioning": "组织级不可变操作记录入口。",
+    "roles": [
+      "所有者",
+      "审计员"
+    ],
+    "businessObjects": [
+      "AuditEvent"
+    ],
+    "futureCapabilities": [
+      "按人员、对象、店铺、动作、时间检索并查看前后值与原因。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "当前只有实体上下文审计，需要全局入口。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-147",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-02",
+    "groupLabel": "订阅与资源",
+    "label": "软件订阅",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-147",
+    "positioning": "光序月费、套餐权益和商业订单。",
+    "roles": [
+      "所有者",
+      "财务"
+    ],
+    "businessObjects": [
+      "Subscription"
+    ],
+    "futureCapabilities": [
+      "升级、续费、账单、支付、发票、退款、宽限和成员/店铺/并发额度。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "与 ERP 经营收入完全分离。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-148",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-02",
+    "groupLabel": "订阅与资源",
+    "label": "AI 资源",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-148",
+    "positioning": "AI 模型消耗的独立资源账户。",
+    "roles": [
+      "所有者",
+      "内容负责人"
+    ],
+    "businessObjects": [
+      "UsageLedger"
+    ],
+    "futureCapabilities": [
+      "充值、预算、任务预占、成功结算、失败退回、价格版本和明细。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "不能与软件会员费互相抵扣。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-149",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-02",
+    "groupLabel": "订阅与资源",
+    "label": "内容存储",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-149",
+    "positioning": "图片、视频、文件和导出包的独立存储资源。",
+    "roles": [
+      "所有者",
+      "内容负责人"
+    ],
+    "businessObjects": [
+      "AssetUsage"
+    ],
+    "futureCapabilities": [
+      "按 original/generated/frozen/export 分类查看用量、保留期、清理和扩容。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "达到上限阻止新写入，但保留读取、下载和清理。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-150",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-02",
+    "groupLabel": "订阅与资源",
+    "label": "账单与发票",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-150",
+    "positioning": "只展示光序 SaaS 收费，不展示客户店铺经营财务。",
+    "roles": [
+      "所有者",
+      "财务"
+    ],
+    "businessObjects": [
+      "BillingDocument"
+    ],
+    "futureCapabilities": [
+      "查看订阅、AI、存储商业订单、支付、发票与退款。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-151",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "集成中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-151",
+    "positioning": "组织管理员统一连接平台、货源、物流、仓库、AI、翻译和财务服务。",
+    "roles": [
+      "集成管理员"
+    ],
+    "businessObjects": [
+      "Integration"
+    ],
+    "futureCapabilities": [
+      "安装、配置、健康检查、停用和查看影响范围。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-152",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "凭据保险箱",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-152",
+    "positioning": "安全管理授权范围、状态、到期、轮换和撤销。",
+    "roles": [
+      "集成管理员"
+    ],
+    "businessObjects": [
+      "CredentialRef"
+    ],
+    "futureCapabilities": [
+      "保存后不再显示原始 Token、Cookie、密码或密钥。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-153",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "插件中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-153",
+    "positioning": "安装和管理浏览器采集、渠道和物流插件。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "PluginInstall"
+    ],
+    "futureCapabilities": [
+      "查看权限、版本、兼容性、更新、回滚和卸载。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-154",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "执行终端",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-154",
+    "positioning": "绑定客户电脑、插件或桌面执行设备。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "ExecutionTerminal"
+    ],
+    "futureCapabilities": [
+      "查看在线、版本、权限、最后心跳、当前任务并撤销设备。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-155",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "开发者中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-155",
+    "positioning": "客户把自己的系统连接到光序。",
+    "roles": [
+      "开发者",
+      "集成管理员"
+    ],
+    "businessObjects": [
+      "ServiceAccount",
+      "ApiKey"
+    ],
+    "futureCapabilities": [
+      "创建服务账号/API 密钥，设置作用域、IP、有效期、限流并查看调用日志。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-156",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "Webhook",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-156",
+    "positioning": "将商品、订单、库存和任务事件回调给客户系统。",
+    "roles": [
+      "开发者"
+    ],
+    "businessObjects": [
+      "WebhookEndpoint"
+    ],
+    "futureCapabilities": [
+      "签名、去重、重试、死信、回放和敏感字段脱敏。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-157",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-03",
+    "groupLabel": "集成与开放",
+    "label": "应用与服务市场",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-157",
+    "positioning": "用受审计的第三方应用扩展非核心能力。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "AppInstall"
+    ],
+    "futureCapabilities": [
+      "安装、授权、计费、撤权和数据范围管理。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-158",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "安全中心",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-158",
+    "positioning": "管理客户组织自身的登录和访问安全。",
+    "roles": [
+      "安全管理员"
+    ],
+    "businessObjects": [
+      "SecurityPolicy"
+    ],
+    "futureCapabilities": [
+      "MFA、SSO、会话设备、登录历史、IP 白名单、风险事件和恢复。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-159",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "通知规则",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-159",
+    "positioning": "配置组织级业务和系统告警策略。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "NotificationRule"
+    ],
+    "futureCapabilities": [
+      "事件、接收人、渠道、阈值、静默时间和升级规则。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "收消息在顶部“消息中心”；这里仅配置规则。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-160",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "数据导入导出",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-160",
+    "positioning": "提供正式、可校验、可预演的数据迁移工具。",
+    "roles": [
+      "组织管理员",
+      "数据管理员"
+    ],
+    "businessObjects": [
+      "ImportJob",
+      "ExportJob"
+    ],
+    "futureCapabilities": [
+      "模板校验、Dry-run、幂等导入、失败报告、权限化导出和审计；按对象选择商品、订单、库存等专用模板。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "不取代“自有商品导入”等具体业务入口。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-161",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "数据治理",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-161",
+    "positioning": "管理客户数据导出、保留、删除和法律保留。",
+    "roles": [
+      "所有者",
+      "合规"
+    ],
+    "businessObjects": [
+      "DataRequest"
+    ],
+    "futureCapabilities": [
+      "跟踪数据库、对象存储、缓存、索引、备份和第三方副本的处理状态。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-162",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "基础设置与字典",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-162",
+    "positioning": "维护时区、币种、编号、单位、原因码和默认规则。",
+    "roles": [
+      "组织管理员"
+    ],
+    "businessObjects": [
+      "SettingVersion"
+    ],
+    "futureCapabilities": [
+      "按业务空间版本化，变更前显示影响。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "删除含糊的“系统设置”大入口，拆成明确设置。"
+    ]
+  },
+  {
+    "id": "system-ecosystem-163",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "帮助与新手引导",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-163",
+    "positioning": "降低多平台 ERP 的学习和实施成本。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "HelpContent"
+    ],
+    "futureCapabilities": [
+      "按岗位、模块、平台和问题提供引导、知识库、培训和检查清单。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  },
+  {
+    "id": "system-ecosystem-164",
+    "containerId": "system-ecosystem",
+    "containerLabel": "系统与生态",
+    "domainId": "system-ecosystem",
+    "domainLabel": "系统与生态",
+    "groupId": "system-ecosystem-04",
+    "groupLabel": "安全、数据与支持",
+    "label": "支持工单与系统状态",
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/system-ecosystem-164",
+    "positioning": "联系光序客服并查看公开服务状态。",
+    "roles": [
+      "全部岗位"
+    ],
+    "businessObjects": [
+      "SupportTicket"
+    ],
+    "futureCapabilities": [
+      "提交工单、授权限时远程协助、跟踪 SLA、事故和维护。"
+    ],
+    "upstream": [
+      "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
+    ],
+    "downstream": [
+      "系统与生态"
+    ],
+    "targetStage": "后续阶段（不代表已实现）",
+    "availableFoundation": [
+      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+    ],
+    "missingCapabilities": [
+      "完整领域数据模型、权限、API、页面与端到端验证"
+    ]
+  }
+]

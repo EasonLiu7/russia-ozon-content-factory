@@ -22,4 +22,8 @@
 
 - 目录严格区分唯一真实 AVAILABLE 路由 /imports、三个实体上下文 CONTEXTUAL 入口，以及统一能力说明路由下的 PLANNED 入口。
 - 本工作包不新增任何业务 API、空页面、伪接口、外部写入或部署变更。
-- commit SHA：待本工作包提交后回填。
+- 初始 commit SHA：1a3580269d2fdd811a5b4edd5c0b05e059e56705。
+
+## Fix round 1
+
+修复前 HEAD 为 1a3580269d2fdd811a5b4edd5c0b05e059e56705；将完整 164 个已批准蓝图入口写入 JSON 单一真源，移除通用种子，并将 06 的本地日期更新为 2026-07-29，不修改登记表历史 UTC 时间。
