@@ -69,6 +69,7 @@ def test_public_data_migration_is_empty_target_only_and_digest_verified() -> Non
         "minio-data.tar.gz",
         "sha256",
         "pg_restore",
+        "pg_isready",
         "SELECT count(*) FROM pg_tables",
         "mc mirror",
         "0010_billing_resource_contracts",

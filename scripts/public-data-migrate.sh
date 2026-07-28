@@ -74,6 +74,18 @@ for section in ("postgres", "minio"):
 PY
 
 compose up -d secrets-init postgres redis
+for attempt in $(seq 1 30); do
+  if compose exec -T postgres pg_isready \
+    --username guangxu \
+    --dbname guangxu_public >/dev/null 2>&1; then
+    break
+  fi
+  if [[ "${attempt}" == "30" ]]; then
+    echo "Target PostgreSQL did not become ready." >&2
+    exit 1
+  fi
+  sleep 1
+done
 table_count="$(compose exec -T postgres psql \
   --username guangxu \
   --dbname guangxu_public \
@@ -98,7 +110,7 @@ docker run --rm \
   alpine:3.22.1 \
   tar -C /data -xzf /backup/minio-data.tar.gz
 
-compose up -d minio
+compose up -d --wait minio
 compose run --rm minio-init
 compose exec -T minio sh -euc '
   user="$(cat /run/runtime/minio_user)"
