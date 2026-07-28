@@ -301,6 +301,9 @@ def test_production_login_cookie_uses_host_prefix_security_attributes(
     settings = Settings(
         _env_file=None,
         app_env=AppEnv.PRODUCTION,
+        build_git_sha="1234567890abcdef1234567890abcdef12345678",
+        build_version="0.3.0-p0-s02",
+        build_channel="app",
         app_origin="https://ozon.example.com",
         database_url="postgresql+psycopg://app:valid-password@postgres/ozon",
         redis_url="redis://redis:6379/0",

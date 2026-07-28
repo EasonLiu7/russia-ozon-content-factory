@@ -12,6 +12,9 @@ from app.core.config import (
 def production_values() -> dict[str, object]:
     return {
         "app_env": AppEnv.PRODUCTION,
+        "build_git_sha": "1234567890abcdef1234567890abcdef12345678",
+        "build_version": "0.3.0-p0-s02",
+        "build_channel": "app",
         "database_url": "postgresql+psycopg://app:invalid@postgres/app",
         "redis_url": "redis://redis:6379/0",
         "app_origin": "https://ozon.example.com",
@@ -24,6 +27,15 @@ def production_values() -> dict[str, object]:
         "s3_access_key_id": "production-access-key",
         "s3_secret_access_key": "production-secret-key",
     }
+
+
+@pytest.mark.parametrize("build_git_sha", ["development", "latest", "12345678901"])
+def test_production_requires_fixed_build_sha(build_git_sha: str) -> None:
+    with pytest.raises(ValidationError, match="fixed Git SHA"):
+        Settings(
+            _env_file=None,
+            **(production_values() | {"build_git_sha": build_git_sha}),
+        )
 
 
 def staging_values() -> dict[str, object]:

@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const isStorageE2e = process.env.npm_lifecycle_event === "test:e2e:storage";
 const isStagingE2e = process.env.npm_lifecycle_event === "e2e:staging";
-const externalE2e = isStorageE2e || isStagingE2e;
+const isPublicE2e = process.env.npm_lifecycle_event === "e2e:public";
+const externalE2e = isStorageE2e || isStagingE2e || isPublicE2e;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,7 +12,11 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: externalE2e ? "http://127.0.0.1:18080" : "http://127.0.0.1:4173",
+    baseURL: isPublicE2e
+      ? process.env.PUBLIC_APP_URL
+      : externalE2e
+        ? "http://127.0.0.1:18080"
+        : "http://127.0.0.1:4173",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
       : undefined,
@@ -56,6 +61,16 @@ export default defineConfig({
         screenshot: "off",
         video: "off",
         trace: "off",
+      },
+    },
+    {
+      name: "public-chromium",
+      grep: /@public/u,
+      use: {
+        ...devices["Desktop Chrome"],
+        screenshot: "only-on-failure",
+        video: "off",
+        trace: "retain-on-failure",
       },
     },
   ],

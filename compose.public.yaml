@@ -1,53 +1,363 @@
-name: guangxu-erp-public
+name: guangxu-erp-p0-s02
+
+x-backend-image: &backend-image
+  image: guangxu-erp-backend:${GIT_SHA:?set a fixed 40-character GIT_SHA}
+  build:
+    context: /opt/guangxu-erp/public/backend
+
+x-backend-common: &backend-common
+  APP_ENV: production
+  BUILD_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
+  BUILD_VERSION: ${APP_VERSION:?set APP_VERSION}
+  SESSION_TTL_SECONDS: "43200"
+  SESSION_COOKIE_SECURE: "true"
+  TRUSTED_PROXY_CIDRS: 172.31.91.10/32
+  REDIS_URL: redis://redis:6379/0
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_BUCKET: guangxu-erp-p0-s02
+  S3_REGION: us-east-1
+  S3_PRESIGN_SECONDS: "900"
+  IMPORT_TASK_SOFT_TIME_LIMIT_SECONDS: "240"
+  IMPORT_TASK_TIME_LIMIT_SECONDS: "300"
+  IMPORT_PROCESSING_LEASE_SECONDS: "360"
+  IMPORT_OUTBOX_LEASE_SECONDS: "60"
+  IMPORT_OUTBOX_BATCH_SIZE: "50"
+
+x-backend-shell: &backend-shell
+  - /bin/sh
+  - -euc
+  - |
+    postgres_password="$$(cat /run/runtime/postgres_password)"
+    export DATABASE_URL="postgresql+psycopg://guangxu:$${postgres_password}@postgres:5432/guangxu_public"
+    export S3_ACCESS_KEY_ID="$$(cat /run/runtime/minio_user)"
+    export S3_SECRET_ACCESS_KEY="$$(cat /run/runtime/minio_password)"
+    exec "$$@"
+  - --
+
+x-backend-runtime: &backend-runtime
+  <<: *backend-image
+  entrypoint: *backend-shell
+  volumes:
+    - runtime-secrets:/run/runtime:ro
 
 x-frontend-build: &frontend-build
-  context: ./frontend
+  context: /opt/guangxu-erp/public/frontend
   args:
-    VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+    VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
     VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
 
 services:
+  secrets-init:
+    image: alpine:3.22.1
+    command:
+      - /bin/sh
+      - -euc
+      - |
+        umask 077
+        create_hex_secret() {
+          target="$$1"
+          bytes="$$2"
+          if [ ! -s "$${target}" ]; then
+            head -c "$${bytes}" /dev/urandom | od -An -tx1 | tr -d ' \n' >"$${target}"
+          fi
+        }
+        create_hex_secret /run/runtime/postgres_password 24
+        create_hex_secret /run/runtime/minio_user 12
+        create_hex_secret /run/runtime/minio_password 32
+        create_hex_secret /run/runtime/owner_password 24
+        chmod 0600 /run/runtime/*
+    volumes:
+      - runtime-secrets:/run/runtime
+    restart: "no"
+
+  postgres:
+    image: postgres:16.9-alpine
+    environment:
+      POSTGRES_DB: guangxu_public
+      POSTGRES_USER: guangxu
+      POSTGRES_PASSWORD_FILE: /run/runtime/postgres_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guangxu -d guangxu_public"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER_FILE: /run/runtime/minio_user
+      MINIO_ROOT_PASSWORD_FILE: /run/runtime/minio_password
+    volumes:
+      - minio-data:/data
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
+      BUILD_CHANNEL: app
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      secrets-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+  minio-init:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        user="$$(cat /run/runtime/minio_user)"
+        password="$$(cat /run/runtime/minio_password)"
+        mc alias set public http://minio:9000 "$${user}" "$${password}" >/dev/null
+        mc mb --ignore-existing public/guangxu-erp-p0-s02 >/dev/null
+    volumes:
+      - runtime-secrets:/run/runtime:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+  bootstrap-owner:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
+      BUILD_CHANNEL: app
+    command:
+      - /bin/sh
+      - -euc
+      - |
+        password="$$(cat /run/runtime/owner_password)"
+        printf '%s\n%s\n' "$${password}" "$${password}" |
+          uv run python -m app.cli create-owner \
+            --email public-owner@yesri.fun \
+            --allow-existing
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  backend-preview:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${PREVIEW_DOMAIN:-preview.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${PREVIEW_DOMAIN:-preview.yesri.fun}
+      BUILD_CHANNEL: preview
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      bootstrap-owner:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck: &backend-health
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  backend-app:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
+      BUILD_CHANNEL: app
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      bootstrap-owner:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck: *backend-health
+    restart: unless-stopped
+
+  backend-ops:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${OPS_DOMAIN:-ops.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${OPS_DOMAIN:-ops.yesri.fun}
+      BUILD_CHANNEL: ops
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+      bootstrap-owner:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck: *backend-health
+    restart: unless-stopped
+
+  worker:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
+      BUILD_CHANNEL: worker
+    command:
+      ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues", "imports"]
+    depends_on:
+      backend-app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
+      BUILD_CHANNEL: scheduler
+    command:
+      ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "beat", "--loglevel=INFO"]
+    depends_on:
+      backend-app:
+        condition: service_healthy
+    restart: unless-stopped
+
   frontend-beta:
-    image: guangxu-erp-frontend-beta:${GIT_SHA:?set at least 12-character GIT_SHA}
+    image: guangxu-erp-frontend-beta:${GIT_SHA:?set a fixed 40-character GIT_SHA}
     build:
       <<: *frontend-build
       args:
-        VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+        VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
         VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
         VITE_APP_CHANNEL: beta
     restart: unless-stopped
 
   frontend-preview:
-    image: guangxu-erp-frontend-preview:${GIT_SHA:?set at least 12-character GIT_SHA}
+    image: guangxu-erp-frontend-preview:${GIT_SHA:?set a fixed 40-character GIT_SHA}
     build:
       <<: *frontend-build
       args:
-        VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+        VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
         VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
         VITE_APP_CHANNEL: preview
+    restart: unless-stopped
+
+  frontend-app:
+    image: guangxu-erp-frontend-app:${GIT_SHA:?set a fixed 40-character GIT_SHA}
+    build:
+      <<: *frontend-build
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
+        VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+        VITE_APP_CHANNEL: app
+    restart: unless-stopped
+
+  frontend-ops:
+    image: guangxu-erp-frontend-ops:${GIT_SHA:?set a fixed 40-character GIT_SHA}
+    build:
+      <<: *frontend-build
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
+        VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+        VITE_APP_CHANNEL: ops
     restart: unless-stopped
 
   caddy:
     image: caddy:2.10.0-alpine
     environment:
+      ACME_EMAIL: ${ACME_EMAIL:-ops@yesri.fun}
       BETA_DOMAIN: ${BETA_DOMAIN:-beta.yesri.fun}
       PREVIEW_DOMAIN: ${PREVIEW_DOMAIN:-preview.yesri.fun}
+      APP_DOMAIN: ${APP_DOMAIN:-app.yesri.fun}
+      OPS_DOMAIN: ${OPS_DOMAIN:-ops.yesri.fun}
       PREVIEW_USERNAME: ${PREVIEW_USERNAME:?set PREVIEW_USERNAME}
       PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:?set PREVIEW_PASSWORD_HASH}
+      OPS_USERNAME: ${OPS_USERNAME:?set OPS_USERNAME}
+      OPS_PASSWORD_HASH: ${OPS_PASSWORD_HASH:?set OPS_PASSWORD_HASH}
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     volumes:
-      - ./infra/caddy/Caddyfile.public:/etc/caddy/Caddyfile:ro
+      - /opt/guangxu-erp/public/infra/caddy/Caddyfile.public:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
+      backend-preview:
+        condition: service_healthy
+      backend-app:
+        condition: service_healthy
+      backend-ops:
+        condition: service_healthy
       frontend-beta:
         condition: service_healthy
       frontend-preview:
         condition: service_healthy
+      frontend-app:
+        condition: service_healthy
+      frontend-ops:
+        condition: service_healthy
+    networks:
+      default:
+        ipv4_address: 172.31.91.10
     restart: unless-stopped
 
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.91.0/24
+
 volumes:
+  runtime-secrets:
+  postgres-data:
+  redis-data:
+  minio-data:
   caddy-data:
   caddy-config:

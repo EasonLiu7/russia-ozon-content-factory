@@ -12,7 +12,7 @@ FRONTEND_DOCKERFILE = PROJECT_ROOT / "frontend" / "Dockerfile"
 def test_public_compose_has_immutable_beta_and_preview_frontends() -> None:
     source = COMPOSE_PATH.read_text(encoding="utf-8")
 
-    assert "name: guangxu-erp-public" in source
+    assert "name: guangxu-erp-p0-s02" in source
     assert "${GIT_SHA:?" in source
     assert ":latest" not in source
     assert "frontend-beta:" in source
@@ -27,12 +27,12 @@ def test_public_compose_has_immutable_beta_and_preview_frontends() -> None:
 def test_public_caddy_isolates_beta_from_private_routes_and_protects_preview() -> None:
     source = CADDY_PATH.read_text(encoding="utf-8")
 
-    assert "{$BETA_DOMAIN:beta.yesri.fun}" in source
-    assert "{$PREVIEW_DOMAIN:preview.yesri.fun}" in source
+    assert "{$BETA_DOMAIN}" in source
+    assert "{$PREVIEW_DOMAIN}" in source
     assert "basic_auth" in source
     assert "{$PREVIEW_PASSWORD_HASH}" in source
-    assert "@private path /api/* /workspace/*" in source
-    assert "respond @private 404" in source
+    assert "@beta_private path /api/* /workspace/*" in source
+    assert "respond @beta_private 404" in source
     assert "reverse_proxy frontend-beta:8080" in source
     assert "reverse_proxy frontend-preview:8080" in source
     assert 'Access-Control-Allow-Origin "*"' not in source
