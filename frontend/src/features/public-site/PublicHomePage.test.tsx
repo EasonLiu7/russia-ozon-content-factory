@@ -17,6 +17,7 @@ describe("PublicHomePage", () => {
             gitSha: "1234567890abcdef",
             version: "0.2.0",
           }}
+          workspaceOrigin="https://app.example.test"
         />
       </MemoryRouter>,
     );
@@ -35,7 +36,10 @@ describe("PublicHomePage", () => {
     ).toHaveAttribute("href", "/features");
     expect(
       screen.getByRole("link", { name: "进入受邀工作台" }),
-    ).toHaveAttribute("href", "/workspace/imports");
+    ).toHaveAttribute(
+      "href",
+      "https://app.example.test/login?returnTo=%2Fworkspace%2Fimports",
+    );
     expect(screen.getByText("beta · v0.2.0 · 1234567890ab")).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
   });
