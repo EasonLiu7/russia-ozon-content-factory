@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 66,
+  "revision": 67,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T05",
@@ -899,8 +899,8 @@
       "id": "P0-S03-T05",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T05-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T18:06:24Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-29T18:10:38Z",
       "status_history": [
         {
           "from": null,
@@ -937,6 +937,12 @@
           "to": "已验证待验收",
           "at": "2026-07-29T18:06:24Z",
           "evidence": "backend:911 passed; frontend:281 passed; lint build ruff mypy passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T18:10:38Z",
+          "evidence": "git:b528f6fc495ff0a62913766fd99b6c4eb4fed163 pushed, deployed and PUBLIC_ACCEPTANCE_PASS"
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T05-里程碑任务卡.md"
