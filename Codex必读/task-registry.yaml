@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 58,
+  "revision": 59,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
-  "current_main_task_id": "P0-S03-T01",
+  "current_main_task_id": "P0-S03-T02",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -228,8 +228,8 @@
       "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S03-T01-商品事实证据账本与冲突阻塞设计.md",
       "plan_path": "docs/product/P0-S03-T01-里程碑任务卡.md",
       "acceptance_path": "docs/product/P0-S03-T01-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T16:44:59Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-29T16:54:23Z",
       "status_history": [
         {
           "from": null,
@@ -266,6 +266,45 @@
           "to": "已验证待验收",
           "at": "2026-07-29T16:44:59Z",
           "evidence": "backend 893 passed and 93 conditional skipped; frontend 281 passed with single worker; lint, mypy, build and governance validator passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T16:54:23Z",
+          "evidence": "delivery-mode:用户已授权自动里程碑验收；git:edf23c5c6b925f37b869cd8ada1ea0e88ec2c486 已推送、部署并通过 PUBLIC_ACCEPTANCE_PASS"
+        }
+      ]
+    },
+    {
+      "id": "P0-S03-T02",
+      "parent_id": "P0-S03",
+      "plan_path": "docs/product/P0-S03-T02-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T16:54:27Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T16:54:24Z",
+          "evidence": "roadmap:docs/product/P0-S03-功能里程碑推进方案.md"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T16:54:25Z",
+          "evidence": "user:直接开始 P0-S03-T01 到 P0-S03-T05 的功能开发"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T16:54:26Z",
+          "evidence": "user:授权按功能里程碑持续上线模式自主实施 P0-S03 全阶段"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T16:54:27Z",
+          "evidence": "branch:codex/p0-s03-t02; 开始货源资料统一接入纵向功能开发"
         }
       ]
     }
