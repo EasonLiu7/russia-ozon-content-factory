@@ -45,6 +45,7 @@ x-frontend-build: &frontend-build
   args:
     VITE_GIT_SHA: ${GIT_SHA:?set a fixed 40-character GIT_SHA}
     VITE_APP_VERSION: ${APP_VERSION:?set APP_VERSION}
+    VITE_WORKSPACE_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}
 
 services:
   secrets-init:
