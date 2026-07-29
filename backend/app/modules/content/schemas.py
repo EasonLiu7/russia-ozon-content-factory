@@ -2,7 +2,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from app.modules.content.service import ContentDraftView
+from app.modules.content.service import ContentDraftView, ContentPackageView, QualityView
 
 
 class GenerateDraftRequest(BaseModel):
@@ -45,4 +45,52 @@ class ContentDraftResponse(BaseModel):
             blockers=list(value.blockers),
             status=value.status,
             row_version=value.row_version,
+        )
+
+
+class ReviewDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str
+    reason: str = ""
+    expected_row_version: int
+
+
+class QualityFindingResponse(BaseModel):
+    code: str
+    field: str
+    message: str
+
+
+class QualityResponse(BaseModel):
+    passed: bool
+    findings: list[QualityFindingResponse]
+
+    @classmethod
+    def from_view(cls, value: QualityView) -> "QualityResponse":
+        return cls(
+            passed=value.passed,
+            findings=[
+                QualityFindingResponse(code=item.code, field=item.field, message=item.message)
+                for item in value.findings
+            ],
+        )
+
+
+class ContentPackageResponse(BaseModel):
+    id: UUID
+    product_id: UUID
+    content_draft_id: UUID
+    content_draft_version: int
+    digest: str
+    payload: dict[str, object]
+
+    @classmethod
+    def from_view(cls, value: ContentPackageView) -> "ContentPackageResponse":
+        return cls(
+            id=value.id,
+            product_id=value.product_id,
+            content_draft_id=value.content_draft_id,
+            content_draft_version=value.content_draft_version,
+            digest=value.digest,
+            payload=value.payload,
         )

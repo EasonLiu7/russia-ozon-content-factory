@@ -232,6 +232,15 @@ const NAVIGATION_ACCESS: Readonly<
   "content-ai-047": {
     requiredCapabilities: ["content:edit"],
   },
+  "content-ai-048": {
+    requiredCapabilities: ["content:edit"],
+  },
+  "content-ai-050": {
+    requiredCapabilities: ["content:edit"],
+  },
+  "content-ai-051": {
+    requiredCapabilities: ["content:edit"],
+  },
   "product-hub-034": {
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",

@@ -74,3 +74,68 @@ class ContentDraft(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+
+class ContentReview(Base):
+    __tablename__ = "content_reviews"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["account_id", "content_draft_id"],
+            ["content_drafts.account_id", "content_drafts.id"],
+            name="fk_content_reviews_account_draft",
+        ),
+        Index("ix_content_reviews_draft_created", "content_draft_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), default=INTERNAL_ORGANIZATION_ID
+    )
+    account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    content_draft_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    quality_findings_json: Mapped[list[dict[str, str]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False
+    )
+    before_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    after_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    reviewed_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ContentPackage(Base):
+    __tablename__ = "content_packages"
+    __table_args__ = (
+        UniqueConstraint("account_id", "id", name="uq_content_drafts_account_id"),
+        UniqueConstraint(
+            "account_id", "content_draft_id", name="uq_content_packages_account_draft"
+        ),
+        UniqueConstraint(
+            "account_id", "idempotency_key", name="uq_content_packages_account_idempotency"
+        ),
+        ForeignKeyConstraint(
+            ["account_id", "content_draft_id"],
+            ["content_drafts.account_id", "content_drafts.id"],
+            name="fk_content_packages_account_draft",
+        ),
+        Index("ix_content_packages_product_created", "account_id", "source_product_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), default=INTERNAL_ORGANIZATION_ID
+    )
+    account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    source_product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    content_draft_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    content_draft_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_json: Mapped[dict[str, object]] = mapped_column(_JSON_DOCUMENT, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    frozen_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+

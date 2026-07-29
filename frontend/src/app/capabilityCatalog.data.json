@@ -2017,8 +2017,8 @@
       "groupId": "content-ai-02",
       "groupLabel": "内容资产工厂",
       "label": "内容版本与审核",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-048",
+      "status": "AVAILABLE",
+      "route": "/content/review",
       "positioning": "统一管理草稿、待审、通过、冻结、驳回和回退。",
       "roles": [
         "内容审核",
@@ -2037,12 +2037,16 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "??????",
+        "????",
+        "??????",
+        "??????"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "??????",
+        "?????????"
       ]
     },
     {
@@ -2090,8 +2094,8 @@
       "groupId": "content-ai-03",
       "groupLabel": "内容合规",
       "label": "禁限词与平台政策",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-050",
+      "status": "AVAILABLE",
+      "route": "/content/review",
       "positioning": "按国家、语言、类目和平台检查禁限词与夸大声明。",
       "roles": [
         "内容审核",
@@ -2109,12 +2113,16 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "??????",
+        "????",
+        "??????",
+        "??????"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "??????",
+        "?????????"
       ]
     },
     {
@@ -2126,8 +2134,8 @@
       "groupId": "content-ai-03",
       "groupLabel": "内容合规",
       "label": "内容质量门禁",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-051",
+      "status": "AVAILABLE",
+      "route": "/content/review",
       "positioning": "检查图片、文案、属性和平台规范的一致性。",
       "roles": [
         "内容审核"
@@ -2144,12 +2152,16 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "??????",
+        "????",
+        "??????",
+        "??????"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "??????",
+        "?????????"
       ]
     },
     {

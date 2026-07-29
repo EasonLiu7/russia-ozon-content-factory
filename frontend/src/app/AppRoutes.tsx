@@ -63,6 +63,11 @@ const ContentStudioPage = lazy(async () => {
   return { default: module.ContentStudioPage };
 });
 
+const ContentReviewPage = lazy(async () => {
+  const module = await import("@/features/content/ContentReviewPage");
+  return { default: module.ContentReviewPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -237,6 +242,20 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载俄语内容工作台…">
                   <ContentStudioPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="content-ai-048" />
+            }
+          >
+            <Route
+              path="content/review"
+              element={
+                <LazyRoute label="正在加载内容审核工作台…">
+                  <ContentReviewPage />
                 </LazyRoute>
               }
             />

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 65,
+  "revision": 66,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T05",
@@ -899,8 +899,8 @@
       "id": "P0-S03-T05",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T05-里程碑任务卡.md",
-      "status": "实施中",
-      "status_updated_at": "2026-07-29T17:55:25Z",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-29T18:06:24Z",
       "status_history": [
         {
           "from": null,
@@ -925,8 +925,21 @@
           "to": "实施中",
           "at": "2026-07-29T17:55:25Z",
           "evidence": "branch:codex/p0-s03-t05; Ozon production writes remain disabled"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T18:06:22Z",
+          "evidence": "feature:quality gate, human review, immutable package and preview-only export"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T18:06:24Z",
+          "evidence": "backend:911 passed; frontend:281 passed; lint build ruff mypy passed"
         }
-      ]
+      ],
+      "acceptance_path": "docs/product/P0-S03-T05-里程碑任务卡.md"
     }
   ]
 }

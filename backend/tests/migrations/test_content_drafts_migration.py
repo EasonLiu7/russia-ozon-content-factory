@@ -4,10 +4,11 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 REVISION = "0014_content_drafts"
+CURRENT_HEAD = "0015_content_review_packages"
 
 
 def test_content_drafts_is_current_head() -> None:
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == REVISION
+    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == CURRENT_HEAD
 
 
 def test_content_drafts_offline_upgrade_and_downgrade() -> None:

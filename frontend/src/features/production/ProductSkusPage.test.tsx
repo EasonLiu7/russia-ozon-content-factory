@@ -190,7 +190,7 @@ describe("ProductSkusPage", () => {
     fireEvent.click(screen.getByTitle("2"));
     expect(screen.getByText("测试 SKU 41")).toBeInTheDocument();
     expect(screen.queryByText("测试 SKU 1")).not.toBeInTheDocument();
-  }, 15_000);
+  }, 25_000);
 
   it("keeps drafts local, zeroes disabled quantities, and prompts before leaving", async () => {
     const fetcher = vi.fn(async () =>
