@@ -16,6 +16,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_content_packages_account_id",
+        "content_packages",
+        ["account_id", "id"],
+    )
     op.create_table(
         "image_generation_jobs",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -230,3 +235,8 @@ def downgrade() -> None:
         "ix_image_generation_jobs_product_created", table_name="image_generation_jobs"
     )
     op.drop_table("image_generation_jobs")
+    op.drop_constraint(
+        "uq_content_packages_account_id",
+        "content_packages",
+        type_="unique",
+    )

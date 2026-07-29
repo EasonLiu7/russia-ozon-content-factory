@@ -108,7 +108,7 @@ class ContentReview(Base):
 class ContentPackage(Base):
     __tablename__ = "content_packages"
     __table_args__ = (
-        UniqueConstraint("account_id", "id", name="uq_content_drafts_account_id"),
+        UniqueConstraint("account_id", "id", name="uq_content_packages_account_id"),
         UniqueConstraint(
             "account_id", "content_draft_id", name="uq_content_packages_account_draft"
         ),
