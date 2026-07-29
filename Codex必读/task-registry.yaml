@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 64,
+  "revision": 65,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
-  "current_main_task_id": "P0-S03-T04",
+  "current_main_task_id": "P0-S03-T05",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -795,8 +795,8 @@
       "id": "P0-S03-T03",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T03-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T17:30:01Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-29T17:55:20Z",
       "status_history": [
         {
           "from": null,
@@ -833,6 +833,12 @@
           "to": "已验证待验收",
           "at": "2026-07-29T17:30:01Z",
           "evidence": "backend 902 passed, 93 skipped; frontend 281 passed; lint/build/ruff/mypy passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T17:55:20Z",
+          "evidence": "git:951629c pushed in codex/p0-s03 history and deployed with PUBLIC_ACCEPTANCE_PASS"
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T03-里程碑任务卡.md"
@@ -841,8 +847,8 @@
       "id": "P0-S03-T04",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T04-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T17:51:26Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-29T17:55:21Z",
       "status_history": [
         {
           "from": null,
@@ -879,9 +885,48 @@
           "to": "已验证待验收",
           "at": "2026-07-29T17:51:26Z",
           "evidence": "backend:906 passed; frontend:281 passed; lint build ruff mypy passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T17:55:21Z",
+          "evidence": "git:941d7be615b82dc7b43cb640740a2cc63148d3bf pushed, deployed and PUBLIC_ACCEPTANCE_PASS"
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T04-里程碑任务卡.md"
+    },
+    {
+      "id": "P0-S03-T05",
+      "parent_id": "P0-S03",
+      "plan_path": "docs/product/P0-S03-T05-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T17:55:25Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T17:55:22Z",
+          "evidence": "roadmap:P0-S03 milestone delivery"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T17:55:23Z",
+          "evidence": "user:directly develop P0-S03-T01 through T05"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T17:55:24Z",
+          "evidence": "user:authorized milestone continuous delivery"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T17:55:25Z",
+          "evidence": "branch:codex/p0-s03-t05; Ozon production writes remain disabled"
+        }
+      ]
     }
   ]
 }
