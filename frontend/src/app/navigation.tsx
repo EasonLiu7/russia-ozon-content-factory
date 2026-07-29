@@ -96,6 +96,22 @@ export type ResolvedNavigationGroup = Omit<NavigationGroup, "items"> & {
   items: ResolvedNavigationItem[];
 };
 
+export const ACCOUNT_MANAGEMENT_CAPABILITY_IDS: ReadonlySet<string> = new Set([
+  "system-ecosystem-140",
+  "system-ecosystem-141",
+  "system-ecosystem-142",
+  "system-ecosystem-143",
+  "system-ecosystem-144",
+  "system-ecosystem-147",
+  "system-ecosystem-148",
+  "system-ecosystem-149",
+  "system-ecosystem-150",
+]);
+
+const CONTEXT_ONLY_SIDEBAR_IDS: ReadonlySet<string> = new Set([
+  "system-ecosystem-146",
+]);
+
 export const IMPORTS_ROUTE = "/workspace/imports";
 
 const ENTRY_ICON_RULES: ReadonlyArray<{
@@ -357,4 +373,19 @@ export function resolveNavigationItems(
       };
     }),
   }));
+}
+
+export function filterOperationalNavigationGroups(
+  groups: readonly ResolvedNavigationGroup[],
+): ResolvedNavigationGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        ({ id }) =>
+          !ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id) &&
+          !CONTEXT_ONLY_SIDEBAR_IDS.has(id),
+      ),
+    }))
+    .filter(({ items }) => items.length > 0);
 }

@@ -1,12 +1,36 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACCOUNT_MANAGEMENT_CAPABILITY_IDS,
   ERP_NAVIGATION_GROUPS,
+  filterOperationalNavigationGroups,
   getNavigationItemById,
   resolveNavigationItems,
 } from "./navigation";
 
 describe("ERP navigation", () => {
+  it("从作业侧栏移除管理网关能力但保留自动化审批规则", () => {
+    const groups = filterOperationalNavigationGroups(
+      resolveNavigationItems({
+        capabilities: ["member:manage", "audit:read"],
+        routePrefix: "/o/acme/w/global",
+      }),
+    );
+    const items = groups.flatMap((group) => group.items);
+
+    expect(
+      items.filter(({ id }) => ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id)),
+    ).toEqual([]);
+    expect(
+      items.find(({ id }) => id === "system-ecosystem-146"),
+    ).toBeUndefined();
+    expect(items.find(({ id }) => id === "system-ecosystem-145")).toMatchObject({
+      containerId: "automation",
+      route: "/o/acme/w/global/capabilities/system-ecosystem-145",
+    });
+    expect(groups.every((group) => group.items.length > 0)).toBe(true);
+  });
+
   it("derives all 30 groups and 164 stable entries from the approved catalog", () => {
     const items = ERP_NAVIGATION_GROUPS.flatMap((group) => group.items);
 

@@ -49,7 +49,7 @@ export function parseCapabilityCatalog(value: unknown): ErpProductModel {
   if (!Array.isArray(model.containers) || model.containers.length !== 9 || !Array.isArray(model.domains) || model.domains.length !== 16 || !Array.isArray(model.entries) || model.entries.length !== 164 || !Array.isArray(model.corrections) || model.corrections.length !== 22) throw new Error("产品模型数量非法");
   const containers = model.containers as ErpContainer[], domains = model.domains as ErpDomain[], entries = model.entries as CapabilityCatalogEntry[];
   if (new Set(containers.map(({ id }) => id)).size !== 9 || new Set(domains.map(({ id }) => id)).size !== 16) throw new Error("容器或领域 ID 必须唯一");
-  const expected = [10,20,21,22,12,28,10,16,25], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
+  const expected = [10,20,21,22,12,28,11,16,24], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
   for (const entry of entries) {
     for (const field of ["id","containerId","containerLabel","domainId","domainLabel","groupId","groupLabel","label","positioning","targetStage"]) if (typeof entry[field as keyof CapabilityCatalogEntry] !== "string" || !(entry[field as keyof CapabilityCatalogEntry] as string).trim()) throw new Error(`字段 ${field} 非法`);
     for (const field of ["roles","businessObjects","futureCapabilities","upstream","downstream","availableFoundation","missingCapabilities"] as const) nonEmpty(entry[field], field);

@@ -10,6 +10,31 @@ import {
 import type { CapabilityCatalogEntry } from "./capabilityCatalog";
 
 describe("光序 ERP 能力目录", () => {
+  it("把审批规则归入自动化流程设计并保留实体审计的上下文边界", () => {
+    const approval = CAPABILITY_CATALOG.find(
+      ({ id }) => id === "system-ecosystem-145",
+    );
+    const entityAudit = CAPABILITY_CATALOG.find(
+      ({ id }) => id === "system-ecosystem-146",
+    );
+
+    expect(approval).toMatchObject({
+      containerId: "automation",
+      containerLabel: "自动化",
+      domainId: "automation-center",
+      domainLabel: "自动化中心",
+      groupId: "automation-center-01",
+      groupLabel: "流程设计",
+      label: "审批规则",
+      status: "PLANNED",
+    });
+    expect(entityAudit).toMatchObject({
+      containerId: "system-ecosystem",
+      status: "CONTEXTUAL",
+      route: null,
+    });
+  });
+
   it("定义九个 ID 唯一的界面容器", () => {
     expect(ERP_CONTAINERS).toHaveLength(9);
     expect(new Set(ERP_CONTAINERS.map((container) => container.id)).size).toBe(9);
