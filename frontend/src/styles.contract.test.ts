@@ -6,6 +6,10 @@ const styles = readFileSync(
   path.resolve(process.cwd(), "src/styles.css"),
   "utf8",
 ).replaceAll("\r\n", "\n");
+const publicCompose = readFileSync(
+  path.resolve(process.cwd(), "../compose.public.yaml"),
+  "utf8",
+).replaceAll("\r\n", "\n");
 
 function cssRule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -32,4 +36,23 @@ describe("responsive shell style contract", () => {
     expect(sidebar).toContain("height: calc(100dvh - 68px)");
     expect(navigation).toContain("max-height: calc(100dvh - 114px)");
   });
+});
+
+
+describe("public frontend build contract", () => {
+  it.each(["beta", "preview", "app", "ops"])(
+    "passes the workspace origin into the %s frontend image",
+    (channel) => {
+      const serviceBlock =
+        publicCompose.match(
+          new RegExp(
+            `  frontend-${channel}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z0-9-]*:|$)`,
+          ),
+        )?.[1] ?? "";
+
+      expect(serviceBlock).toContain(
+        "VITE_WORKSPACE_ORIGIN: https://${APP_DOMAIN:-app.yesri.fun}",
+      );
+    },
+  );
 });
