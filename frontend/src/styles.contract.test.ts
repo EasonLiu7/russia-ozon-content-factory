@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const styles = readFileSync(
   path.resolve(process.cwd(), "src/styles.css"),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 
 function cssRule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
