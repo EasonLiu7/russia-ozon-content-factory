@@ -1,16 +1,68 @@
 import { Bell, CircleHelp, Search } from "lucide-react";
-import { useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router-dom";
+
+import type { AccountManagementSection } from "@/app/accountManagementNavigation";
+
+import { AccountManagementPanel } from "./AccountManagementPanel";
 
 export function GlobalActions({
   accountEmail = "owner@example.com",
+  businessSpaceName = "未选择业务空间",
+  narrowViewport = false,
   onLogout,
+  organizationName = "未选择组织",
+  sections = [],
 }: {
   accountEmail?: string;
+  businessSpaceName?: string;
+  narrowViewport?: boolean;
   onLogout?: () => Promise<void> | void;
+  organizationName?: string;
+  sections?: readonly AccountManagementSection[];
 }) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const closeAccountMenu = useCallback(() => {
+    setAccountMenuOpen(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }, []);
+
+  useEffect(() => {
+    if (!accountMenuOpen) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAccountMenu();
+      }
+    }
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !menuRef.current?.contains(target) &&
+        !triggerRef.current?.contains(target)
+      ) {
+        closeAccountMenu();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [accountMenuOpen, closeAccountMenu]);
 
   async function handleLogout() {
     if (!onLogout || logoutPending) {
@@ -21,7 +73,7 @@ export function GlobalActions({
       await onLogout();
     } finally {
       setLogoutPending(false);
-      setAccountMenuOpen(false);
+      closeAccountMenu();
     }
   }
 
@@ -50,13 +102,15 @@ export function GlobalActions({
       >
         <Bell aria-hidden="true" size={18} />
       </button>
-      <div className="gx-account-menu">
+      <div className="gx-account-menu" ref={menuRef}>
         <button
+          aria-controls="account-management-panel"
           aria-expanded={accountMenuOpen}
-          aria-haspopup="menu"
-          aria-label="账户菜单"
+          aria-haspopup="dialog"
+          aria-label="账户与组织管理"
           className="gx-account-chip"
           onClick={() => setAccountMenuOpen((current) => !current)}
+          ref={triggerRef}
           title={accountEmail}
           type="button"
         >
@@ -64,16 +118,16 @@ export function GlobalActions({
           <small>{accountEmail}</small>
         </button>
         {accountMenuOpen ? (
-          <div className="gx-account-menu__popover">
-            <span>{accountEmail}</span>
-            <button
-              disabled={!onLogout || logoutPending}
-              onClick={() => void handleLogout()}
-              type="button"
-            >
-              {logoutPending ? "正在退出…" : "退出登录"}
-            </button>
-          </div>
+          <AccountManagementPanel
+            accountEmail={accountEmail}
+            businessSpaceName={businessSpaceName}
+            logoutPending={logoutPending}
+            narrowViewport={narrowViewport}
+            onLogout={() => void handleLogout()}
+            onNavigate={closeAccountMenu}
+            organizationName={organizationName}
+            sections={sections}
+          />
         ) : null}
       </div>
     </div>
