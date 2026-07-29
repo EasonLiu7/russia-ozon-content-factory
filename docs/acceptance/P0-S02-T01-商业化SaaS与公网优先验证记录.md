@@ -2,8 +2,7 @@
 type: acceptance-record
 stage_id: P0-S02
 main_task_id: P0-S02-T01
-status: 已阻塞
-blocked_by: P0-S02-T02
+status: 已验证待验收
 verified_at: 2026-07-28T19:21:00Z
 candidate_git_sha: 19bc7ce1866218766b54823df9137567e22ff599
 evidence_git_sha: b8ab0f97ad5ee9bb7e46870b615d0053c2793ec9
@@ -15,6 +14,7 @@ pull_request: https://github.com/EasonLiu7/russia-ozon-content-factory/pull/3
 ## 1. 结论
 
 P0-S02-T01 的 WP01–WP05 已完成实施和技术验证，当前进入“已验证待验收”。
+其业务 UI 纠偏任务 `P0-S02-T02` 已于 2026-07-29 获用户验收，原阻塞已解除。
 用户仍需完成最终业务与 UI 验收；本记录不代表已开放收费、自由注册、AI 生产调用、
 Ozon 写入或多店铺运营。
 
