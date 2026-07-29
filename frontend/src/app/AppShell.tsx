@@ -183,6 +183,7 @@ export function AppShell({
                                       isActive && "gx-nav-item--active",
                                     )
                                   }
+                                  title={navigationItem.label}
                                   to={navigationItem.route}
                                 >
                                   <Icon aria-hidden="true" size={18} />

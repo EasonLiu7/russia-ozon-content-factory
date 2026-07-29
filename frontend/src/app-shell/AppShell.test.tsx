@@ -141,6 +141,11 @@ describe("final ERP AppShell", () => {
     expect(screen.getByLabelText("业务空间上下文")).toHaveTextContent(
       "俄罗斯 / Ozon",
     );
+    expect(screen.getByLabelText("平台上下文")).toHaveTextContent("Ozon");
+    expect(screen.getByLabelText("更多平台（规划）")).toHaveAttribute(
+      "aria-readonly",
+      "true",
+    );
   });
 
   it("opens the account menu and lets the current user log out", async () => {

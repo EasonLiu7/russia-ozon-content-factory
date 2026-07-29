@@ -69,6 +69,10 @@ describe("AppShell", () => {
     const businessSpace = screen.getByLabelText("业务空间上下文");
     expect(businessSpace).toHaveTextContent("俄罗斯 / Ozon");
     expect(businessSpace).toHaveAttribute("aria-readonly", "true");
+    expect(screen.getByLabelText("平台上下文")).toHaveTextContent("Ozon");
+    expect(screen.getByLabelText("更多平台（规划）")).toHaveTextContent(
+      "更多平台",
+    );
     expect(screen.getByRole("heading", { name: "采集任务" })).toBeVisible();
   });
 
@@ -93,6 +97,10 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
       "href",
       "/workspace/capabilities/workbench-001",
+    );
+    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
+      "title",
+      "今日待办",
     );
     expect(
       screen.queryByRole("link", { name: "自有商品导入" }),

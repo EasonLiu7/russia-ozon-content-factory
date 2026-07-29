@@ -196,6 +196,7 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
 test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @desktop", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const api = await installManagementApiFixtures(page);
   await login(page);
 
@@ -236,7 +237,58 @@ test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @
     "true",
   );
   await expect(page.getByLabel("业务空间上下文")).toHaveText(/俄罗斯 \/ Ozon/u);
+  await expect(page.getByLabel("平台上下文")).toHaveText("Ozon");
+  await expect(page.getByLabel("更多平台（规划）")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+
+  const sidebar = page.locator(".gx-sidebar");
+  expect(
+    await sidebar.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        height: style.height,
+        position: style.position,
+        top: style.top,
+      };
+    }),
+  ).toEqual({
+    height: "1012px",
+    position: "sticky",
+    top: "68px",
+  });
+
+  await page.getByRole("button", { name: "折叠导航" }).click();
+  const visibleIconNames = await page
+    .getByRole("navigation", { name: "ERP 主导航" })
+    .locator(".gx-nav-item svg")
+    .evaluateAll((icons) =>
+      icons.map((icon) =>
+        [...icon.classList].find((className) => className.startsWith("lucide-")),
+      ),
+    );
+  expect(new Set(visibleIconNames).size).toBeGreaterThanOrEqual(4);
+  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toHaveAttribute(
+    "title",
+    "标准商品（SPU）",
+  );
   api.assertNoUnexpectedRequests();
+});
+
+test("官网在宽屏视口扩展页面框架而非锁定为窄版 @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+
+  const hero = page.locator(".gx-public-hero");
+  await expect(hero).toBeVisible();
+  expect((await hero.boundingBox())?.width).toBeGreaterThan(1700);
+
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  expect((await hero.boundingBox())?.width).toBeGreaterThan(2100);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= window.innerWidth),
+  ).toBe(true);
 });
 
 test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async ({

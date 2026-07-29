@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const styles = readFileSync(
+  path.resolve(process.cwd(), "src/styles.css"),
+  "utf8",
+);
+
+function cssRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return styles.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1] ?? "";
+}
+
+describe("responsive shell style contract", () => {
+  it("lets the public frame use wide desktop viewports", () => {
+    const publicFrame = cssRule(
+      ".gx-public-header,\n  .gx-public-hero,\n  .gx-public-capabilities,\n  .gx-public-footer",
+    );
+
+    expect(publicFrame).toContain("max-width: 2200px");
+    expect(publicFrame).toContain("clamp(");
+    expect(publicFrame).not.toContain("max-width: 1240px");
+  });
+
+  it("keeps the desktop sidebar below the sticky header while content scrolls", () => {
+    const sidebar = cssRule(".gx-sidebar");
+    const navigation = cssRule(".gx-navigation");
+
+    expect(sidebar).toContain("position: sticky");
+    expect(sidebar).toContain("top: 68px");
+    expect(sidebar).toContain("height: calc(100dvh - 68px)");
+    expect(navigation).toContain("max-height: calc(100dvh - 114px)");
+  });
+});

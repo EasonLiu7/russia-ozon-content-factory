@@ -175,4 +175,26 @@ describe("ERP navigation", () => {
       route: undefined,
     });
   });
+
+  it("uses entry-level icon identities instead of repeating one domain icon", () => {
+    const items = ERP_NAVIGATION_GROUPS.flatMap((group) => group.items);
+    const containers = new Map<string, typeof items>();
+
+    for (const item of items) {
+      containers.set(item.containerId, [
+        ...(containers.get(item.containerId) ?? []),
+        item,
+      ]);
+    }
+
+    for (const containerItems of containers.values()) {
+      expect(new Set(containerItems.map(({ icon }) => icon)).size).toBeGreaterThanOrEqual(
+        Math.min(4, containerItems.length),
+      );
+    }
+
+    expect(getNavigationItemById("owned-product-import")?.icon).not.toBe(
+      getNavigationItemById("source-collection-tasks")?.icon,
+    );
+  });
 });
