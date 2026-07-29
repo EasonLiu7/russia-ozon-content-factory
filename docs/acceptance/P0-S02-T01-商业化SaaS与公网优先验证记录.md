@@ -2,8 +2,9 @@
 type: acceptance-record
 stage_id: P0-S02
 main_task_id: P0-S02-T01
-status: 已验证待验收
-status_updated_at: 2026-07-29T12:41:06Z
+status: 已验收
+status_updated_at: 2026-07-29T12:50:45Z
+accepted_at: 2026-07-29T12:50:45Z
 verified_at: 2026-07-28T19:21:00Z
 candidate_git_sha: 19bc7ce1866218766b54823df9137567e22ff599
 evidence_git_sha: b8ab0f97ad5ee9bb7e46870b615d0053c2793ec9
@@ -17,7 +18,8 @@ pull_request: https://github.com/EasonLiu7/russia-ozon-content-factory/pull/3
 P0-S02-T01 的 WP01–WP05 已完成实施和技术验证。其业务 UI 纠偏任务
 `P0-S02-T02` 和账户、组织与订阅入口分层任务 `P0-S02-T03` 均已于 2026-07-29
 获用户验收，T01 已按阻塞前状态恢复为“已验证待验收”。
-用户仍需完成最终业务与 UI 验收；本记录不代表已开放收费、自由注册、AI 生产调用、
+用户随后明确确认 T01 及 P0-S02 当前整体成果验收通过，T01 现为“已验收”。
+本记录不代表已开放收费、自由注册、AI 生产调用、
 Ozon 写入或多店铺运营。
 
 ## 2. 公网入口
@@ -93,9 +95,9 @@ Components、Server Actions 或 Route Actions，FastAPI 写请求另有精确 Or
 
 ## 8. 用户最终验收范围
 
-用户从四个公网地址检查官网内容、视觉层级、顶部与侧栏联动、组织上下文、账本只读页面、
-邀请制登录和退出。用户明确回复“验收通过”后，才能把 P0-S02-T01 标记为“已验收”并执行
-最终分支合并与阶段冻结。
+用户已从四个公网地址和本地预览检查官网内容、视觉层级、顶部与侧栏联动、组织上下文、
+账本只读页面、邀请制登录和退出，并于 2026-07-29 明确确认 T01 及 P0-S02 当前整体成果
+验收通过。最终分支合并与阶段冻结仍是后续独立集成动作，不在本次验收中自动执行。
 
 客户应用验收账号为 `staging-owner@example.invalid`。密码不写入仓库或聊天记录；用户在
 Hostinger 网页终端执行以下命令后，仅在自己的终端读取：
