@@ -226,6 +226,12 @@ const NAVIGATION_ACCESS: Readonly<
   "source-hub-022": {
     requiredCapabilities: ["import:create"],
   },
+  "content-ai-042": {
+    requiredCapabilities: ["content:edit"],
+  },
+  "content-ai-047": {
+    requiredCapabilities: ["content:edit"],
+  },
   "product-hub-034": {
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",

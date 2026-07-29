@@ -16,6 +16,8 @@ const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "source-hub-017": "/sourcing/rules",
   "source-hub-021": "/sourcing/rules",
   "source-hub-022": "/sourcing/rules",
+  "content-ai-042": "/content/drafts",
+  "content-ai-047": "/content/drafts",
   "system-ecosystem-142": "/settings/organization",
   "system-ecosystem-147": "/settings/billing/subscription",
   "system-ecosystem-148": "/settings/billing/ai",

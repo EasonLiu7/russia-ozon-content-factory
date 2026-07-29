@@ -1802,8 +1802,8 @@
       "groupId": "content-ai-02",
       "groupLabel": "内容资产工厂",
       "label": "多语言文案",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-042",
+      "status": "AVAILABLE",
+      "route": "/content/drafts",
       "positioning": "生成标题、卖点、描述、规格和搜索词。",
       "roles": [
         "内容运营"
@@ -1821,12 +1821,12 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03-T04",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S03-T04 冻结事实包绑定、俄语草稿版本与零费用预览"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "付费生产模型 Provider 与真实资源计费尚未启用"
       ]
     },
     {
@@ -1981,8 +1981,8 @@
       "groupId": "content-ai-02",
       "groupLabel": "内容资产工厂",
       "label": "模板中心",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-047",
+      "status": "AVAILABLE",
+      "route": "/content/drafts",
       "positioning": "沉淀品牌、类目、平台和店铺可复用模板。",
       "roles": [
         "内容负责人"
@@ -2000,12 +2000,12 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03-T04",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S03-T04 冻结事实包绑定、俄语草稿版本与零费用预览"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "付费生产模型 Provider 与真实资源计费尚未启用"
       ]
     },
     {

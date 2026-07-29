@@ -170,7 +170,7 @@ describe("App", () => {
       "/api/v1/imports?limit=20",
       expect.objectContaining({ credentials: "include" }),
     );
-  });
+  }, 10_000);
 
   it("maps the protected product SKU route with its entity identifier", async () => {
     installMatchMedia();

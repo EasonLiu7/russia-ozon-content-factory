@@ -6,10 +6,11 @@ from alembic.script import ScriptDirectory
 
 
 REVISION = "0013_source_collection_rules"
+CURRENT_HEAD = "0014_content_drafts"
 
 
 def test_source_collection_rules_is_current_head() -> None:
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == REVISION
+    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == CURRENT_HEAD
 
 
 def test_source_collection_rules_offline_upgrade_and_downgrade() -> None:

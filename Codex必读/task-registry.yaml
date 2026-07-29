@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 63,
+  "revision": 64,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T04",
@@ -841,8 +841,8 @@
       "id": "P0-S03-T04",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T04-里程碑任务卡.md",
-      "status": "实施中",
-      "status_updated_at": "2026-07-29T17:36:03Z",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-29T17:51:26Z",
       "status_history": [
         {
           "from": null,
@@ -867,8 +867,21 @@
           "to": "实施中",
           "at": "2026-07-29T17:36:03Z",
           "evidence": "branch:codex/p0-s03-t04; paid model provider remains disabled"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T17:51:24Z",
+          "evidence": "feature:controlled Russian content drafts from frozen fact packages"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T17:51:26Z",
+          "evidence": "backend:906 passed; frontend:281 passed; lint build ruff mypy passed"
         }
-      ]
+      ],
+      "acceptance_path": "docs/product/P0-S03-T04-里程碑任务卡.md"
     }
   ]
 }

@@ -58,6 +58,11 @@ const SourceRulesPage = lazy(async () => {
   return { default: module.SourceRulesPage };
 });
 
+const ContentStudioPage = lazy(async () => {
+  const module = await import("@/features/content/ContentStudioPage");
+  return { default: module.ContentStudioPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -218,6 +223,20 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载智能采集策略…">
                   <SourceRulesPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="content-ai-042" />
+            }
+          >
+            <Route
+              path="content/drafts"
+              element={
+                <LazyRoute label="正在加载俄语内容工作台…">
+                  <ContentStudioPage />
                 </LazyRoute>
               }
             />

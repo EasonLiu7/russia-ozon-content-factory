@@ -14,6 +14,7 @@ from app.core.logging import configure_logging
 from app.modules.accounts.router import ApiError, auth_router
 from app.modules.audit.router import audit_router
 from app.modules.billing.router import billing_router
+from app.modules.content.router import content_router
 from app.modules.evidence.router import evidence_router
 from app.modules.imports.router import imports_router
 from app.modules.meta.router import meta_router
@@ -42,6 +43,7 @@ def create_app(
     application.include_router(storage_router, prefix="/api/v1/storage")
     application.include_router(tenancy_router, prefix="/api/v1/organizations")
     application.include_router(billing_router, prefix="/api/v1/billing")
+    application.include_router(content_router, prefix="/api/v1")
     application.include_router(evidence_router, prefix="/api/v1")
     application.include_router(sourcing_router, prefix="/api/v1")
     application.include_router(meta_router, prefix="/api/v1/meta")
