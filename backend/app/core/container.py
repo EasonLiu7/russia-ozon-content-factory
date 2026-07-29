@@ -42,6 +42,18 @@ class _UnconfiguredObjectStorage:
         del object_key
         raise RuntimeError("object storage is not configured")
 
+    def put_immutable(
+        self,
+        *,
+        object_key: str,
+        body: bytes,
+        content_type: str,
+        checksum_sha256_base64: str,
+        if_none_match: str,
+    ) -> None:
+        del object_key, body, content_type, checksum_sha256_base64, if_none_match
+        raise RuntimeError("object storage is not configured")
+
     def delete_unconfirmed(self, *, object_key: str) -> None:
         del object_key
         raise RuntimeError("object storage is not configured")

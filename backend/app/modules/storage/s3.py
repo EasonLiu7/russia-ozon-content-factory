@@ -48,6 +48,17 @@ class S3Client(Protocol):
 
     def delete_object(self, *, Bucket: str, Key: str) -> object: ...
 
+    def put_object(
+        self,
+        *,
+        Bucket: str,
+        Key: str,
+        Body: bytes,
+        ContentType: str,
+        ChecksumSHA256: str,
+        IfNoneMatch: str,
+    ) -> Mapping[str, object]: ...
+
 
 class S3StorageAdapter:
     def __init__(
@@ -124,6 +135,35 @@ class S3StorageAdapter:
             content_type=content_type,
             checksum_sha256_base64=checksum,
         )
+
+    def put_immutable(
+        self,
+        *,
+        object_key: str,
+        body: bytes,
+        content_type: str,
+        checksum_sha256_base64: str,
+        if_none_match: str,
+    ) -> None:
+        if if_none_match != "*":
+            raise ValueError("If-None-Match must be the wildcard non-overwrite condition")
+        if not _is_single_complete_object_key(object_key):
+            raise ValueError("put requires one single complete object key")
+        try:
+            response = self._storage_client.put_object(
+                Bucket=self._bucket,
+                Key=object_key,
+                Body=body,
+                ContentType=content_type,
+                ChecksumSHA256=checksum_sha256_base64,
+                IfNoneMatch="*",
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise _storage_error(error) from error
+        if response.get("ChecksumSHA256") != checksum_sha256_base64:
+            raise StorageIntegrityUnavailable(
+                "S3 response did not confirm the requested object checksum"
+            )
 
     def delete_unconfirmed(self, *, object_key: str) -> None:
         if not _is_single_complete_object_key(object_key):

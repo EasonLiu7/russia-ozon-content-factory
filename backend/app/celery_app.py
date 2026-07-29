@@ -11,7 +11,7 @@ settings = get_settings()
 celery_app = Celery(
     "ozon_content_factory",
     broker=settings.redis_url,
-    include=["app.modules.imports.tasks"],
+    include=["app.modules.imports.tasks", "app.modules.image_generation.tasks"],
 )
 celery_app.conf.update(
     task_serializer="json",
@@ -25,10 +25,11 @@ celery_app.conf.update(
     task_soft_time_limit=settings.import_task_soft_time_limit_seconds,
     task_time_limit=settings.import_task_time_limit_seconds,
     task_default_queue="imports",
-    task_queues=(Queue("imports"),),
+    task_queues=(Queue("imports"), Queue("ai-images")),
     task_routes={
         "imports.run_job": {"queue": "imports"},
         "imports.dispatch_outbox": {"queue": "imports"},
+        "image_generation.run_job": {"queue": "ai-images"},
     },
     beat_schedule={
         "dispatch-import-outbox": {

@@ -54,6 +54,17 @@ class PresignedUploadSigner(Protocol):
 
 
 class ObjectStorage(PresignedUploadSigner, Protocol):
+    def put_immutable(
+        self,
+        *,
+        object_key: str,
+        body: bytes,
+        content_type: str,
+        checksum_sha256_base64: str,
+        if_none_match: str,
+    ) -> None:
+        pass
+
     def head(self, *, object_key: str) -> StoredObjectMetadata:
         pass
 

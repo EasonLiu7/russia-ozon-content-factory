@@ -14,6 +14,7 @@ from app.modules.image_generation.service import (
     ImageGenerationService,
     ImageJobError,
 )
+from app.modules.image_generation.tasks import run_image_generation_job
 from app.modules.tenancy.dependencies import (
     require_tenant_capability,
     require_tenant_context,
@@ -129,3 +130,45 @@ def list_image_jobs(
         ImageJobResponse.from_view(value)
         for value in service.list_jobs(context.account_id, product_id)
     ]
+
+
+@image_generation_router.post(
+    "/image-generation-jobs/{job_id}/start",
+    status_code=202,
+)
+def start_image_job(
+    job_id: UUID,
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("content:edit"))
+    ],
+) -> dict[str, str]:
+    settings = request.app.state.settings
+    if not settings.ai_image_enabled:
+        raise ApiError(
+            status_code=409,
+            code="AI_IMAGE_PROVIDER_DISABLED",
+            message="AI 图片供应商尚未启用",
+        )
+    if not settings.ai_image_base_url or not settings.ai_image_api_key.get_secret_value():
+        raise ApiError(
+            status_code=409,
+            code="AI_IMAGE_PROVIDER_NOT_CONFIGURED",
+            message="AI 图片供应商尚未完成安全配置",
+        )
+    try:
+        run_image_generation_job.apply_async(
+            args=(
+                str(context.organization_id),
+                str(context.account_id),
+                str(job_id),
+            ),
+            task_id=f"image-generation:{job_id}",
+        )
+    except Exception as error:
+        raise ApiError(
+            status_code=503,
+            code="AI_IMAGE_QUEUE_UNAVAILABLE",
+            message="图片任务队列暂时不可用",
+        ) from error
+    return {"job_id": str(job_id), "status": "QUEUED"}

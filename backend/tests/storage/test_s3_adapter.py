@@ -27,6 +27,7 @@ class RecordingS3Client:
         self.presign_call: dict[str, Any] | None = None
         self.head_call: dict[str, Any] | None = None
         self.deleted: list[dict[str, str]] = []
+        self.put_calls: list[dict[str, object]] = []
         self.close_count = 0
 
     def generate_presigned_url(self, operation: str, **kwargs: Any) -> str:
@@ -39,6 +40,10 @@ class RecordingS3Client:
 
     def delete_object(self, **kwargs: str) -> None:
         self.deleted.append(kwargs)
+
+    def put_object(self, **kwargs: object) -> dict[str, object]:
+        self.put_calls.append(kwargs)
+        return {"ChecksumSHA256": kwargs["ChecksumSHA256"]}
 
     def close(self) -> None:
         self.close_count += 1
@@ -175,6 +180,56 @@ def test_head_returns_only_server_reported_integrity_metadata() -> None:
     assert metadata.byte_size == 123
     assert metadata.content_type == "image/jpeg"
     assert metadata.checksum_sha256_base64 == "A" * 43 + "="
+
+
+def test_put_immutable_uses_internal_client_checksum_and_non_overwrite() -> None:
+    internal_client = RecordingS3Client()
+    public_client = RecordingS3Client()
+
+    _adapter(internal_client, public_client).put_immutable(
+        object_key="organizations/1/generated/images/job/result.png",
+        body=b"\x89PNG\r\n\x1a\nsynthetic",
+        content_type="image/png",
+        checksum_sha256_base64="A" * 43 + "=",
+        if_none_match="*",
+    )
+
+    assert internal_client.put_calls == [
+        {
+            "Bucket": "ozon-content-factory",
+            "Key": "organizations/1/generated/images/job/result.png",
+            "Body": b"\x89PNG\r\n\x1a\nsynthetic",
+            "ContentType": "image/png",
+            "ChecksumSHA256": "A" * 43 + "=",
+            "IfNoneMatch": "*",
+        }
+    ]
+    assert public_client.put_calls == []
+
+
+def test_put_immutable_requires_non_overwrite_and_matching_server_checksum() -> None:
+    client = RecordingS3Client()
+    with pytest.raises(ValueError, match="If-None-Match"):
+        _adapter(client).put_immutable(
+            object_key="generated/result.png",
+            body=b"synthetic",
+            content_type="image/png",
+            checksum_sha256_base64="A" * 43 + "=",
+            if_none_match="",
+        )
+
+    def wrong_checksum(**_kwargs: object) -> dict[str, object]:
+        return {"ChecksumSHA256": "B" * 43 + "="}
+
+    client.put_object = wrong_checksum  # type: ignore[method-assign]
+    with pytest.raises(StorageIntegrityUnavailable):
+        _adapter(client).put_immutable(
+            object_key="generated/result.png",
+            body=b"synthetic",
+            content_type="image/png",
+            checksum_sha256_base64="A" * 43 + "=",
+            if_none_match="*",
+        )
 
 
 def test_head_enables_server_checksum_mode() -> None:

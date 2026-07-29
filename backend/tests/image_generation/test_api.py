@@ -166,3 +166,30 @@ def test_image_job_api_requires_content_edit_capability(
 
     assert response.status_code == 403
     assert response.json()["code"] == "CAPABILITY_REQUIRED"
+
+
+def test_start_endpoint_fails_closed_until_real_provider_is_enabled(
+    image_api_client: TestClient,
+) -> None:
+    created = image_api_client.post(
+        f"/api/v1/products/{PRODUCT_ID}/image-generation-jobs",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "job-awaiting-provider"},
+        json={
+            "content_package_id": str(CONTENT_PACKAGE_ID),
+            "sku_id": None,
+            "image_type": "MAIN",
+            "quantity": 1,
+            "prompt": "synthetic prompt",
+            "size": "1024x1024",
+            "quality": "medium",
+            "output_format": "png",
+        },
+    )
+
+    response = image_api_client.post(
+        f"/api/v1/image-generation-jobs/{created.json()['id']}/start",
+        headers={"Origin": ORIGIN},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "AI_IMAGE_PROVIDER_DISABLED"
