@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { getBillingOverview } from "./api";
+import { PLAN_CATALOG_VERSION, PREVIEW_PLANS } from "./plans";
 
 const labels = {
   export: "导出",
@@ -74,11 +75,30 @@ export function BillingOverviewPage({
             key: "subscription",
             label: "软件会员",
             children: (
-              <Card>
-                <p>价格版本：{data.subscription.price_version}</p>
-                <p>金额快照：{data.subscription.amount_microunits} 微单位</p>
-                <Button disabled>升级会员（尚未开放）</Button>
-              </Card>
+              <>
+                <Alert
+                  showIcon
+                  type="info"
+                  title={`套餐建议价 · ${PLAN_CATALOG_VERSION}`}
+                  description="会员费不包含 AI 模型调用和图片存储；支付渠道与正式税务价格将在对外开放前复测确认。"
+                />
+                <Button disabled style={{ marginTop: 16 }}>
+                  升级会员（尚未开放）
+                </Button>
+                <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+                  {PREVIEW_PLANS.map((plan) => (
+                    <Col lg={8} xs={24} key={plan.code}>
+                      <Card title={plan.name}>
+                        <Statistic title="建议月费（CNY）" value={plan.price} prefix="¥" />
+                        <p>{plan.members} 名成员 · {plan.stores} 个店铺</p>
+                        <p>每月 {plan.automationRuns.toLocaleString()} 次自动化运行</p>
+                        <p>{plan.support}</p>
+                        <Button disabled block>选择套餐（尚未开放支付）</Button>
+                      </Card>
+                    </Col>
+                  ))}
+                </Row>
+              </>
             ),
           },
           {
