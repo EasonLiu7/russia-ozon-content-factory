@@ -346,3 +346,66 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
   expect(visibleRefreshCount).toBeGreaterThan(backedOffVisibleCount);
   api.assertNoUnexpectedRequests();
 });
+
+test("账户管理网关与作业侧栏按业务对象分层 @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  const trigger = page.getByRole("button", { name: "账户与组织管理" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "账户与组织管理" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("受控测试组织")).toBeVisible();
+  await expect(panel.getByText("俄罗斯 / Ozon")).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: /成员与邀请/u }),
+  ).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/settings/organization",
+  );
+  await expect(panel.getByRole("link", { name: /软件订阅/u })).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/settings/billing/subscription",
+  );
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.getByRole("tab", { name: "系统与生态" }).click();
+  const sidebar = page.getByRole("navigation", { name: "ERP 主导航" });
+  await expect(sidebar.getByText("组织资料")).toHaveCount(0);
+  await expect(sidebar.getByText("软件订阅")).toHaveCount(0);
+  await expect(sidebar.getByText("实体审计记录")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "自动化" }).click();
+  await expect(sidebar.getByRole("link", { name: "审批规则" })).toBeVisible();
+  api.assertNoUnexpectedRequests();
+});
+
+test("账户管理网关在窄视口使用不溢出的固定抽屉 @narrow", async ({ page }) => {
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  const trigger = page.getByRole("button", { name: "账户与组织管理" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "账户与组织管理" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("aria-modal", "true");
+  await expect(panel).toHaveCSS("position", "fixed");
+
+  const panelBox = await panel.boundingBox();
+  const viewport = page.viewportSize();
+  expect(panelBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(Math.round(panelBox?.x ?? -1)).toBe(0);
+  expect(Math.round(panelBox?.width ?? -1)).toBe(viewport?.width);
+  expect((panelBox?.height ?? Infinity) <= (viewport?.height ?? 0)).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  api.assertNoUnexpectedRequests();
+});

@@ -149,6 +149,7 @@ export async function installManagementApiFixtures(
         roles: ["operator"],
         capabilities: [
           "import:create",
+          "member:manage",
           "product:read",
           "sku:configure",
           "audit:read",
@@ -161,6 +162,7 @@ export async function installManagementApiFixtures(
             role: "operator",
             capabilities: [
               "import:create",
+              "member:manage",
               "product:read",
               "sku:configure",
               "audit:read",
