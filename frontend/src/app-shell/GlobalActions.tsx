@@ -33,7 +33,7 @@ export function GlobalActions({
 
   const closeAccountMenu = useCallback(() => {
     setAccountMenuOpen(false);
-    requestAnimationFrame(() => triggerRef.current?.focus());
+    triggerRef.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -46,7 +46,7 @@ export function GlobalActions({
         closeAccountMenu();
       }
     }
-    function handlePointerDown(event: PointerEvent) {
+    function handleClick(event: MouseEvent) {
       const target = event.target;
       if (
         target instanceof Node &&
@@ -57,10 +57,10 @@ export function GlobalActions({
       }
     }
     document.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("click", handleClick);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("click", handleClick);
     };
   }, [accountMenuOpen, closeAccountMenu]);
 
