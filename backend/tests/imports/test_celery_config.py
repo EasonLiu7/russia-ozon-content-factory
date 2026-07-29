@@ -32,21 +32,22 @@ def test_celery_uses_json_utc_and_at_least_once_delivery() -> None:
     assert celery_app.conf.worker_prefetch_multiplier == 1
 
 
-def test_celery_limits_and_routes_only_import_tasks() -> None:
+def test_celery_limits_and_routes_all_background_tasks() -> None:
     assert celery_app.conf.task_soft_time_limit == 240
     assert celery_app.conf.task_time_limit == 300
     assert celery_app.conf.task_routes == {
         "imports.run_job": {"queue": "imports"},
         "imports.dispatch_outbox": {"queue": "imports"},
+        "image_generation.run_job": {"queue": "ai-images"},
     }
 
 
-def test_worker_declares_and_consumes_the_imports_queue() -> None:
+def test_worker_declares_and_consumes_all_declared_queues() -> None:
     compose = yaml.safe_load(
         (Path(__file__).resolve().parents[3] / "compose.yaml").read_text(encoding="utf-8")
     )
 
-    assert set(celery_app.amqp.queues.keys()) == {"imports"}
+    assert set(celery_app.amqp.queues.keys()) == {"imports", "ai-images"}
     assert compose["services"]["worker"]["command"] == [
         "uv",
         "run",
@@ -56,7 +57,7 @@ def test_worker_declares_and_consumes_the_imports_queue() -> None:
         "worker",
         "--loglevel=INFO",
         "--queues",
-        "imports",
+        "imports,ai-images",
     ]
 
 

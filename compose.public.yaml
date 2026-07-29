@@ -248,7 +248,7 @@ services:
       S3_PUBLIC_ENDPOINT_URL: https://${APP_DOMAIN:-app.yesri.fun}
       BUILD_CHANNEL: worker
     command:
-      ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues", "imports"]
+      ["uv", "run", "celery", "--app", "app.celery_app:celery_app", "worker", "--loglevel=INFO", "--queues", "imports,ai-images"]
     depends_on:
       backend-app:
         condition: service_healthy

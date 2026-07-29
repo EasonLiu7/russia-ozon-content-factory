@@ -89,7 +89,7 @@ services:
       - worker
       - --loglevel=INFO
       - --queues
-      - imports
+      - imports,ai-images
     environment: *backend-environment
     depends_on:
       postgres:

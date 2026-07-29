@@ -192,7 +192,7 @@ services:
       - worker
       - --loglevel=INFO
       - --queues
-      - imports
+      - imports,ai-images
     depends_on:
       backend:
         condition: service_healthy
