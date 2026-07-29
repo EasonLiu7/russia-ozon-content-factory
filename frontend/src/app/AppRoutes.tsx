@@ -73,6 +73,11 @@ const ImageStudioPage = lazy(async () => {
   return { default: module.ImageStudioPage };
 });
 
+const PublicationDryRunPage = lazy(async () => {
+  const module = await import("@/features/publication/PublicationDryRunPage");
+  return { default: module.PublicationDryRunPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -283,6 +288,20 @@ export function AppRoutes() {
             path="capabilities/:capabilityId"
             element={<CapabilityStatusRoute />}
           />
+          <Route
+            element={
+              <RequireCapability navigationItemId="listing-online-products-063" />
+            }
+          >
+            <Route
+              path="publication/dry-run"
+              element={
+                <LazyRoute label="正在加载刊登预检…">
+                  <PublicationDryRunPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
           <Route
             element={
               <RequireCapability navigationItemId="system-ecosystem-142" />

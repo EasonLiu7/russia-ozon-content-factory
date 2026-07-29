@@ -15,6 +15,7 @@ _MODEL_MODULES = (
     "app.modules.sourcing.automation_models",
     "app.modules.content.models",
     "app.modules.image_generation.models",
+    "app.modules.publication.models",
 )
 
 

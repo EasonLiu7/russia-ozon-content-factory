@@ -2566,8 +2566,8 @@
       "groupId": "listing-online-products-03",
       "groupLabel": "刊登作业",
       "label": "刊登校验与 Dry-run",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/listing-online-products-063",
+      "status": "AVAILABLE",
+      "route": "/publication/dry-run",
       "positioning": "真实写入前冻结版本并模拟平台校验。",
       "roles": [
         "刊登审核"
@@ -2584,7 +2584,7 @@
       "downstream": [
         "刊登与在线商品"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S05",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],

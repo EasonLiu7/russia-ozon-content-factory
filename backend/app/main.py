@@ -20,6 +20,7 @@ from app.modules.imports.router import imports_router
 from app.modules.image_generation.router import image_generation_router
 from app.modules.meta.router import meta_router
 from app.modules.production.router import production_router
+from app.modules.publication.router import publication_router
 from app.modules.sourcing.router import sourcing_router
 from app.modules.storage.router import storage_router, storage_validation_api_error
 from app.modules.tenancy.router import tenancy_router
@@ -42,6 +43,7 @@ def create_app(
     application.include_router(imports_router, prefix="/api/v1/imports")
     application.include_router(image_generation_router, prefix="/api/v1")
     application.include_router(production_router, prefix="/api/v1")
+    application.include_router(publication_router, prefix="/api/v1")
     application.include_router(storage_router, prefix="/api/v1/storage")
     application.include_router(tenancy_router, prefix="/api/v1/organizations")
     application.include_router(billing_router, prefix="/api/v1/billing")
@@ -59,9 +61,7 @@ def create_app(
         )
 
     @application.exception_handler(RequestValidationError)
-    async def validation_error_handler(
-        request: Request, error: RequestValidationError
-    ) -> Response:
+    async def validation_error_handler(request: Request, error: RequestValidationError) -> Response:
         if request.url.path.startswith("/api/v1/storage/upload-batches"):
             api_error = storage_validation_api_error(error.errors())
             return JSONResponse(
@@ -71,9 +71,7 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     @application.middleware("http")
-    async def request_context(
-        request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = request.headers.get("X-Request-ID", "")
         if REQUEST_ID_PATTERN.fullmatch(request_id) is None:
             request_id = str(uuid4())

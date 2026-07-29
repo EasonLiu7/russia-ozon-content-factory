@@ -309,3 +309,30 @@ def test_asset_review_and_freeze_produces_immutable_preview_package(
     )
     assert replay.status_code == 201
     assert replay.json()["id"] == frozen.json()["id"]
+
+
+def test_ozon_publication_dry_run_never_performs_external_write(
+    image_api_client: TestClient,
+) -> None:
+    response = image_api_client.post(
+        f"/api/v1/products/{PRODUCT_ID}/publication-dry-runs",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "ozon-dry-run-1"},
+        json={
+            "content_package_id": str(CONTENT_PACKAGE_ID),
+            "image_package_ids": [],
+            "platform": "OZON",
+            "store_reference": "future-store",
+            "category_id": "17028922",
+            "offer_id": "GX-TEST-001",
+            "price": "1990.00",
+            "currency": "RUB",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["mode"] == "DRY_RUN"
+    assert response.json()["external_write"] is False
+    assert response.json()["status"] == "BLOCKED"
+    assert response.json()["validations"] == [
+        {"code": "OZON_IMAGE_REQUIRED", "severity": "BLOCKING"}
+    ]
