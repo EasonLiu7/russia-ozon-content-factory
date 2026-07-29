@@ -15,7 +15,7 @@ EXPECTED_TABLES = {"upload_batches", "upload_items"}
 def test_upload_storage_migration_revision_is_registered() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0010_billing_resource_contracts"
+    assert script.get_current_head() == "0011_evidence_ledger"
 
 
 def test_upload_storage_migration_creates_constraints_and_indexes(

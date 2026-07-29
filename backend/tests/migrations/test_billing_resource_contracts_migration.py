@@ -8,8 +8,11 @@ from alembic.script import ScriptDirectory
 REVISION = "0010_billing_resource_contracts"
 
 
-def test_billing_resource_contracts_are_current_head() -> None:
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == REVISION
+def test_evidence_ledger_is_current_head_after_billing_contracts() -> None:
+    assert (
+        ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+        == "0011_evidence_ledger"
+    )
 
 
 def test_offline_upgrade_creates_only_non_production_resource_contracts() -> None:

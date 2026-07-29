@@ -42,10 +42,10 @@ describe("ERP navigation", () => {
     ).toHaveLength(5);
     expect(
       items.filter(({ availability }) => availability === "CONTEXTUAL"),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(
       items.filter(({ availability }) => availability === "PLANNED"),
-    ).toHaveLength(157);
+    ).toHaveLength(156);
     expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
       16,
     );

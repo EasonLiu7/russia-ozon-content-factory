@@ -124,8 +124,8 @@ describe("光序 ERP 能力目录", () => {
     );
 
     expect(available).toHaveLength(5);
-    expect(contextual).toHaveLength(2);
-    expect(planned).toHaveLength(157);
+    expect(contextual).toHaveLength(3);
+    expect(planned).toHaveLength(156);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -209,13 +209,14 @@ describe("光序 ERP 能力目录", () => {
     }
   });
 
-  it("锁定两个已实现的实体上下文入口与两个执行终端的稳定消歧", () => {
+  it("锁定三个已实现的实体上下文入口与两个执行终端的稳定消歧", () => {
     expect(
       CAPABILITY_CATALOG.filter((capability) => capability.status === "CONTEXTUAL").map(
         ({ id, label, route }) => ({ id, label, route }),
       ),
     ).toEqual([
       { id: "product-hub-034", label: "SKU 制作配置", route: null },
+      { id: "content-ai-041", label: "事实证据", route: null },
       { id: "system-ecosystem-146", label: "实体审计记录", route: null },
     ]);
     expect(

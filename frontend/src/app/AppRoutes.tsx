@@ -43,6 +43,11 @@ const ProductSkusPage = lazy(async () => {
   return { default: module.ProductSkusPage };
 });
 
+const FactWorkbenchPage = lazy(async () => {
+  const module = await import("@/features/evidence/FactWorkbenchPage");
+  return { default: module.FactWorkbenchPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -145,6 +150,20 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载 SKU 制作配置…">
                   <ProductSkusPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="content-ai-041" />
+            }
+          >
+            <Route
+              path="products/:productId/facts"
+              element={
+                <LazyRoute label="正在加载商品事实证据…">
+                  <FactWorkbenchPage />
                 </LazyRoute>
               }
             />

@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
-  "revision": 56,
+  "revision": 57,
+  "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T01",
   "main_tasks": [
@@ -225,14 +226,33 @@
       "id": "P0-S03-T01",
       "parent_id": "P0-S03",
       "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S03-T01-商品事实证据账本与冲突阻塞设计.md",
-      "status": "草拟中",
-      "status_updated_at": "2026-07-29T13:55:18Z",
+      "plan_path": "docs/product/P0-S03-T01-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T16:14:47Z",
       "status_history": [
         {
           "from": null,
           "to": "草拟中",
           "at": "2026-07-29T13:55:18Z",
           "evidence": "user:批准完成 PR #3 最终集成、冻结 P0-S02 并登记下一阶段；仅创建 P0-S03 与首个主任务草拟入口，不提前实施新功能"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T16:14:45Z",
+          "evidence": "user:直接开始 P0-S03-T01 到 P0-S03-T05 的功能开发"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T16:14:46Z",
+          "evidence": "user:直接授权按功能里程碑持续上线模式自主实施 P0-S03 全阶段"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T16:14:47Z",
+          "evidence": "branch:codex/p0-s03-t01; 开始商品事实证据账本与冲突裁决功能开发"
         }
       ]
     }

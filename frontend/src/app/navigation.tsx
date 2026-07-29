@@ -212,6 +212,10 @@ const NAVIGATION_ACCESS: Readonly<
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",
   },
+  "content-ai-041": {
+    requiredCapabilities: ["product:read", "content:edit"],
+    contextKind: "PRODUCT",
+  },
   "system-ecosystem-142": {
     requiredCapabilities: ["member:manage"],
   },
@@ -345,6 +349,24 @@ export function resolveNavigationItems(
           route: `${routePrefix}/products/${encodeURIComponent(
             context.productId,
           )}/skus`,
+        };
+      }
+
+      if (item.id === "content-ai-041") {
+        if (!context.productId) {
+          return {
+            ...item,
+            disabled: true,
+            disabledReason: "需要商品上下文",
+            route: undefined,
+          };
+        }
+        return {
+          ...item,
+          disabled: false,
+          route: `${routePrefix}/products/${encodeURIComponent(
+            context.productId,
+          )}/facts`,
         };
       }
 

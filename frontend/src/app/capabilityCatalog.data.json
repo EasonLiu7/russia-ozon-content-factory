@@ -1508,8 +1508,8 @@
     "groupId": "content-ai-02",
     "groupLabel": "内容资产工厂",
     "label": "事实证据",
-    "status": "PLANNED",
-    "route": "/workspace/capabilities/content-ai-041",
+    "status": "CONTEXTUAL",
+    "route": null,
     "positioning": "从货源/自有资料提取可用于生成的事实，不把 AI 输出当事实源。",
     "roles": [
       "商品",
@@ -1527,12 +1527,12 @@
     "downstream": [
       "内容与 AI"
     ],
-    "targetStage": "后续阶段（不代表已实现）",
+    "targetStage": "P0-S03-T01",
     "availableFoundation": [
-      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+      "P0-S03-T01 已实现事实、来源证据、冲突裁决与冻结事实包"
     ],
     "missingCapabilities": [
-      "完整领域数据模型、权限、API、页面与端到端验证"
+      "自动从更多来源批量提取事实将在后续里程碑扩展"
     ]
   },
   {
