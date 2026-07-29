@@ -38,7 +38,6 @@ describe("responsive shell style contract", () => {
   });
 });
 
-
 describe("public frontend build contract", () => {
   it.each(["beta", "preview", "app", "ops"])(
     "passes the workspace origin into the %s frontend image",
