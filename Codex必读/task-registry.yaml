@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 62,
+  "revision": 63,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
-  "current_main_task_id": "P0-S03-T03",
+  "current_main_task_id": "P0-S03-T04",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -836,6 +836,39 @@
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T03-里程碑任务卡.md"
+    },
+    {
+      "id": "P0-S03-T04",
+      "parent_id": "P0-S03",
+      "plan_path": "docs/product/P0-S03-T04-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T17:36:03Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T17:36:00Z",
+          "evidence": "roadmap:P0-S03 milestone delivery"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T17:36:01Z",
+          "evidence": "user:directly develop P0-S03-T01 through T05"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T17:36:02Z",
+          "evidence": "user:authorized milestone continuous delivery"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T17:36:03Z",
+          "evidence": "branch:codex/p0-s03-t04; paid model provider remains disabled"
+        }
+      ]
     }
   ]
 }
