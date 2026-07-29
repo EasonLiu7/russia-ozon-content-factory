@@ -152,4 +152,21 @@ describe("AppShell", () => {
     expect(toggle).toHaveAccessibleName("展开导航");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("在自动化侧栏保留审批规则且不常驻管理与实体审计入口", async () => {
+    const user = userEvent.setup();
+    renderWithAppProviders(
+      <AppShell capabilities={["audit:read", "member:manage"]}>
+        <div>内容</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("tab", { name: "自动化" }));
+    expect(screen.getByRole("link", { name: "审批规则" })).toBeVisible();
+
+    await user.click(screen.getByRole("tab", { name: "系统与生态" }));
+    expect(screen.queryByText("组织资料")).not.toBeInTheDocument();
+    expect(screen.queryByText("实体审计记录")).not.toBeInTheDocument();
+    expect(screen.queryByText("软件订阅")).not.toBeInTheDocument();
+  });
 });

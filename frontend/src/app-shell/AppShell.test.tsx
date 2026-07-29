@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -21,6 +21,7 @@ function renderShell(route = "/workspace/imports", onLogout?: () => void) {
         capabilities={[
           "audit:read",
           "import:create",
+          "member:manage",
           "product:read",
           "sku:configure",
         ]}
@@ -153,9 +154,27 @@ describe("final ERP AppShell", () => {
     const onLogout = vi.fn();
     renderShell("/workspace/imports", onLogout);
 
-    await user.click(screen.getByRole("button", { name: "账户菜单" }));
+    await user.click(
+      screen.getByRole("button", { name: "账户与组织管理" }),
+    );
     await user.click(screen.getByRole("button", { name: "退出登录" }));
 
     expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it("把组织和资源入口放入账号网关并从系统侧栏移除", async () => {
+    const user = userEvent.setup();
+    renderShell("/workspace/capabilities/system-ecosystem-140");
+
+    await user.click(
+      screen.getByRole("button", { name: "账户与组织管理" }),
+    );
+    const panel = screen.getByRole("dialog", { name: "账户与组织管理" });
+    expect(within(panel).getByRole("link", { name: /组织资料/u })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: /软件订阅/u })).toBeVisible();
+
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).queryByText("组织资料")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("软件订阅")).not.toBeInTheDocument();
   });
 });

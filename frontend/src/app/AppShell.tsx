@@ -26,8 +26,12 @@ import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { cn } from "@/shared/lib/cn";
 import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
+import { resolveAccountManagementSections } from "./accountManagementNavigation";
 import { ERP_DOMAINS } from "./capabilityCatalog";
-import { resolveNavigationItems } from "./navigation";
+import {
+  filterOperationalNavigationGroups,
+  resolveNavigationItems,
+} from "./navigation";
 import { APP_THEME } from "./theme";
 
 type AppShellProps = PropsWithChildren<{
@@ -64,14 +68,29 @@ export function AppShell({
   const [activeDomainId, setActiveDomainId] = useState(routeDomain.id);
   const activeDomain =
     DOMAIN_NAVIGATION.find(({ id }) => id === activeDomainId) ?? routeDomain;
-  const navigationGroups = useMemo(
+  const resolvedNavigationGroups = useMemo(
     () =>
       resolveNavigationItems({
         capabilities,
         productId: productId ?? productIdFromPath(location.pathname),
         routePrefix,
-      }).filter((group) => activeDomain.groups.includes(group.id)),
-    [activeDomain.groups, capabilities, location.pathname, productId, routePrefix],
+      }),
+    [capabilities, location.pathname, productId, routePrefix],
+  );
+  const navigationGroups = useMemo(
+    () =>
+      filterOperationalNavigationGroups(resolvedNavigationGroups).filter(
+        (group) => activeDomain.groups.includes(group.id),
+      ),
+    [activeDomain.groups, resolvedNavigationGroups],
+  );
+  const accountManagementSections = useMemo(
+    () =>
+      resolveAccountManagementSections({
+        capabilities: capabilities ?? [],
+        routePrefix,
+      }),
+    [capabilities, routePrefix],
   );
   const navigationDomains = useMemo(
     () =>
@@ -104,11 +123,13 @@ export function AppShell({
     if (!selectedDomain) {
       return;
     }
-    const firstRoute = resolveNavigationItems({
-      capabilities,
-      productId: productId ?? productIdFromPath(location.pathname),
-      routePrefix,
-    })
+    const firstRoute = filterOperationalNavigationGroups(
+      resolveNavigationItems({
+        capabilities,
+        productId: productId ?? productIdFromPath(location.pathname),
+        routePrefix,
+      }),
+    )
       .filter((group) => selectedDomain.groups.includes(group.id))
       .flatMap((group) => group.items)
       .find((item) => !item.disabled && item.route)?.route;
@@ -138,7 +159,18 @@ export function AppShell({
               domains={DOMAIN_NAVIGATION}
               onSelect={selectDomain}
             />
-            <GlobalActions accountEmail={accountEmail} onLogout={onLogout} />
+            <GlobalActions
+              accountEmail={accountEmail}
+              businessSpaceName={
+                organization?.businessSpaceName ?? "未选择业务空间"
+              }
+              narrowViewport={narrowViewport}
+              onLogout={onLogout}
+              organizationName={
+                organization?.organizationName ?? "未选择组织"
+              }
+              sections={accountManagementSections}
+            />
           </header>
 
           <aside className="gx-sidebar" id="erp-navigation-panel">
