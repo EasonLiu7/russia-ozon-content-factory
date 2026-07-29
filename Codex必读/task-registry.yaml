@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 57,
+  "revision": 58,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T01",
@@ -227,8 +227,9 @@
       "parent_id": "P0-S03",
       "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S03-T01-商品事实证据账本与冲突阻塞设计.md",
       "plan_path": "docs/product/P0-S03-T01-里程碑任务卡.md",
-      "status": "实施中",
-      "status_updated_at": "2026-07-29T16:14:47Z",
+      "acceptance_path": "docs/product/P0-S03-T01-里程碑任务卡.md",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-29T16:44:59Z",
       "status_history": [
         {
           "from": null,
@@ -253,6 +254,18 @@
           "to": "实施中",
           "at": "2026-07-29T16:14:47Z",
           "evidence": "branch:codex/p0-s03-t01; 开始商品事实证据账本与冲突裁决功能开发"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T16:44:58Z",
+          "evidence": "git:477ffe1; 商品事实账本、冲突裁决、事实包API与工作台实现完成"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T16:44:59Z",
+          "evidence": "backend 893 passed and 93 conditional skipped; frontend 281 passed with single worker; lint, mypy, build and governance validator passed"
         }
       ]
     }
