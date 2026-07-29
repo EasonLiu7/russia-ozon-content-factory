@@ -28,9 +28,7 @@ def quote_image_request(
     if not normalized_version:
         raise ValueError("price version is required")
     unit_price = int(
-        (request_price_cny * Decimal(1_000_000)).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
+        (request_price_cny * Decimal(1_000_000)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     )
     return ImagePriceQuote(
         unit_price_microunits=unit_price,

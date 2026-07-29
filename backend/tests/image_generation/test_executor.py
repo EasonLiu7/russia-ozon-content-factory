@@ -91,9 +91,7 @@ class FakeFetcher:
 
 
 @pytest.fixture()
-def queued_job() -> Iterator[
-    tuple[sessionmaker[Session], UUID, UUID, UUID, UUID]
-]:
+def queued_job() -> Iterator[tuple[sessionmaker[Session], UUID, UUID, UUID, UUID]]:
     register_models()
     engine = create_engine("sqlite+pysqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -213,13 +211,16 @@ def test_executor_materializes_all_outputs_and_marks_job_succeeded(
     assert fetcher.urls == ["https://cdn.example.com/result.png"]
     with sessions() as session:
         assert session.get(ImageGenerationJob, job_id).status == "SUCCEEDED"
-        assert len(
-            session.scalars(
-                select(GeneratedImageAsset).where(
-                    GeneratedImageAsset.generation_job_id == job_id
-                )
-            ).all()
-        ) == 2
+        assert (
+            len(
+                session.scalars(
+                    select(GeneratedImageAsset).where(
+                        GeneratedImageAsset.generation_job_id == job_id
+                    )
+                ).all()
+            )
+            == 2
+        )
 
 
 def test_executor_retries_one_transient_failure_then_marks_failed(

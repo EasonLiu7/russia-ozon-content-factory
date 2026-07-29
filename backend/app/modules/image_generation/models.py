@@ -61,10 +61,10 @@ class ImageGenerationJob(Base):
             "image_type IN ('MAIN', 'DETAIL', 'LIFESTYLE', 'SELLING_POINT', 'SIZE', 'SKU')",
             name="ck_image_generation_jobs_type",
         ),
-        CheckConstraint("quantity >= 1 AND quantity <= 20", name="ck_image_generation_jobs_quantity"),
         CheckConstraint(
-            "estimated_cost_microunits > 0", name="ck_image_generation_jobs_cost"
+            "quantity >= 1 AND quantity <= 20", name="ck_image_generation_jobs_quantity"
         ),
+        CheckConstraint("estimated_cost_microunits > 0", name="ck_image_generation_jobs_cost"),
         Index(
             "ix_image_generation_jobs_product_created",
             "account_id",
@@ -113,7 +113,9 @@ class GeneratedImageAsset(Base):
     __table_args__ = (
         UniqueConstraint("account_id", "id", name="uq_generated_image_assets_account_id"),
         UniqueConstraint(
-            "account_id", "generation_job_id", "version",
+            "account_id",
+            "generation_job_id",
+            "version",
             name="uq_generated_image_assets_job_version",
         ),
         ForeignKeyConstraint(
@@ -235,9 +237,7 @@ class ImageAssetPackage(Base):
     )
 
 
-def _reject_frozen_package_mutation(
-    _mapper: object, _connection: object, _target: object
-) -> None:
+def _reject_frozen_package_mutation(_mapper: object, _connection: object, _target: object) -> None:
     raise RuntimeError("frozen image packages are immutable")
 
 

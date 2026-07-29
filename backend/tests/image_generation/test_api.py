@@ -18,6 +18,7 @@ from app.model_registry import register_models
 from app.modules.accounts.models import Account
 from app.modules.accounts.router import get_current_principal
 from app.modules.content.models import ContentPackage
+from app.modules.image_generation.models import GeneratedImageAsset, ImageGenerationJob
 from tests.production.fixtures import make_product
 from tests.tenancy.helpers import install_tenant_override
 
@@ -130,9 +131,7 @@ def test_image_job_api_creates_and_lists_a_costed_job(
     assert created.json()["estimated_cost_microunits"] == 600_000
     assert created.json()["external_call_started"] is False
 
-    listed = image_api_client.get(
-        f"/api/v1/products/{PRODUCT_ID}/image-generation-jobs"
-    )
+    listed = image_api_client.get(f"/api/v1/products/{PRODUCT_ID}/image-generation-jobs")
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [created.json()["id"]]
 
@@ -193,3 +192,120 @@ def test_start_endpoint_fails_closed_until_real_provider_is_enabled(
 
     assert response.status_code == 409
     assert response.json()["code"] == "AI_IMAGE_PROVIDER_DISABLED"
+
+
+def test_batch_api_creates_multiple_costed_jobs_atomically(
+    image_api_client: TestClient,
+) -> None:
+    response = image_api_client.post(
+        f"/api/v1/products/{PRODUCT_ID}/image-generation-jobs/batch",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "batch-1"},
+        json={
+            "items": [
+                {
+                    "content_package_id": str(CONTENT_PACKAGE_ID),
+                    "sku_id": None,
+                    "image_type": "MAIN",
+                    "quantity": 2,
+                    "prompt": "白底主图",
+                    "size": "2048x2048",
+                    "quality": "medium",
+                    "output_format": "png",
+                },
+                {
+                    "content_package_id": str(CONTENT_PACKAGE_ID),
+                    "sku_id": None,
+                    "image_type": "LIFESTYLE",
+                    "quantity": 1,
+                    "prompt": "生活方式场景图",
+                    "size": "1536x1024",
+                    "quality": "medium",
+                    "output_format": "png",
+                },
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["job_count"] == 2
+    assert response.json()["total_quantity"] == 3
+    assert response.json()["estimated_cost_microunits"] == 900_000
+    assert response.json()["external_calls_started"] is False
+
+
+def test_asset_review_and_freeze_produces_immutable_preview_package(
+    image_api_client: TestClient,
+) -> None:
+    factory = image_api_client.app.state.container.session_factory
+    with factory.begin() as session:
+        job = ImageGenerationJob(
+            organization_id=UUID(int=1),
+            account_id=ACCOUNT_ID,
+            source_product_id=PRODUCT_ID,
+            content_package_id=CONTENT_PACKAGE_ID,
+            sku_id=None,
+            image_type="MAIN",
+            quantity=1,
+            prompt="approved product image",
+            prompt_version="image-gpt2-v1",
+            provider_profile="gpt-image-2-official-key",
+            provider_model="gpt-image-2",
+            size="1024x1024",
+            quality="medium",
+            output_format="png",
+            estimated_cost_microunits=300_000,
+            price_currency="CNY",
+            price_version="marketplace-reference-2026-07",
+            status="SUCCEEDED",
+            idempotency_key="asset-job",
+            created_by_account_id=ACCOUNT_ID,
+        )
+        session.add(job)
+        session.flush()
+        asset = GeneratedImageAsset(
+            organization_id=UUID(int=1),
+            account_id=ACCOUNT_ID,
+            generation_job_id=job.id,
+            version=1,
+            object_key="private/generated/test.png",
+            sha256_hex="b" * 64,
+            content_type="image/png",
+            byte_size=1024,
+            width_px=1024,
+            height_px=1024,
+            provider_response_digest="c" * 64,
+            quality_findings_json=[],
+            status="GENERATED",
+            row_version=1,
+        )
+        session.add(asset)
+        session.flush()
+        asset_id = asset.id
+
+    reviewed = image_api_client.post(
+        f"/api/v1/image-assets/{asset_id}/review",
+        headers={"Origin": ORIGIN},
+        json={
+            "decision": "APPROVE",
+            "reason": "人工确认商品事实与画面一致",
+            "expected_row_version": 1,
+        },
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "APPROVED"
+    assert reviewed.json()["quality_passed"] is True
+
+    frozen = image_api_client.post(
+        f"/api/v1/image-assets/{asset_id}/packages",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "freeze-asset-1"},
+    )
+    assert frozen.status_code == 201
+    assert frozen.json()["external_write"] is False
+    assert frozen.json()["payload"]["sha256_hex"] == "b" * 64
+
+    replay = image_api_client.post(
+        f"/api/v1/image-assets/{asset_id}/packages",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "freeze-asset-1"},
+    )
+    assert replay.status_code == 201
+    assert replay.json()["id"] == frozen.json()["id"]

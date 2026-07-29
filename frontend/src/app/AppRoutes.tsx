@@ -68,6 +68,11 @@ const ContentReviewPage = lazy(async () => {
   return { default: module.ContentReviewPage };
 });
 
+const ImageStudioPage = lazy(async () => {
+  const module = await import("@/features/images/ImageStudioPage");
+  return { default: module.ImageStudioPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -256,6 +261,20 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载内容审核工作台…">
                   <ContentReviewPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="content-ai-044" />
+            }
+          >
+            <Route
+              path="content/images"
+              element={
+                <LazyRoute label="正在加载 AI 图片工坊…">
+                  <ImageStudioPage />
                 </LazyRoute>
               }
             />

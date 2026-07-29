@@ -22,7 +22,4 @@ def generated_image_object_key(
         raise InvalidGeneratedImageKey("SHA-256 must be lowercase hexadecimal")
     if output_format != "png":
         raise InvalidGeneratedImageKey("only PNG output is currently supported")
-    return (
-        f"organizations/{organization_id}/generated/images/{job_id}/"
-        f"{sha256_hex}.{output_format}"
-    )
+    return f"organizations/{organization_id}/generated/images/{job_id}/{sha256_hex}.{output_format}"

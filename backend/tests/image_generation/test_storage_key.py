@@ -30,9 +30,7 @@ def test_generated_image_key_is_organization_scoped_and_content_addressed() -> N
         ("a" * 64, "../png"),
     ],
 )
-def test_generated_image_key_rejects_untrusted_segments(
-    digest: str, output_format: str
-) -> None:
+def test_generated_image_key_rejects_untrusted_segments(digest: str, output_format: str) -> None:
     with pytest.raises(InvalidGeneratedImageKey):
         generated_image_object_key(
             organization_id=UUID("10000000-0000-0000-0000-000000000001"),

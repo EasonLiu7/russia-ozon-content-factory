@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from ipaddress import ip_address
 import socket
+from struct import unpack
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -158,9 +159,7 @@ class ImageJobExecutor:
             session.expunge(job)
             return job
 
-    def _generate_with_retry(
-        self, request: ImageGenerationRequest
-    ) -> ImageGenerationResult:
+    def _generate_with_retry(self, request: ImageGenerationRequest) -> ImageGenerationResult:
         last_error: ImageGenerationError | None = None
         for _attempt in range(2):
             try:
@@ -240,6 +239,12 @@ class ImageJobExecutor:
                 return tuple(_asset_view(asset) for asset in existing)
             assets: list[GeneratedImageAsset] = []
             for version, (body, digest, _checksum) in enumerate(materialized, start=1):
+                width_px, height_px = _png_dimensions(body)
+                findings = _quality_findings(
+                    image_type=job.image_type,
+                    width_px=width_px,
+                    height_px=height_px,
+                )
                 asset = GeneratedImageAsset(
                     organization_id=self._organization_id,
                     account_id=account_id,
@@ -254,10 +259,10 @@ class ImageJobExecutor:
                     sha256_hex=digest,
                     content_type="image/png",
                     byte_size=len(body),
-                    width_px=None,
-                    height_px=None,
+                    width_px=width_px,
+                    height_px=height_px,
                     provider_response_digest=digest,
-                    quality_findings_json=[],
+                    quality_findings_json=findings,
                     status="GENERATED",
                     row_version=1,
                 )
@@ -297,9 +302,7 @@ class ImageJobExecutor:
                 job.status = "FAILED"
                 job.failure_code = code
 
-    def _list_assets(
-        self, account_id: UUID, job_id: UUID
-    ) -> tuple[GeneratedImageAssetView, ...]:
+    def _list_assets(self, account_id: UUID, job_id: UUID) -> tuple[GeneratedImageAssetView, ...]:
         with self._sessions() as session:
             assets = session.scalars(
                 select(GeneratedImageAsset)
@@ -326,15 +329,42 @@ def _asset_view(asset: GeneratedImageAsset) -> GeneratedImageAssetView:
     )
 
 
+def _png_dimensions(body: bytes) -> tuple[int, int]:
+    if len(body) < 24 or not body.startswith(PNG_SIGNATURE):
+        raise ImageExecutionError("AI_IMAGE_RESULT_FORMAT_INVALID")
+    width, height = unpack(">II", body[16:24])
+    if width < 1 or height < 1:
+        raise ImageExecutionError("AI_IMAGE_DIMENSIONS_INVALID")
+    return width, height
+
+
+def _quality_findings(*, image_type: str, width_px: int, height_px: int) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    if width_px < 1000 or height_px < 1000:
+        findings.append(
+            {
+                "code": "IMAGE_RESOLUTION_TOO_LOW",
+                "severity": "BLOCKING",
+                "message": "图片长宽均不得低于 1000 像素",
+            }
+        )
+    if image_type == "MAIN" and width_px != height_px:
+        findings.append(
+            {
+                "code": "IMAGE_MAIN_NOT_SQUARE",
+                "severity": "BLOCKING",
+                "message": "主图必须为正方形",
+            }
+        )
+    return findings
+
+
 def _validate_public_https_url(url: str) -> None:
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ImageExecutionError("AI_IMAGE_RESULT_URL_REJECTED")
     try:
-        addresses = {
-            item[4][0]
-            for item in socket.getaddrinfo(parsed.hostname, parsed.port or 443)
-        }
+        addresses = {item[4][0] for item in socket.getaddrinfo(parsed.hostname, parsed.port or 443)}
     except OSError as error:
         raise ImageExecutionError("AI_IMAGE_RESULT_URL_REJECTED") from error
     if not addresses:

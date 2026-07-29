@@ -1875,8 +1875,8 @@
       "groupId": "content-ai-02",
       "groupLabel": "内容资产工厂",
       "label": "AI 图片工坊",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/content-ai-044",
+      "status": "AVAILABLE",
+      "route": "/content/images",
       "positioning": "生产主图、场景图、卖点图、尺寸图等商品视觉资产。",
       "roles": [
         "视觉内容"
@@ -1894,12 +1894,12 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S04",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S04 已实现成本快照、批量任务、受控执行、私有资产、质检审核与冻结图片包"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "真实供应商 API Key、兼容接口地址与生产图片效果复测尚未启用"
       ]
     },
     {
