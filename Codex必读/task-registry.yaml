@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 60,
+  "revision": 61,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
-  "current_main_task_id": "P0-S03-T02",
+  "current_main_task_id": "P0-S03-T03",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -743,8 +743,8 @@
       "id": "P0-S03-T02",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T02-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T17:16:01Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-29T17:22:00Z",
       "status_history": [
         {
           "from": null,
@@ -781,9 +781,48 @@
           "to": "已验证待验收",
           "at": "2026-07-29T17:16:01Z",
           "evidence": "backend 898 passed, 93 skipped; frontend 281 passed; lint/build/ruff/mypy passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T17:22:00Z",
+          "evidence": "git:c99c66ab972fa7305d07524a7e328f1cc411dfd1 pushed, deployed and PUBLIC_ACCEPTANCE_PASS"
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T02-里程碑任务卡.md"
+    },
+    {
+      "id": "P0-S03-T03",
+      "parent_id": "P0-S03",
+      "plan_path": "docs/product/P0-S03-T03-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T17:22:03Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T17:22:01Z",
+          "evidence": "roadmap:P0-S03 milestone delivery"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T17:22:01Z",
+          "evidence": "user:directly develop P0-S03-T01 through T05"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T17:22:02Z",
+          "evidence": "user:authorized milestone continuous delivery"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T17:22:03Z",
+          "evidence": "branch:codex/p0-s03-t03"
+        }
+      ]
     }
   ]
 }
