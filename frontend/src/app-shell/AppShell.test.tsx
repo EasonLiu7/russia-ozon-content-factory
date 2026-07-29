@@ -63,6 +63,21 @@ describe("final ERP AppShell", () => {
     ]);
   });
 
+  it("keeps unfinished global actions disabled and exposes a real read-only help route", () => {
+    renderShell();
+
+    expect(
+      screen.getByRole("button", { name: "全局搜索（规划中）" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "通知（规划中）" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("link", { name: "帮助与路线图" })).toHaveAttribute(
+      "href",
+      "/roadmap",
+    );
+  });
+
   it("keeps one top-container tab stop and supports arrow-key activation", async () => {
     const user = userEvent.setup();
     renderShell();
@@ -102,7 +117,7 @@ describe("final ERP AppShell", () => {
       screen.queryByRole("heading", { name: "市场与选品" }),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("当前路由")).toHaveTextContent(
-      "/workspace/capabilities/product-hub-033",
+      "/workspace/capabilities/source-hub-027",
     );
   });
 

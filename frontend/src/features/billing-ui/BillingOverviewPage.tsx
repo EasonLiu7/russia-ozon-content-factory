@@ -1,5 +1,6 @@
 import { Alert, Button, Card, Col, Row, Statistic, Table, Tabs, Tag, Typography } from "antd";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { getBillingOverview } from "./api";
 
@@ -10,7 +11,16 @@ const labels = {
   original: "原始素材",
 } as const;
 
-export function BillingOverviewPage() {
+type BillingSection = "subscription" | "ai" | "storage";
+
+export function BillingOverviewPage({
+  initialSection = "subscription",
+}: {
+  initialSection?: BillingSection;
+}) {
+  const [activeSection, setActiveSection] =
+    useState<BillingSection>(initialSection);
+  useEffect(() => setActiveSection(initialSection), [initialSection]);
   const overview = useQuery({
     queryFn: getBillingOverview,
     queryKey: ["billing", "overview"],
@@ -57,6 +67,8 @@ export function BillingOverviewPage() {
         </Col>
       </Row>
       <Tabs
+        activeKey={activeSection}
+        onChange={(key) => setActiveSection(key as BillingSection)}
         items={[
           {
             key: "subscription",

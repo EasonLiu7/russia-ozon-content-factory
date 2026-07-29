@@ -1,33 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { installManagementApiFixtures } from "./fixtures/api-fixtures";
-
-const manifest = {
-  schema_version: "1.1",
-  source: {
-    platform: "1688",
-    product_url: "https://detail.1688.com/offer/test-product.html",
-    supplier_product_id: "supplier-test-001",
-    captured_at: "2026-07-27T00:00:00Z",
-  },
-  product: { title_zh: "受控测试商品" },
-  skus: [
-    {
-      attributes: [{ name_zh: "颜色", value_zh: "蓝色" }],
-      asset_client_ids: ["asset-test-1"],
-    },
-  ],
-  assets: [
-    {
-      client_id: "asset-test-1",
-      kind: "product_image",
-      filename: "asset-test.jpg",
-      content_type: "image/jpeg",
-      byte_size: 5,
-      sha256:
-        "d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718",
-    },
-  ],
+import manifest from "./fixtures/valid-import-manifest.json" with {
+  type: "json",
 };
 
 async function login(page: Page) {
@@ -83,7 +58,28 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
     .first();
   await expect(headerCell).toHaveCSS("background-color", "rgb(243, 246, 248)");
   await expect(headerCell).toHaveCSS("color", "rgb(38, 53, 74)");
-  await expect(dataCell).not.toHaveCSS("background-color", "rgb(0, 0, 0)");
+  const normalCellColors = await dataCell.evaluate((element) => {
+    let ancestor: Element | null = element;
+    let backgroundColor = "rgba(0, 0, 0, 0)";
+    while (ancestor) {
+      backgroundColor = getComputedStyle(ancestor).backgroundColor;
+      if (
+        backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        backgroundColor !== "transparent"
+      ) {
+        break;
+      }
+      ancestor = ancestor.parentElement;
+    }
+    return {
+      backgroundColor,
+      color: getComputedStyle(element).color,
+    };
+  });
+  expect(normalCellColors).toEqual({
+    backgroundColor: "rgb(255, 255, 255)",
+    color: "rgb(20, 32, 51)",
+  });
   await dataCell.hover();
   await expect(dataCell).toHaveCSS("background-color", "rgb(255, 244, 239)");
   await page
@@ -230,10 +226,10 @@ test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("heading", { name: "商品认领与标准化" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /标准商品（SPU）/u })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "来源素材与证据" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toBeVisible();
   await expect(page.getByRole("link", { name: "采集任务" })).toHaveCount(0);
-  await expect(page).toHaveURL(/\/capabilities\/product-hub-033$/u);
+  await expect(page).toHaveURL(/\/capabilities\/source-hub-027$/u);
 
   await expect(page.getByLabel("组织上下文")).toHaveAttribute(
     "aria-readonly",

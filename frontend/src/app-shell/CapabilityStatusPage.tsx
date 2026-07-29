@@ -1,4 +1,5 @@
 import { CircleDashed } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { CAPABILITY_CATALOG } from "@/app/capabilityCatalog";
 
@@ -76,7 +77,7 @@ export function CapabilityStatusPage({
           </dd>
         </div>
         <div>
-          <dt>业务对象</dt>
+          <dt>输入业务对象</dt>
           <dd>
             <StringList values={capability.businessObjects} />
           </dd>
@@ -94,9 +95,18 @@ export function CapabilityStatusPage({
           </dd>
         </div>
         <div>
-          <dt>下游</dt>
-          <dd>
+          <dt>输出去向 / 业务对象</dt>
+          <dd className="gx-capability-status__qualified-fact">
+            <p>
+              当前能力目录只登记输出去向；具体输出实体、字段和状态将在该能力进入实施规格时冻结。
+            </p>
             <StringList values={capability.downstream} />
+          </dd>
+        </div>
+        <div>
+          <dt>自动化与人工接管边界</dt>
+          <dd>
+            当前规划页不会执行任何自动化。未来仅允许具备权限校验、幂等、限流、审计和恢复策略的低风险步骤自动运行；验证码、支付、生产批量写入、不可逆操作和例外处理必须由人工确认或接管。
           </dd>
         </div>
         <div>
@@ -113,6 +123,16 @@ export function CapabilityStatusPage({
           <dt>尚未实现的能力</dt>
           <dd>
             <StringList values={capability.missingCapabilities} />
+          </dd>
+        </div>
+        <div>
+          <dt>业务示例与帮助</dt>
+          <dd>
+            <p>
+              规划场景示例：
+              {capability.futureCapabilities[0] ?? "尚未登记具体场景"}
+            </p>
+            <Link to="/roadmap">查看产品路线图与帮助</Link>
           </dd>
         </div>
       </dl>

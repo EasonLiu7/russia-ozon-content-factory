@@ -131,6 +131,7 @@ describe("ImportListPage", () => {
         jsonResponse(
           page([
             item("self-owned-job", "SUCCEEDED", {
+              snapshot_id: "00000000-0000-0000-0000-000000000456",
               source_product_id: "00000000-0000-0000-0000-000000000123",
             }),
           ]),
@@ -145,7 +146,7 @@ describe("ImportListPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "导入自有商品或既有货盘；1688 等外部网站采集请使用独立的采集任务入口。",
+        "当前仅支持导入已按 1688 清单 v1.1 整理、且包含素材文件的自有或合作货盘；网页抓取请进入“采集任务”，通用 Excel/CSV 自有货盘模板仍在规划。",
       ),
     ).toBeInTheDocument();
     expect(
@@ -159,6 +160,7 @@ describe("ImportListPage", () => {
       "SKU",
       "素材",
       "创建时间",
+      "已生成产物",
       "最近更新",
       "异常与恢复",
       "结果与操作",
@@ -170,6 +172,8 @@ describe("ImportListPage", () => {
     expect(
       screen.getByText("来源商品编号：supplier-self-owned-job"),
     ).toBeInTheDocument();
+    expect(screen.getByText("商品 00000000")).toBeInTheDocument();
+    expect(screen.getByText("快照 00000000")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "配置 SKU" })).toHaveAttribute(
       "href",
       "/workspace/products/00000000-0000-0000-0000-000000000123/skus",
@@ -177,6 +181,38 @@ describe("ImportListPage", () => {
     expect(screen.queryByRole("columnheader", { name: "声明数量" })).not.toBeInTheDocument();
     expect(screen.queryByText("资料导入")).not.toBeInTheDocument();
   }, 10_000);
+
+  it("shows null, single and dual API-backed import products without inventing facts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(
+          page([
+            item("none", "QUEUED"),
+            item("snapshot-only", "VALIDATING", {
+              snapshot_id: "11111111-1111-4111-8111-111111111111",
+            }),
+            item("product-only", "SUCCEEDED", {
+              source_product_id: "22222222-2222-4222-8222-222222222222",
+            }),
+            item("dual", "SUCCEEDED", {
+              snapshot_id: "33333333-3333-4333-8333-333333333333",
+              source_product_id: "44444444-4444-4444-8444-444444444444",
+            }),
+          ]),
+        ),
+      ),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText("商品 none")).toBeInTheDocument();
+    expect(screen.getByText("尚未生成")).toBeInTheDocument();
+    expect(screen.getByText("快照 11111111")).toBeInTheDocument();
+    expect(screen.getByText("商品 22222222")).toBeInTheDocument();
+    expect(screen.getByText("快照 33333333")).toBeInTheDocument();
+    expect(screen.getByText("商品 44444444")).toBeInTheDocument();
+  });
 
   it("uses an opaque cursor stack and resets it when the status filter changes", async () => {
     const user = userEvent.setup();
@@ -297,7 +333,7 @@ describe("ImportListPage", () => {
       await screen.findByRole("dialog", { name: "新建自有商品导入" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "开始导入" })).toBeDisabled();
-  });
+  }, 10_000);
 
   it("maps a list 403 to capability denial and hides the create action", async () => {
     vi.stubGlobal(

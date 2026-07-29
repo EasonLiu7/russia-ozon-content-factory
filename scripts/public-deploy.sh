@@ -107,6 +107,7 @@ verify() {
   local candidate="${GIT_SHA:?verify requires GIT_SHA}"
   cd "${APP_ROOT}"
   load_runtime_environment
+  validate_sha "${candidate}"
   PREVIEW_USERNAME="${PREVIEW_USERNAME}" \
   PREVIEW_PASSWORD="${PREVIEW_PASSWORD:-}" \
   OPS_USERNAME="${OPS_USERNAME}" \

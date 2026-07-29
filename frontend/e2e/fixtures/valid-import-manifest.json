@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.1",
+  "source": {
+    "platform": "1688",
+    "product_url": "https://detail.1688.com/offer/16880001.html",
+    "supplier_product_id": "16880001",
+    "captured_at": "2026-07-27T00:00:00Z"
+  },
+  "product": {
+    "title_zh": "受控测试商品"
+  },
+  "skus": [
+    {
+      "attributes": [
+        {
+          "name_zh": "颜色",
+          "value_zh": "蓝色"
+        }
+      ],
+      "asset_client_ids": [
+        "asset-test-1"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "client_id": "asset-test-1",
+      "kind": "product_image",
+      "filename": "asset-test.jpg",
+      "content_type": "image/jpeg",
+      "byte_size": 5,
+      "sha256": "d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718"
+    }
+  ]
+}

@@ -286,6 +286,12 @@ export function ImportUploadDrawer({
       size="large"
     >
       <Space orientation="vertical" size="large" style={{ width: "100%" }}>
+        <Alert
+          description="这里不是网页采集入口。清单和素材只能来自您有权使用的商品资料，文件中不得包含 Cookie、Token、浏览器会话或其他凭据。"
+          showIcon
+          title="当前仅支持 1688 清单 v1.1 授权资料与配套素材"
+          type="info"
+        />
         <MagicCard>
           <Space orientation="vertical" size="small" style={{ width: "100%" }}>
             <Typography.Title level={5}>1. 选择商品清单</Typography.Title>

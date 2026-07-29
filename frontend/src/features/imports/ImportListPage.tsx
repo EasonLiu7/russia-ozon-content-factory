@@ -271,6 +271,42 @@ export function ImportListPage() {
         width: 170,
       },
       {
+        key: "generated_products",
+        render: (_value, row) => {
+          if (!row.source_product_id && !row.snapshot_id) {
+            return (
+              <Typography.Text type="secondary">尚未生成</Typography.Text>
+            );
+          }
+          return (
+            <Space orientation="vertical" size={0}>
+              {row.source_product_id ? (
+                <Typography.Text
+                  copyable={{
+                    text: row.source_product_id,
+                    tooltips: ["复制完整商品编号", "已复制"],
+                  }}
+                >
+                  商品 {row.source_product_id.slice(0, 8)}
+                </Typography.Text>
+              ) : null}
+              {row.snapshot_id ? (
+                <Typography.Text
+                  copyable={{
+                    text: row.snapshot_id,
+                    tooltips: ["复制完整快照编号", "已复制"],
+                  }}
+                >
+                  快照 {row.snapshot_id.slice(0, 8)}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          );
+        },
+        title: "已生成产物",
+        width: 190,
+      },
+      {
         key: "failure",
         render: (_value, row) => {
           if (
@@ -360,7 +396,7 @@ export function ImportListPage() {
         width: 220,
       },
     ],
-    [importsQuery],
+    [importsQuery, organization],
   );
 
   const rows = importsQuery.data?.items ?? [];
@@ -388,7 +424,9 @@ export function ImportListPage() {
         <div>
           <Typography.Title level={2}>自有商品导入</Typography.Title>
           <Typography.Paragraph type="secondary">
-            导入自有商品或既有货盘；1688 等外部网站采集请使用独立的采集任务入口。
+            当前仅支持导入已按 1688 清单 v1.1
+            整理、且包含素材文件的自有或合作货盘；网页抓取请进入“采集任务”，通用
+            Excel/CSV 自有货盘模板仍在规划。
           </Typography.Paragraph>
         </div>
         {capabilityDenied ? null : (

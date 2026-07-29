@@ -8,6 +8,14 @@ export type Correction = { current: string; recommended: string; reason: string 
 export type ProductBoundaryPolicy = { crossSurfaceIsolation: string; internalStaffDefaultAccess: string; supportAccess: string };
 export type ErpProductModel = { schemaVersion: string; containers: readonly ErpContainer[]; domains: readonly ErpDomain[]; roles: readonly string[]; businessFlow: readonly string[]; fulfillmentModes: readonly string[]; productBoundaries: readonly string[]; boundaryPolicy: ProductBoundaryPolicy; corrections: readonly Correction[]; entries: readonly CapabilityCatalogEntry[] };
 
+const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
+  "owned-product-import": "/imports",
+  "system-ecosystem-142": "/settings/organization",
+  "system-ecosystem-147": "/settings/billing/subscription",
+  "system-ecosystem-148": "/settings/billing/ai",
+  "system-ecosystem-149": "/settings/billing/storage",
+};
+
 const nonEmpty = (value: unknown, field: string): value is string[] => {
   if (!Array.isArray(value) || value.length === 0 || value.some((item) => typeof item !== "string" || item.trim() === "")) throw new Error(`${field} 必须是非空字符串数组`);
   return true;
@@ -41,7 +49,7 @@ export function parseCapabilityCatalog(value: unknown): ErpProductModel {
   if (!Array.isArray(model.containers) || model.containers.length !== 9 || !Array.isArray(model.domains) || model.domains.length !== 16 || !Array.isArray(model.entries) || model.entries.length !== 164 || !Array.isArray(model.corrections) || model.corrections.length !== 22) throw new Error("产品模型数量非法");
   const containers = model.containers as ErpContainer[], domains = model.domains as ErpDomain[], entries = model.entries as CapabilityCatalogEntry[];
   if (new Set(containers.map(({ id }) => id)).size !== 9 || new Set(domains.map(({ id }) => id)).size !== 16) throw new Error("容器或领域 ID 必须唯一");
-  const expected = [10,21,20,22,12,28,10,16,25], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
+  const expected = [10,20,21,22,12,28,10,16,25], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
   for (const entry of entries) {
     for (const field of ["id","containerId","containerLabel","domainId","domainLabel","groupId","groupLabel","label","positioning","targetStage"]) if (typeof entry[field as keyof CapabilityCatalogEntry] !== "string" || !(entry[field as keyof CapabilityCatalogEntry] as string).trim()) throw new Error(`字段 ${field} 非法`);
     for (const field of ["roles","businessObjects","futureCapabilities","upstream","downstream","availableFoundation","missingCapabilities"] as const) nonEmpty(entry[field], field);
@@ -50,7 +58,7 @@ export function parseCapabilityCatalog(value: unknown): ErpProductModel {
     const container = containers.find(({ id }) => id === entry.containerId), domain = domains.find(({ id }) => id === entry.domainId);
     if (!container || !domain || domain.containerId !== container.id || container.label !== entry.containerLabel || domain.label !== entry.domainLabel) throw new Error("容器或领域归属不一致");
     if (!["AVAILABLE","CONTEXTUAL","PLANNED"].includes(entry.status)) throw new Error("status 非法");
-    if (entry.status === "AVAILABLE" && entry.route !== "/imports") throw new Error("AVAILABLE 路由非法");
+    if (entry.status === "AVAILABLE" && AVAILABLE_ROUTE_CONTRACT[entry.id] !== entry.route) throw new Error("AVAILABLE 路由非法");
     if (entry.status === "CONTEXTUAL" && entry.route !== null) throw new Error("CONTEXTUAL 路由非法");
     if (entry.status === "PLANNED" && (typeof entry.route !== "string" || !entry.route.startsWith("/workspace/capabilities/"))) throw new Error("PLANNED 路由非法");
     groups.add(`${entry.containerId}:${entry.groupId}`); counts.set(entry.containerId, (counts.get(entry.containerId) ?? 0) + 1);

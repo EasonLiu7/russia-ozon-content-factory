@@ -986,12 +986,12 @@
   },
   {
     "id": "source-hub-027",
-    "containerId": "sourcing",
-    "containerLabel": "选品与货源",
-    "domainId": "source-hub",
-    "domainLabel": "货源中心",
-    "groupId": "source-hub-03",
-    "groupLabel": "货源资产",
+    "containerId": "product-content",
+    "containerLabel": "商品与内容",
+    "domainId": "content-ai",
+    "domainLabel": "内容与 AI",
+    "groupId": "content-ai-02",
+    "groupLabel": "内容资产工厂",
     "label": "来源素材与证据",
     "status": "PLANNED",
     "route": "/workspace/capabilities/source-hub-027",
@@ -1012,7 +1012,7 @@
       "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
     ],
     "downstream": [
-      "货源中心"
+      "内容与 AI"
     ],
     "targetStage": "后续阶段（不代表已实现）",
     "availableFoundation": [
@@ -1069,7 +1069,7 @@
     "label": "自有商品导入",
     "status": "AVAILABLE",
     "route": "/imports",
-    "positioning": "上传清单与素材，经校验、快照、SKU 拆分进入商品治理。",
+    "positioning": "当前上传符合 1688 清单 v1.1 的授权资料与素材，经校验、快照、SKU 拆分进入商品治理；通用 Excel/CSV 自有货盘模板仍在规划。",
     "roles": [
       "商品专员"
     ],
@@ -1079,7 +1079,7 @@
       "SKU"
     ],
     "futureCapabilities": [
-      "查看导入批次、产品/SKU/素材数量、校验错误、版本、创建者和恢复动作。"
+      "查看导入批次、产品/SKU/素材数量、校验错误、版本、创建者和恢复动作；后续扩展通用 Excel/CSV 自有货盘模板。"
     ],
     "upstream": [
       "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
@@ -1092,7 +1092,7 @@
       "P0-S01 已验证的导入、快照、SKU 拆分与审计底座"
     ],
     "missingCapabilities": [
-      "承接当前已经实现的“资料导入/采集任务”页面。"
+      "当前仅承接 1688 清单 v1.1 授权资料导入；网页采集属于独立“采集任务”，通用 Excel/CSV 模板尚未实现。"
     ]
   },
   {
@@ -1179,8 +1179,8 @@
     "groupId": "product-hub-01",
     "groupLabel": "标准商品中台",
     "label": "标准商品（SPU）",
-    "status": "CONTEXTUAL",
-    "route": null,
+    "status": "PLANNED",
+    "route": "/workspace/capabilities/product-hub-032",
     "positioning": "平台无关的企业商品事实主档。",
     "roles": [
       "商品专员"
@@ -5133,8 +5133,8 @@
     "groupId": "system-ecosystem-01",
     "groupLabel": "组织与权限",
     "label": "成员与邀请",
-    "status": "PLANNED",
-    "route": "/workspace/capabilities/system-ecosystem-142",
+    "status": "AVAILABLE",
+    "route": "/settings/organization",
     "positioning": "管理人员加入、停用、恢复和离职移交。",
     "roles": [
       "组织管理员"
@@ -5151,12 +5151,12 @@
     "downstream": [
       "系统与生态"
     ],
-    "targetStage": "后续阶段（不代表已实现）",
+    "targetStage": "P0-S02 已实现成员与邀请基础能力",
     "availableFoundation": [
-      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+      "组织成员列表、邀请创建与撤销、成员停用页面和 API 已验证"
     ],
     "missingCapabilities": [
-      "完整领域数据模型、权限、API、页面与端到端验证"
+      "成员恢复、离职移交、团队数据范围和自定义角色仍为后续能力"
     ]
   },
   {
@@ -5311,8 +5311,8 @@
     "groupId": "system-ecosystem-02",
     "groupLabel": "订阅与资源",
     "label": "软件订阅",
-    "status": "PLANNED",
-    "route": "/workspace/capabilities/system-ecosystem-147",
+    "status": "AVAILABLE",
+    "route": "/settings/billing/subscription",
     "positioning": "光序月费、套餐权益和商业订单。",
     "roles": [
       "所有者",
@@ -5330,12 +5330,12 @@
     "downstream": [
       "系统与生态"
     ],
-    "targetStage": "后续阶段（不代表已实现）",
+    "targetStage": "P0-S02 已实现非生产只读预览",
     "availableFoundation": [
-      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+      "组织隔离的软件订阅状态、方案和价格快照只读页面与 API 已验证"
     ],
     "missingCapabilities": [
-      "与 ERP 经营收入完全分离。"
+      "升级、续费、支付、发票、退款和宽限期均未开放，且必须与 ERP 经营收入分离"
     ]
   },
   {
@@ -5347,8 +5347,8 @@
     "groupId": "system-ecosystem-02",
     "groupLabel": "订阅与资源",
     "label": "AI 资源",
-    "status": "PLANNED",
-    "route": "/workspace/capabilities/system-ecosystem-148",
+    "status": "AVAILABLE",
+    "route": "/settings/billing/ai",
     "positioning": "AI 模型消耗的独立资源账户。",
     "roles": [
       "所有者",
@@ -5366,12 +5366,12 @@
     "downstream": [
       "系统与生态"
     ],
-    "targetStage": "后续阶段（不代表已实现）",
+    "targetStage": "P0-S02 已实现非生产只读预览",
     "availableFoundation": [
-      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+      "组织隔离的 AI 资源余额、流水和价格版本只读页面与 API 已验证"
     ],
     "missingCapabilities": [
-      "不能与软件会员费互相抵扣。"
+      "充值、预算、任务预占、成功结算和失败退回尚未开放，且不能与软件会员费互相抵扣"
     ]
   },
   {
@@ -5383,8 +5383,8 @@
     "groupId": "system-ecosystem-02",
     "groupLabel": "订阅与资源",
     "label": "内容存储",
-    "status": "PLANNED",
-    "route": "/workspace/capabilities/system-ecosystem-149",
+    "status": "AVAILABLE",
+    "route": "/settings/billing/storage",
     "positioning": "图片、视频、文件和导出包的独立存储资源。",
     "roles": [
       "所有者",
@@ -5402,12 +5402,12 @@
     "downstream": [
       "系统与生态"
     ],
-    "targetStage": "后续阶段（不代表已实现）",
+    "targetStage": "P0-S02 已实现非生产只读预览",
     "availableFoundation": [
-      "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+      "组织隔离的 original/generated/frozen/export 存储用量只读页面与 API 已验证"
     ],
     "missingCapabilities": [
-      "达到上限阻止新写入，但保留读取、下载和清理。"
+      "购买扩容、保留期、清理和达到上限后的写入阻断尚未开放"
     ]
   },
   {

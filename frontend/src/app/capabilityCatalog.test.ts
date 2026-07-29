@@ -98,10 +98,30 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(1);
-    expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(160);
-    expect(available.every((capability) => capability.route === "/imports")).toBe(true);
+    expect(available).toHaveLength(5);
+    expect(contextual).toHaveLength(2);
+    expect(planned).toHaveLength(157);
+    expect(
+      available.map(({ id, route }) => ({ id, route })),
+    ).toEqual([
+      { id: "owned-product-import", route: "/imports" },
+      {
+        id: "system-ecosystem-142",
+        route: "/settings/organization",
+      },
+      {
+        id: "system-ecosystem-147",
+        route: "/settings/billing/subscription",
+      },
+      {
+        id: "system-ecosystem-148",
+        route: "/settings/billing/ai",
+      },
+      {
+        id: "system-ecosystem-149",
+        route: "/settings/billing/storage",
+      },
+    ]);
     expect(
       planned.every((capability) =>
         capability.route?.startsWith("/workspace/capabilities/") === true,
@@ -164,16 +184,22 @@ describe("光序 ERP 能力目录", () => {
     }
   });
 
-  it("锁定三个实体上下文入口与两个执行终端的稳定消歧", () => {
+  it("锁定两个已实现的实体上下文入口与两个执行终端的稳定消歧", () => {
     expect(
       CAPABILITY_CATALOG.filter((capability) => capability.status === "CONTEXTUAL").map(
         ({ id, label, route }) => ({ id, label, route }),
       ),
     ).toEqual([
-      { id: "product-hub-032", label: "标准商品（SPU）", route: null },
       { id: "product-hub-034", label: "SKU 制作配置", route: null },
       { id: "system-ecosystem-146", label: "实体审计记录", route: null },
     ]);
+    expect(
+      CAPABILITY_CATALOG.find(({ id }) => id === "product-hub-032"),
+    ).toMatchObject({
+      label: "标准商品（SPU）",
+      status: "PLANNED",
+      route: "/workspace/capabilities/product-hub-032",
+    });
     const terminals = CAPABILITY_CATALOG.filter(({ label }) => label === "执行终端");
     expect(terminals).toHaveLength(2);
     expect(new Set(terminals.map(({ id }) => id)).size).toBe(2);
@@ -198,5 +224,15 @@ describe("光序 ERP 能力目录", () => {
     });
     expect(collectionTasks?.id).not.toBe(imports?.id);
     expect(collectionTasks?.route).not.toBe(imports?.route);
+  });
+
+  it("把来源素材与证据唯一归入商品与内容，而不是货源导航", () => {
+    expect(
+      CAPABILITY_CATALOG.find(({ label }) => label === "来源素材与证据"),
+    ).toMatchObject({
+      containerId: "product-content",
+      domainId: "content-ai",
+      groupId: "content-ai-02",
+    });
   });
 });

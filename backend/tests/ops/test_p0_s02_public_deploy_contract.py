@@ -44,3 +44,14 @@ def test_public_deploy_preserves_the_caller_pinned_sha_over_runtime_env() -> Non
     assert 'export GIT_SHA="${requested_git_sha}"' in source
     assert 'deploy_sha "${requested_rollback_sha}"' in source
     assert 'export GIT_SHA="${requested_rollback_sha}"' in source
+
+
+def test_public_verify_function_validates_its_own_candidate_sha() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+    verify_body = source.split("verify() {", maxsplit=1)[1].split(
+        "\n}\n",
+        maxsplit=1,
+    )[0]
+
+    assert 'local candidate="${GIT_SHA:?verify requires GIT_SHA}"' in verify_body
+    assert 'validate_sha "${candidate}"' in verify_body

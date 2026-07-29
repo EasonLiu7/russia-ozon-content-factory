@@ -45,10 +45,10 @@ afterEach(() => {
 
 describe("RequireCapability", () => {
   it.each([
-    ["imports", []],
-    ["product-skus", ["product:read"]],
-    ["product-skus", ["sku:configure"]],
-    ["accounts-and-permissions", []],
+    ["owned-product-import", []],
+    ["product-hub-034", ["product:read"]],
+    ["product-hub-034", ["sku:configure"]],
+    ["system-ecosystem-142", []],
     ["workbench-001", []],
     ["unknown-route-contract", []],
   ])(
@@ -65,9 +65,10 @@ describe("RequireCapability", () => {
   );
 
   it.each([
-    ["imports", ["import:create"]],
-    ["product-skus", ["product:read", "sku:configure"]],
-    ["accounts-and-permissions", ["member:manage"]],
+    ["owned-product-import", ["import:create"]],
+    ["product-hub-034", ["product:read", "sku:configure"]],
+    ["system-ecosystem-142", ["member:manage"]],
+    ["system-ecosystem-147", []],
   ])(
     "renders %s from the same cached navigation capability contract",
     (navigationItemId, capabilities) => {

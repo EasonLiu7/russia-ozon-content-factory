@@ -24,7 +24,7 @@ const manifestValue = {
   source: {
     platform: "1688",
     product_url: "https://detail.1688.com/offer/123.html",
-    supplier_product_id: "supplier-123",
+    supplier_product_id: "123",
     captured_at: "2026-07-27T00:00:00Z",
   },
   product: { title_zh: "测试商品" },
@@ -114,6 +114,12 @@ describe("ImportUploadDrawer", () => {
     }
 
     render(<Harness />);
+    expect(
+      screen.getByText("当前仅支持 1688 清单 v1.1 授权资料与配套素材"),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/不是网页采集入口.*不得包含 Cookie、Token/u),
+    ).toBeVisible();
     chooseRequiredFiles();
     expect(screen.getByText("manifest.json")).toBeInTheDocument();
     expect(screen.getByText("asset.jpg")).toBeInTheDocument();

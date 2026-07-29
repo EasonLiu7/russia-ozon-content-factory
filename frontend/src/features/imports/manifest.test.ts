@@ -159,6 +159,52 @@ describe("parseManifestCandidate", () => {
     );
   });
 
+  it.each([
+    {
+      platform: "other",
+      product_url: "https://detail.1688.com/offer/123.html",
+      supplier_product_id: "123",
+      captured_at: "2026-07-27T00:00:00Z",
+    },
+    {
+      platform: "1688",
+      product_url: "https://detail.1688.com/offer/test-product.html",
+      supplier_product_id: "123",
+      captured_at: "2026-07-27T00:00:00Z",
+    },
+    {
+      platform: "1688",
+      product_url: "https://detail.1688.com/offer/123.html",
+      supplier_product_id: "supplier-123",
+      captured_at: "2026-07-27T00:00:00Z",
+    },
+    {
+      platform: "1688",
+      product_url: "https://detail.1688.com/offer/123.html",
+      supplier_product_id: "123",
+      captured_at: "not-a-date",
+    },
+  ])("rejects a source outside the current 1688 v1.1 contract: %j", (source) => {
+    expectPreflightError(
+      () => parseManifestCandidate(makeManifest({ source })),
+      "MANIFEST_SOURCE_INVALID",
+    );
+  });
+
+  it("accepts the controlled 1688 URL query/fragment and RFC3339 offset forms", () => {
+    const candidate = makeManifest({
+      source: {
+        platform: "1688",
+        product_url:
+          "https://detail.1688.com/offer/16880001.html?from=test#detail",
+        supplier_product_id: "16880001",
+        captured_at: "2026-07-27T08:00:00.123+08:00",
+      },
+    });
+
+    expect(parseManifestCandidate(candidate)).toBe(candidate);
+  });
+
   it.each(["source", "product", "skus", "assets"] as const)(
     "rejects a missing top-level required field: %s",
     (field) => {

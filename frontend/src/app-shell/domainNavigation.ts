@@ -79,7 +79,7 @@ export function domainForPath(pathname: string): DomainNavigationItem {
   }
   if (
     workspacePath === "/workspace/settings/organization" ||
-    workspacePath === "/workspace/settings/billing"
+    workspacePath.startsWith("/workspace/settings/billing")
   ) {
     return findDomain("system-ecosystem");
   }

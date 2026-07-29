@@ -1,5 +1,6 @@
 import { Bell, CircleHelp, Search } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 export function GlobalActions({
   accountEmail = "owner@example.com",
@@ -26,13 +27,27 @@ export function GlobalActions({
 
   return (
     <div aria-label="账号与全局操作" className="gx-global-actions">
-      <button aria-label="全局搜索" type="button">
+      <button
+        aria-label="全局搜索（规划中）"
+        disabled
+        title="全局搜索（规划中）"
+        type="button"
+      >
         <Search aria-hidden="true" size={18} />
       </button>
-      <button aria-label="帮助中心" type="button">
+      <Link
+        aria-label="帮助与路线图"
+        title="帮助与路线图"
+        to="/roadmap"
+      >
         <CircleHelp aria-hidden="true" size={18} />
-      </button>
-      <button aria-label="通知" type="button">
+      </Link>
+      <button
+        aria-label="通知（规划中）"
+        disabled
+        title="通知（规划中）"
+        type="button"
+      >
         <Bell aria-hidden="true" size={18} />
       </button>
       <div className="gx-account-menu">

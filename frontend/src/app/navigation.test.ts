@@ -15,13 +15,13 @@ describe("ERP navigation", () => {
     expect(new Set(items.map((item) => item.id)).size).toBe(164);
     expect(
       items.filter(({ availability }) => availability === "AVAILABLE"),
-    ).toHaveLength(1);
+    ).toHaveLength(5);
     expect(
       items.filter(({ availability }) => availability === "CONTEXTUAL"),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(
       items.filter(({ availability }) => availability === "PLANNED"),
-    ).toHaveLength(160);
+    ).toHaveLength(157);
     expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
       16,
     );
@@ -110,15 +110,64 @@ describe("ERP navigation", () => {
     });
   });
 
-  it("keeps SPU and entity audit contextual entries out of global navigation", () => {
+  it("routes implemented organization and resource pages from the same catalog contract", () => {
+    const withoutCapabilities = resolveNavigationItems({
+      capabilities: [],
+      routePrefix: "/o/acme/w/global",
+    }).flatMap((group) => group.items);
+    const asOrganizationAdmin = resolveNavigationItems({
+      capabilities: ["member:manage"],
+      routePrefix: "/o/acme/w/global",
+    }).flatMap((group) => group.items);
+
+    expect(
+      withoutCapabilities.find(({ id }) => id === "system-ecosystem-142"),
+    ).toMatchObject({
+      disabled: true,
+      disabledReason: "当前账号能力不足",
+      route: undefined,
+    });
+    expect(
+      asOrganizationAdmin.find(({ id }) => id === "system-ecosystem-142"),
+    ).toMatchObject({
+      disabled: false,
+      route: "/o/acme/w/global/settings/organization",
+    });
+    expect(
+      withoutCapabilities
+        .filter(({ id }) =>
+          [
+            "system-ecosystem-147",
+            "system-ecosystem-148",
+            "system-ecosystem-149",
+          ].includes(id),
+        )
+        .map(({ disabled, route }) => ({ disabled, route })),
+    ).toEqual([
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/subscription",
+      },
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/ai",
+      },
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/storage",
+      },
+    ]);
+  });
+
+  it("keeps unfinished SPU read-only and entity audit contextual", () => {
     const items = resolveNavigationItems({
       capabilities: ["audit:read", "product:read"],
     }).flatMap((group) => group.items);
 
     expect(items.find(({ id }) => id === "product-hub-032")).toMatchObject({
-      disabled: true,
-      disabledReason: "需要商品上下文",
-      route: undefined,
+      availability: "PLANNED",
+      disabled: false,
+      route: "/workspace/capabilities/product-hub-032",
     });
     expect(items.find(({ id }) => id === "system-ecosystem-146")).toMatchObject({
       disabled: true,

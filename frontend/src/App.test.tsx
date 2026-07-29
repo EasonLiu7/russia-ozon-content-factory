@@ -277,4 +277,37 @@ describe("App", () => {
     ).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+
+  it("renders a planned capability through the protected shell without business requests or fake global actions", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser([]))
+        : Response.json({ code: "UNEXPECTED_BUSINESS_REQUEST" }, { status: 500 }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp(
+      "/o/guangxu-internal/w/ru-ozon/capabilities/orders-after-sales-074",
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "订单中心" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "全局搜索（规划中）" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "通知（规划中）" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("link", { name: "帮助与路线图" })).toHaveAttribute(
+      "href",
+      "/roadmap",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
 });

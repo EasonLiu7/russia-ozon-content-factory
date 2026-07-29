@@ -99,23 +99,31 @@ const NAVIGATION_ACCESS: Readonly<
   "owned-product-import": {
     requiredCapabilities: ["import:create"],
   },
-  "product-hub-032": {
-    requiredCapabilities: [],
-    contextKind: "PRODUCT",
-  },
   "product-hub-034": {
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",
+  },
+  "system-ecosystem-142": {
+    requiredCapabilities: ["member:manage"],
   },
   "system-ecosystem-146": {
     requiredCapabilities: ["audit:read"],
     contextKind: "ENTITY",
   },
+  "system-ecosystem-147": {
+    requiredCapabilities: [],
+  },
+  "system-ecosystem-148": {
+    requiredCapabilities: [],
+  },
+  "system-ecosystem-149": {
+    requiredCapabilities: [],
+  },
 };
 
 function catalogRoute(entry: CapabilityCatalogEntry): string | undefined {
-  if (entry.status === "AVAILABLE" && entry.route === "/imports") {
-    return IMPORTS_ROUTE;
+  if (entry.status === "AVAILABLE" && entry.route) {
+    return `/workspace${entry.route}`;
   }
   if (entry.status === "PLANNED") {
     return `/workspace/capabilities/${entry.id}`;
@@ -181,6 +189,12 @@ function hasRequiredCapabilities(
   );
 }
 
+function withRoutePrefix(route: string, routePrefix: string) {
+  return route.startsWith("/workspace")
+    ? `${routePrefix}${route.slice("/workspace".length)}`
+    : route;
+}
+
 export function resolveNavigationItems(
   context: NavigationContext,
 ): ResolvedNavigationGroup[] {
@@ -203,15 +217,6 @@ export function resolveNavigationItems(
           ...item,
           disabled: true,
           disabledReason: "当前账号能力不足",
-          route: undefined,
-        };
-      }
-
-      if (item.id === "product-hub-032") {
-        return {
-          ...item,
-          disabled: true,
-          disabledReason: "需要商品上下文",
           route: undefined,
         };
       }
@@ -243,11 +248,11 @@ export function resolveNavigationItems(
         };
       }
 
-      if (item.id === "owned-product-import") {
+      if (item.availability === "AVAILABLE" && item.route) {
         return {
           ...item,
           disabled: false,
-          route: `${routePrefix}/imports`,
+          route: withRoutePrefix(item.route, routePrefix),
         };
       }
 

@@ -121,7 +121,11 @@ export function AppRoutes() {
             </OrganizationProvider>
           }
         >
-          <Route element={<RequireCapability navigationItemId="imports" />}>
+          <Route
+            element={
+              <RequireCapability navigationItemId="owned-product-import" />
+            }
+          >
             <Route
               path="imports"
               element={
@@ -133,7 +137,7 @@ export function AppRoutes() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="product-skus" />
+              <RequireCapability navigationItemId="product-hub-034" />
             }
           >
             <Route
@@ -151,7 +155,7 @@ export function AppRoutes() {
           />
           <Route
             element={
-              <RequireCapability navigationItemId="accounts-and-permissions" />
+              <RequireCapability navigationItemId="system-ecosystem-142" />
             }
           >
             <Route
@@ -164,13 +168,55 @@ export function AppRoutes() {
             />
           </Route>
           <Route
-            path="settings/billing"
             element={
-              <LazyRoute label="正在加载会员与资源中心…">
-                <BillingOverviewPage />
-              </LazyRoute>
+              <RequireCapability navigationItemId="system-ecosystem-147" />
             }
-          />
+          >
+            <Route
+              path="settings/billing"
+              element={
+                <LazyRoute label="正在加载会员与资源中心…">
+                  <BillingOverviewPage initialSection="subscription" />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="settings/billing/subscription"
+              element={
+                <LazyRoute label="正在加载软件订阅…">
+                  <BillingOverviewPage initialSection="subscription" />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-148" />
+            }
+          >
+            <Route
+              path="settings/billing/ai"
+              element={
+                <LazyRoute label="正在加载 AI 资源…">
+                  <BillingOverviewPage initialSection="ai" />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-149" />
+            }
+          >
+            <Route
+              path="settings/billing/storage"
+              element={
+                <LazyRoute label="正在加载内容存储…">
+                  <BillingOverviewPage initialSection="storage" />
+                </LazyRoute>
+              }
+            />
+          </Route>
         </Route>
       </Route>
       <Route
