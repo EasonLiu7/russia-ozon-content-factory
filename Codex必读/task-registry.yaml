@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 49,
+  "revision": 50,
   "current_stage_id": "P0-S02",
-  "current_main_task_id": "P0-S02-T01",
+  "current_main_task_id": "P0-S02-T03",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -166,8 +166,8 @@
       "parent_id": "P0-S02",
       "plan_path": "docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md",
       "acceptance_path": "docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T10:47:09Z",
+      "status": "已阻塞",
+      "status_updated_at": "2026-07-29T11:15:36Z",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-27T20:29:06Z", "evidence": "user:正式登记并设计 P0-S02；从已冻结标签 P0-S01 建立 codex/p0-s02，设计范围先承接事实证据化与俄语文本，不进入图片生成、Ozon 写入或多店铺" },
         { "from": "草拟中", "to": "待批准", "at": "2026-07-28T11:21:07Z", "evidence": "user:批准 P0-S02 书面规格；plan:docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md" },
@@ -176,7 +176,8 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-28T19:20:30Z", "evidence": "git:19bc7ce1866218766b54823df9137567e22ff599; WP01-WP05 implementation complete; Hostinger public candidate deployed" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-28T19:21:00Z", "evidence": "acceptance:docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md; backend 880 passed; frontend 220 passed; public Chromium 2 passed; HTTPS, DNS, firewall, backup/restore, PostgreSQL tenant isolation and image rollback verified" },
         { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-28T20:36:19Z", "previous_status": "已验证待验收", "evidence": "user:验收期指出导航业务定位、自有资料导入归属及数据表视觉不符合真实跨境 ERP 使用场景；批准完整功能框架基线并要求先完成 P0-S02-T02 纠偏" },
-        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-29T10:47:09Z", "evidence": "user:验收通过 P0-S02-T02 四项验收修正；纠偏任务闭环，T01 按 previous_status 恢复并重新开放总体验收" }
+        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-29T10:47:09Z", "evidence": "user:验收通过 P0-S02-T02 四项验收修正；纠偏任务闭环，T01 按 previous_status 恢复并重新开放总体验收" },
+        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-29T11:15:36Z", "previous_status": "已验证待验收", "evidence": "user:采用账户、组织与订阅入口分层方案；T01 总体验收暂停，新增 P0-S02-T03 完成导航信息架构纠偏" }
       ]
     },
     {
@@ -196,6 +197,18 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-29T06:32:00Z", "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; WP01-WP04 implementation complete; independent code and deployment reviews found no Critical or Important findings" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T06:33:00Z", "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; frontend 260 passed; backend 883 passed and 93 skipped; Chromium 4 passed; PUBLIC_ACCEPTANCE_PASS; Hostinger containers healthy; acceptance:docs/acceptance/P0-S02-T02-完整功能框架与管理端导航纠偏验证记录.md" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-29T10:47:09Z", "evidence": "user:验收通过；官网宽屏、侧栏固定、多平台预留与入口级图标四项验收修正已在公网候选 b7613f738502376a654319c5b0bc4b92d99924c5 检查通过" }
+      ]
+    },
+    {
+      "id": "P0-S02-T03",
+      "parent_id": "P0-S02",
+      "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S02-T03-账户组织与订阅入口分层设计.md",
+      "status": "草拟中",
+      "status_updated_at": "2026-07-29T11:15:36Z",
+      "corrective_of": "P0-S02-T01",
+      "blocks_acceptance_of": "P0-S02-T01",
+      "status_history": [
+        { "from": null, "to": "草拟中", "at": "2026-07-29T11:15:36Z", "evidence": "user:采用混合分层方案；右上角承载账户、组织与订阅管理网关，左侧保留 ERP 作业入口，审批和实体入口回归各自业务上下文" }
       ]
     }
   ]
