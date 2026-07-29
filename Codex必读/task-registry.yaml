@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "revision": 55,
-  "current_stage_id": "P0-S02",
-  "current_main_task_id": "P0-S02-T01",
+  "revision": 56,
+  "current_stage_id": "P0-S03",
+  "current_main_task_id": "P0-S03-T01",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -219,6 +219,21 @@
         { "from": "实施中", "to": "已实施待验证", "at": "2026-07-29T12:15:00Z", "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; WP01-WP05 implementation and browser acceptance coverage complete" },
         { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T12:16:00Z", "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; frontend 275 passed; lint and build passed; desktop and narrow Chrome 7 passed; acceptance:docs/acceptance/P0-S02-T03-账户组织与订阅入口分层验证记录.md" },
         { "from": "已验证待验收", "to": "已验收", "at": "2026-07-29T12:41:06Z", "evidence": "user:验收通过；确认账户管理网关、作业侧栏分层、审批与实体能力归属和响应式交互符合预期" }
+      ]
+    },
+    {
+      "id": "P0-S03-T01",
+      "parent_id": "P0-S03",
+      "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S03-T01-商品事实证据账本与冲突阻塞设计.md",
+      "status": "草拟中",
+      "status_updated_at": "2026-07-29T13:55:18Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T13:55:18Z",
+          "evidence": "user:批准完成 PR #3 最终集成、冻结 P0-S02 并登记下一阶段；仅创建 P0-S03 与首个主任务草拟入口，不提前实施新功能"
+        }
       ]
     }
   ]
