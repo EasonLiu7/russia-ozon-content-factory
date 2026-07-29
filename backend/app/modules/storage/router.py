@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, Header, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.core.security import AuthenticatedPrincipal
-from app.modules.accounts.router import ApiError, get_database_session, require_capability
+from app.modules.accounts.router import ApiError, get_database_session
 from app.modules.audit.service import AuditService
 from app.modules.storage.repository import UploadBatchRepository
 from app.modules.storage.s3 import StorageUnavailable
@@ -26,6 +25,11 @@ from app.modules.storage.service import (
     UploadItemNotFound,
     UploadLifecycleUnavailable,
 )
+from app.modules.tenancy.dependencies import (
+    require_tenant_capability,
+    require_tenant_context,
+)
+from app.modules.tenancy.service import TenantContext
 
 
 storage_router = APIRouter()
@@ -95,12 +99,14 @@ def storage_validation_api_error(
 def get_upload_batch_service(
     request: Request,
     session: Annotated[Session, Depends(get_database_session)],
+    context: Annotated[TenantContext, Depends(require_tenant_context)],
 ) -> UploadBatchService:
     return UploadBatchService(
         session=session,
         repository=UploadBatchRepository(session),
         storage=request.app.state.container.object_storage,
         audit_service=AuditService(),
+        organization_id=context.organization_id,
         presign_seconds=request.app.state.container.settings.s3_presign_seconds,
     )
 
@@ -135,8 +141,8 @@ def _raise_domain_api_error(error: Exception) -> NoReturn:
 def create_upload_batch(
     payload: CreateUploadBatchRequest,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[UploadBatchService, Depends(get_upload_batch_service)],
     idempotency_key: Annotated[
@@ -151,7 +157,7 @@ def create_upload_batch(
 ) -> CreateUploadBatchResponse:
     try:
         return service.create(
-            account_id=principal.account_id,
+            account_id=context.account_id,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
             request=payload,
@@ -167,13 +173,13 @@ def create_upload_batch(
 )
 def get_upload_batch(
     batch_id: UUID,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[UploadBatchService, Depends(get_upload_batch_service)],
 ) -> CreateUploadBatchResponse:
     try:
-        return service.get_batch(account_id=principal.account_id, batch_id=batch_id)
+        return service.get_batch(account_id=context.account_id, batch_id=batch_id)
     except Exception as error:
         _raise_domain_api_error(error)
 
@@ -187,14 +193,14 @@ def refresh_upload_batch(
     batch_id: UUID,
     payload: RefreshUploadBatchRequest,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[UploadBatchService, Depends(get_upload_batch_service)],
 ) -> CreateUploadBatchResponse:
     try:
         return service.refresh(
-            account_id=principal.account_id,
+            account_id=context.account_id,
             batch_id=batch_id,
             client_ids=payload.client_ids,
             request_id=request.state.request_id,
@@ -212,14 +218,14 @@ def confirm_upload_batch(
     batch_id: UUID,
     payload: ConfirmUploadBatchRequest,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:confirm"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:confirm"))
     ],
     service: Annotated[UploadBatchService, Depends(get_upload_batch_service)],
 ) -> CreateUploadBatchResponse | JSONResponse:
     try:
         response = service.confirm(
-            account_id=principal.account_id,
+            account_id=context.account_id,
             batch_id=batch_id,
             client_ids=payload.client_ids,
             request_id=request.state.request_id,

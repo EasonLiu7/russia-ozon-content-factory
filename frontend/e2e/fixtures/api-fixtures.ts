@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 
 const ZERO_QUANTITIES = {
   main: 0,
@@ -51,6 +51,19 @@ function fulfillJson(route: Route, body: unknown, status = 200) {
   });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function requestJson(request: Request): Record<string, unknown> | null {
+  try {
+    const body = request.postDataJSON() as unknown;
+    return isRecord(body) ? body : null;
+  } catch {
+    return null;
+  }
+}
+
 function productionResult(sku: SafeSku) {
   return {
     version: sku.version,
@@ -72,6 +85,8 @@ export async function installManagementApiFixtures(
   let listRequests = 0;
   let bluePatchCount = 0;
   const unexpectedRequests: string[] = [];
+  const organizationId = "00000000-0000-0000-0000-000000000701";
+  const businessSpaceId = "00000000-0000-0000-0000-000000000801";
   const skus: SafeSku[] = [
     {
       sku_id: "00000000-0000-0000-0000-000000000101",
@@ -129,15 +144,52 @@ export async function installManagementApiFixtures(
     if (pathname === "/api/v1/auth/me" && method === "GET") {
       await fulfillJson(route, {
         account_id: "00000000-0000-0000-0000-000000000001",
+        default_organization_id: organizationId,
         email: "operator@example.test",
         roles: ["operator"],
         capabilities: [
           "import:create",
+          "member:manage",
           "product:read",
           "sku:configure",
           "audit:read",
         ],
+        organizations: [
+          {
+            id: organizationId,
+            name: "受控测试组织",
+            slug: "controlled-org",
+            role: "operator",
+            capabilities: [
+              "import:create",
+              "member:manage",
+              "product:read",
+              "sku:configure",
+              "audit:read",
+            ],
+            business_spaces: [
+              {
+                id: businessSpaceId,
+                name: "俄罗斯 / Ozon",
+                slug: "russia-ozon",
+                platform_code: "ozon",
+              },
+            ],
+          },
+        ],
       });
+      return;
+    }
+    if (
+      request.headers()["x-organization-id"] !== organizationId ||
+      request.headers()["x-business-space-id"] !== businessSpaceId
+    ) {
+      unexpectedRequests.push(`${method} ${pathname} missing tenant headers`);
+      await fulfillJson(
+        route,
+        { code: "TEST_TENANT_HEADER_MISSING", message: "测试租户请求头缺失" },
+        400,
+      );
       return;
     }
     if (pathname === "/api/v1/imports" && method === "GET") {
@@ -147,7 +199,7 @@ export async function installManagementApiFixtures(
             {
               id: "00000000-0000-0000-0000-000000000202",
               status: options.initialImportStatus,
-              supplier_product_id: "supplier-polling-test",
+              supplier_product_id: "16880002",
               title_zh: "轮询状态测试商品",
               declared_asset_count: 1,
               declared_sku_count: 1,
@@ -168,7 +220,7 @@ export async function installManagementApiFixtures(
               {
                 id: "00000000-0000-0000-0000-000000000201",
                 status: "SUCCEEDED",
-                supplier_product_id: "supplier-test-001",
+                supplier_product_id: "16880001",
                 title_zh: "受控测试商品",
                 declared_asset_count: 1,
                 declared_sku_count: 2,
@@ -192,6 +244,21 @@ export async function installManagementApiFixtures(
       pathname === "/api/v1/storage/upload-batches" &&
       method === "POST"
     ) {
+      const body = requestJson(request);
+      if (body?.supplier_product_id !== "16880001") {
+        unexpectedRequests.push(
+          "POST /api/v1/storage/upload-batches source contract mismatch",
+        );
+        await fulfillJson(
+          route,
+          {
+            code: "TEST_SOURCE_CONTRACT_MISMATCH",
+            message: "测试来源契约不匹配",
+          },
+          422,
+        );
+        return;
+      }
       await fulfillJson(route, {
         batch_id: "00000000-0000-0000-0000-000000000501",
         snapshot_id: "00000000-0000-0000-0000-000000000301",
@@ -235,6 +302,31 @@ export async function installManagementApiFixtures(
       return;
     }
     if (pathname === "/api/v1/imports" && method === "POST") {
+      const body = requestJson(request);
+      const manifestBody = isRecord(body?.manifest) ? body.manifest : null;
+      const source = isRecord(manifestBody?.source)
+        ? manifestBody.source
+        : null;
+      if (
+        body?.upload_batch_id !==
+          "00000000-0000-0000-0000-000000000501" ||
+        source?.platform !== "1688" ||
+        source?.product_url !==
+          "https://detail.1688.com/offer/16880001.html" ||
+        source?.supplier_product_id !== "16880001" ||
+        source?.captured_at !== "2026-07-27T00:00:00Z"
+      ) {
+        unexpectedRequests.push("POST /api/v1/imports source contract mismatch");
+        await fulfillJson(
+          route,
+          {
+            code: "TEST_SOURCE_CONTRACT_MISMATCH",
+            message: "测试来源契约不匹配",
+          },
+          422,
+        );
+        return;
+      }
       importCreated = true;
       await fulfillJson(route, {
         id: "00000000-0000-0000-0000-000000000201",

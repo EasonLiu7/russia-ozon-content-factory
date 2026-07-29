@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "antd";
 import type { PropsWithChildren } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useParams } from "react-router-dom";
 
 import type { AuthenticatedUser } from "@/features/auth/types";
 
@@ -18,13 +18,18 @@ export function RequireCapability({
 }: RequireCapabilityProps) {
   const queryClient = useQueryClient();
   const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+  const { organizationSlug } = useParams();
+  const capabilities =
+    session?.organizations?.find((item) => item.slug === organizationSlug)
+      ?.capabilities ?? session?.capabilities;
   const navigationItem = getNavigationItemById(navigationItemId);
+  const requiredCapabilities = navigationItem?.requiredCapabilities;
   const canAccess =
     session !== undefined &&
-    navigationItem !== undefined &&
-    navigationItem.availability !== "PLANNED" &&
-    navigationItem.requiredCapabilities.every((capability) =>
-      session?.capabilities.includes(capability),
+    navigationItem?.availability !== "PLANNED" &&
+    requiredCapabilities !== undefined &&
+    requiredCapabilities.every((capability) =>
+      capabilities?.includes(capability),
     );
 
   if (!canAccess) {

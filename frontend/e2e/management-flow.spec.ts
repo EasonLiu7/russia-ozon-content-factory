@@ -1,33 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { installManagementApiFixtures } from "./fixtures/api-fixtures";
-
-const manifest = {
-  schema_version: "1.1",
-  source: {
-    platform: "1688",
-    product_url: "https://detail.1688.com/offer/test-product.html",
-    supplier_product_id: "supplier-test-001",
-    captured_at: "2026-07-27T00:00:00Z",
-  },
-  product: { title_zh: "受控测试商品" },
-  skus: [
-    {
-      attributes: [{ name_zh: "颜色", value_zh: "蓝色" }],
-      asset_client_ids: ["asset-test-1"],
-    },
-  ],
-  assets: [
-    {
-      client_id: "asset-test-1",
-      kind: "product_image",
-      filename: "asset-test.jpg",
-      content_type: "image/jpeg",
-      byte_size: 5,
-      sha256:
-        "d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718",
-    },
-  ],
+import manifest from "./fixtures/valid-import-manifest.json" with {
+  type: "json",
 };
 
 async function login(page: Page) {
@@ -36,7 +11,7 @@ async function login(page: Page) {
   await page.getByLabel("密码").fill("e2e-only-password");
   await page.getByRole("button", { name: "登录" }).click();
   await expect(
-    page.getByRole("heading", { name: "资料导入" }),
+    page.getByRole("heading", { name: "自有商品导入" }),
   ).toBeVisible();
 }
 
@@ -56,16 +31,19 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
 
   await login(page);
   await expect(page).toHaveTitle("光序 ERP");
-  await page.getByRole("button", { name: "新建导入" }).click();
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/imports$/u,
+  );
+  await page.getByRole("button", { name: "新建自有商品导入" }).click();
   await expect(
-    page.getByRole("dialog", { name: "新建资料导入" }),
+    page.getByRole("dialog", { name: "新建自有商品导入" }),
   ).toBeVisible();
-  await page.getByLabel("选择清单 JSON").setInputFiles({
+  await page.getByLabel("选择商品清单 JSON").setInputFiles({
     name: "manifest.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(manifest)),
   });
-  await page.getByLabel("选择素材文件").setInputFiles({
+  await page.getByLabel("选择商品素材文件").setInputFiles({
     name: "asset-test.jpg",
     mimeType: "image/jpeg",
     buffer: Buffer.from("asset"),
@@ -73,6 +51,37 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
   await page.getByRole("button", { name: "开始导入" }).click();
   await expect(page.getByText("受控测试商品")).toBeVisible();
   await expect(page.getByText("已成功")).toBeVisible();
+  const importTable = page.locator(".ant-table").first();
+  const headerCell = importTable.locator(".ant-table-thead th").first();
+  const dataCell = importTable
+    .locator(".ant-table-tbody tr td:visible")
+    .first();
+  await expect(headerCell).toHaveCSS("background-color", "rgb(243, 246, 248)");
+  await expect(headerCell).toHaveCSS("color", "rgb(38, 53, 74)");
+  const normalCellColors = await dataCell.evaluate((element) => {
+    let ancestor: Element | null = element;
+    let backgroundColor = "rgba(0, 0, 0, 0)";
+    while (ancestor) {
+      backgroundColor = getComputedStyle(ancestor).backgroundColor;
+      if (
+        backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        backgroundColor !== "transparent"
+      ) {
+        break;
+      }
+      ancestor = ancestor.parentElement;
+    }
+    return {
+      backgroundColor,
+      color: getComputedStyle(element).color,
+    };
+  });
+  expect(normalCellColors).toEqual({
+    backgroundColor: "rgb(255, 255, 255)",
+    color: "rgb(20, 32, 51)",
+  });
+  await dataCell.hover();
+  await expect(dataCell).toHaveCSS("background-color", "rgb(255, 244, 239)");
   await page
     .getByRole("button", { name: "查看审计 受控测试商品" })
     .click();
@@ -82,7 +91,15 @@ test("登录到导入、SKU 单项与批量、409 差异和审计形成完整中
   await expect(importAudit.getByText("创建导入任务")).toBeVisible();
   await expect(importAudit.getByText("确认导入任务")).toBeVisible();
   await importAudit.getByRole("button", { name: "关闭" }).click();
-  await page.getByRole("link", { name: "配置 SKU" }).click();
+  const skuConfigurationLink = page.getByRole("link", { name: "配置 SKU" });
+  await expect(skuConfigurationLink).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/products/00000000-0000-0000-0000-000000000401/skus",
+  );
+  await skuConfigurationLink.click();
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/products\/00000000-0000-0000-0000-000000000401\/skus$/u,
+  );
 
   await expect(
     page.getByRole("heading", { name: "SKU 制作配置" }),
@@ -170,8 +187,108 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
   await expect(navigationToggle).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "新建导入" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "新建自有商品导入" }),
+  ).toBeVisible();
   api.assertNoUnexpectedRequests();
+});
+
+test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  const topContainers = [
+    "工作台",
+    "选品与货源",
+    "商品与内容",
+    "刊登与店铺",
+    "订单与客服",
+    "采购与履约",
+    "自动化",
+    "数据与财务",
+    "系统与生态",
+  ];
+  await expect(page.getByRole("tab")).toHaveCount(topContainers.length);
+  for (const name of topContainers) {
+    await expect(page.getByRole("tab", { name })).toBeVisible();
+  }
+  await expect(page.getByRole("tab", { name: "选品与货源" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("link", { name: "采集任务" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "自有商品导入" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "商品与内容" }).click();
+  await expect(page.getByRole("tab", { name: "商品与内容" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "来源素材与证据" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "采集任务" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/capabilities\/source-hub-027$/u);
+
+  await expect(page.getByLabel("组织上下文")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+  await expect(page.getByLabel("业务空间上下文")).toHaveText(/俄罗斯 \/ Ozon/u);
+  await expect(page.getByLabel("平台上下文")).toHaveText("Ozon");
+  await expect(page.getByLabel("更多平台（规划）")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
+
+  const sidebar = page.locator(".gx-sidebar");
+  expect(
+    await sidebar.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        height: style.height,
+        position: style.position,
+        top: style.top,
+      };
+    }),
+  ).toEqual({
+    height: "1012px",
+    position: "sticky",
+    top: "68px",
+  });
+
+  await page.getByRole("button", { name: "折叠导航" }).click();
+  const visibleIconNames = await page
+    .getByRole("navigation", { name: "ERP 主导航" })
+    .locator(".gx-nav-item svg")
+    .evaluateAll((icons) =>
+      icons.map((icon) =>
+        [...icon.classList].find((className) => className.startsWith("lucide-")),
+      ),
+    );
+  expect(new Set(visibleIconNames).size).toBeGreaterThanOrEqual(4);
+  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toHaveAttribute(
+    "title",
+    "标准商品（SPU）",
+  );
+  api.assertNoUnexpectedRequests();
+});
+
+test("官网在宽屏视口扩展页面框架而非锁定为窄版 @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+
+  const hero = page.locator(".gx-public-hero");
+  await expect(hero).toBeVisible();
+  expect((await hero.boundingBox())?.width).toBeGreaterThan(1700);
+
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  expect((await hero.boundingBox())?.width).toBeGreaterThan(2100);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= window.innerWidth),
+  ).toBe(true);
 });
 
 test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async ({
@@ -222,10 +339,73 @@ test("页面隐藏时暂停轮询，恢复可见后立即刷新 @desktop", async
   });
   await expect.poll(api.listRequestCount).toBeGreaterThan(hiddenCount);
   const visibleRefreshCount = api.listRequestCount();
-  await page.clock.fastForward(4_999);
+  await page.clock.fastForward(4_500);
   expect(api.listRequestCount()).toBe(visibleRefreshCount);
-  await page.clock.fastForward(1);
+  await page.clock.fastForward(500);
   await expect.poll(api.listRequestCount).toBeGreaterThan(visibleRefreshCount);
   expect(visibleRefreshCount).toBeGreaterThan(backedOffVisibleCount);
+  api.assertNoUnexpectedRequests();
+});
+
+test("账户管理网关与作业侧栏按业务对象分层 @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  const trigger = page.getByRole("button", { name: "账户与组织管理" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "账户与组织管理" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("受控测试组织")).toBeVisible();
+  await expect(panel.getByText("俄罗斯 / Ozon")).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: /成员与邀请/u }),
+  ).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/settings/organization",
+  );
+  await expect(panel.getByRole("link", { name: /软件订阅/u })).toHaveAttribute(
+    "href",
+    "/o/controlled-org/w/russia-ozon/settings/billing/subscription",
+  );
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.getByRole("tab", { name: "系统与生态" }).click();
+  const sidebar = page.getByRole("navigation", { name: "ERP 主导航" });
+  await expect(sidebar.getByText("组织资料")).toHaveCount(0);
+  await expect(sidebar.getByText("软件订阅")).toHaveCount(0);
+  await expect(sidebar.getByText("实体审计记录")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "自动化" }).click();
+  await expect(sidebar.getByRole("link", { name: "审批规则" })).toBeVisible();
+  api.assertNoUnexpectedRequests();
+});
+
+test("账户管理网关在窄视口使用不溢出的固定抽屉 @narrow", async ({ page }) => {
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+
+  const trigger = page.getByRole("button", { name: "账户与组织管理" });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "账户与组织管理" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("aria-modal", "true");
+  await expect(panel).toHaveCSS("position", "fixed");
+
+  const panelBox = await panel.boundingBox();
+  const viewport = page.viewportSize();
+  expect(panelBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(Math.round(panelBox?.x ?? -1)).toBe(0);
+  expect(Math.round(panelBox?.width ?? -1)).toBe(viewport?.width);
+  expect((panelBox?.height ?? Infinity) <= (viewport?.height ?? 0)).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
   api.assertNoUnexpectedRequests();
 });

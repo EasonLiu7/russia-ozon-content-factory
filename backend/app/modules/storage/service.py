@@ -39,6 +39,7 @@ from app.modules.storage.types import (
     StoredObjectMetadata,
     original_object_key,
 )
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 
 
 ALLOWED_ITEM_TRANSITIONS = {
@@ -179,6 +180,7 @@ class UploadBatchService:
         repository: UploadBatchRepository,
         storage: ObjectStorage,
         audit_service: AuditService,
+        organization_id: UUID = INTERNAL_ORGANIZATION_ID,
         presign_seconds: int = MAX_PRESIGN_SECONDS,
     ) -> None:
         if not 1 <= presign_seconds <= MAX_PRESIGN_SECONDS:
@@ -187,6 +189,7 @@ class UploadBatchService:
         self._repository = repository
         self._storage = storage
         self._audit = audit_service
+        self._organization_id = organization_id
         self._presign_seconds = presign_seconds
 
     def create(
@@ -221,6 +224,7 @@ class UploadBatchService:
         snapshot_id = uuid4()
         batch = UploadBatch(
             id=uuid4(),
+            organization_id=self._organization_id,
             snapshot_id=snapshot_id,
             account_id=account_id,
             source_platform="1688",
@@ -241,6 +245,7 @@ class UploadBatchService:
                 batch_id=batch.id,
                 client_id=declaration.client_id,
                 object_key=original_object_key(
+                    organization_id=self._organization_id,
                     supplier_product_id=request.supplier_product_id,
                     snapshot_id=snapshot_id,
                     sha256=declaration.sha256,
@@ -468,6 +473,7 @@ class UploadBatchService:
     def _claim_batch(self, batch: UploadBatch) -> bool:
         values: dict[str, object] = {
             "id": batch.id,
+            "organization_id": batch.organization_id,
             "snapshot_id": batch.snapshot_id,
             "account_id": batch.account_id,
             "source_platform": batch.source_platform,
@@ -485,7 +491,11 @@ class UploadBatchService:
                 postgresql_insert(UploadBatch)
                 .values(values)
                 .on_conflict_do_nothing(
-                    index_elements=[UploadBatch.account_id, UploadBatch.idempotency_key]
+                    index_elements=[
+                        UploadBatch.organization_id,
+                        UploadBatch.account_id,
+                        UploadBatch.idempotency_key,
+                    ]
                 )
                 .returning(UploadBatch.id)
             )
@@ -495,7 +505,11 @@ class UploadBatchService:
                 sqlite_insert(UploadBatch)
                 .values(values)
                 .on_conflict_do_nothing(
-                    index_elements=[UploadBatch.account_id, UploadBatch.idempotency_key]
+                    index_elements=[
+                        UploadBatch.organization_id,
+                        UploadBatch.account_id,
+                        UploadBatch.idempotency_key,
+                    ]
                 )
                 .returning(UploadBatch.id)
             )

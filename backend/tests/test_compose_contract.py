@@ -90,3 +90,14 @@ def test_compose_assigns_caddy_the_only_trusted_proxy_address() -> None:
     assert "header_up X-Forwarded-For {remote_host}" in CADDY_FILE.read_text(
         encoding="utf-8"
     )
+
+
+def test_frontend_compose_uses_the_static_runtime_and_build_identity() -> None:
+    compose = _load_compose()
+    frontend = compose["services"]["frontend"]
+    build_args = frontend["build"]["args"]
+
+    assert build_args["VITE_GIT_SHA"] == "${GIT_SHA:?set GIT_SHA in .env}"
+    assert build_args["VITE_APP_VERSION"] == "${APP_VERSION:?set APP_VERSION in .env}"
+    assert build_args["VITE_APP_CHANNEL"] == "${APP_CHANNEL:-preview}"
+    assert "reverse_proxy frontend:8080" in CADDY_FILE.read_text(encoding="utf-8")

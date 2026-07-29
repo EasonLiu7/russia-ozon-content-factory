@@ -66,9 +66,13 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByRole("banner")).toHaveTextContent("光序 ERP");
-    const businessSpace = screen.getByLabelText("当前业务空间");
+    const businessSpace = screen.getByLabelText("业务空间上下文");
     expect(businessSpace).toHaveTextContent("俄罗斯 / Ozon");
     expect(businessSpace).toHaveAttribute("aria-readonly", "true");
+    expect(screen.getByLabelText("平台上下文")).toHaveTextContent("Ozon");
+    expect(screen.getByLabelText("更多平台（规划）")).toHaveTextContent(
+      "更多平台",
+    );
     expect(screen.getByRole("heading", { name: "采集任务" })).toBeVisible();
   });
 
@@ -90,13 +94,17 @@ describe("AppShell", () => {
     await user.click(screen.getByRole("button", { name: "折叠导航" }));
 
     expect(screen.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "采集任务" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
       "href",
-      "/imports",
+      "/workspace/capabilities/workbench-001",
     );
-    expect(screen.getByRole("button", { name: /经营总览.*规划中/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /SKU 管理.*需要商品上下文/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /审计记录.*实体入口/ })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
+      "title",
+      "今日待办",
+    );
+    expect(
+      screen.queryByRole("link", { name: "自有商品导入" }),
+    ).not.toBeInTheDocument();
   });
 
   it("starts narrow viewports collapsed and keeps the first toggle visual and semantic state aligned", async () => {
@@ -143,5 +151,22 @@ describe("AppShell", () => {
     expect(shell).toHaveClass("gx-app-shell--collapsed");
     expect(toggle).toHaveAccessibleName("展开导航");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("在自动化侧栏保留审批规则且不常驻管理与实体审计入口", async () => {
+    const user = userEvent.setup();
+    renderWithAppProviders(
+      <AppShell capabilities={["audit:read", "member:manage"]}>
+        <div>内容</div>
+      </AppShell>,
+    );
+
+    await user.click(screen.getByRole("tab", { name: "自动化" }));
+    expect(screen.getByRole("link", { name: "审批规则" })).toBeVisible();
+
+    await user.click(screen.getByRole("tab", { name: "系统与生态" }));
+    expect(screen.queryByText("组织资料")).not.toBeInTheDocument();
+    expect(screen.queryByText("实体审计记录")).not.toBeInTheDocument();
+    expect(screen.queryByText("软件订阅")).not.toBeInTheDocument();
   });
 });

@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import { resolveAccountManagementSections } from "./accountManagementNavigation";
+
+describe("resolveAccountManagementSections", () => {
+  it("按账户、组织和订阅资源分组并复用租户路由", () => {
+    const sections = resolveAccountManagementSections({
+      capabilities: ["member:manage"],
+      routePrefix: "/o/acme/w/global",
+    });
+
+    expect(sections.map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: "account", label: "当前账号" },
+      { id: "organization", label: "当前组织" },
+      { id: "resources", label: "订阅与资源" },
+    ]);
+    expect(
+      sections
+        .flatMap(({ entries }) => entries)
+        .find(({ id }) => id === "system-ecosystem-142"),
+    ).toMatchObject({
+      label: "成员与邀请",
+      route: "/o/acme/w/global/settings/organization",
+      state: "AVAILABLE",
+      stateLabel: "已上线",
+    });
+    expect(
+      sections
+        .flatMap(({ entries }) => entries)
+        .find(({ id }) => id === "system-ecosystem-150"),
+    ).toMatchObject({
+      label: "账单与发票",
+      route: "/o/acme/w/global/capabilities/system-ecosystem-150",
+      state: "PLANNED",
+      stateLabel: "规划",
+    });
+  });
+
+  it("不会把缺少能力的真实入口伪装为可操作链接", () => {
+    const memberEntry = resolveAccountManagementSections({
+      capabilities: [],
+      routePrefix: "/o/acme/w/global",
+    })
+      .flatMap(({ entries }) => entries)
+      .find(({ id }) => id === "system-ecosystem-142");
+
+    expect(memberEntry).toMatchObject({
+      route: undefined,
+      state: "UNAVAILABLE",
+      stateLabel: "无权限",
+    });
+  });
+
+  it("个人账户规划项没有虚假路由或可操作状态", () => {
+    const account = resolveAccountManagementSections({
+      capabilities: [],
+      routePrefix: "/o/acme/w/global",
+    }).find(({ id }) => id === "account");
+
+    expect(account?.entries).toEqual([
+      {
+        id: "account-profile",
+        label: "个人资料",
+        state: "PLANNED",
+        stateLabel: "规划",
+      },
+      {
+        id: "account-security",
+        label: "账号安全",
+        state: "PLANNED",
+        stateLabel: "规划",
+      },
+      {
+        id: "account-notifications",
+        label: "通知偏好",
+        state: "PLANNED",
+        stateLabel: "规划",
+      },
+    ]);
+  });
+});

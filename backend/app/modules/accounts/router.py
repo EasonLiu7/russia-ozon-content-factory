@@ -233,9 +233,34 @@ def logout(
 def me(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
 ) -> dict[str, object]:
+    organizations = [
+        {
+            "id": str(access.organization_id),
+            "name": access.organization_name,
+            "slug": access.organization_slug,
+            "role": access.role,
+            "capabilities": sorted(access.capabilities),
+            "business_spaces": [
+                {
+                    "id": str(space_id),
+                    "name": name,
+                    "slug": slug,
+                    "platform_code": platform_code,
+                }
+                for space_id, name, slug, platform_code in access.business_spaces
+            ],
+        }
+        for access in principal.organizations
+    ]
     return {
         "account_id": str(principal.account_id),
         "email": principal.email_normalized,
         "roles": sorted(principal.roles),
         "capabilities": sorted(principal.capabilities),
+        "organizations": organizations,
+        "default_organization_id": (
+            str(principal.default_organization_id)
+            if principal.default_organization_id is not None
+            else None
+        ),
     }

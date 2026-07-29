@@ -25,6 +25,7 @@ import { Link } from "react-router-dom";
 
 import { MagicCard } from "@/components/magicui/magic-card";
 import { AuditDrawer } from "@/features/audit/AuditDrawer";
+import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 import { ApiError } from "@/shared/api/errors";
 
 import {
@@ -42,6 +43,13 @@ import { importQueryKeys } from "./queryKeys";
 
 const PAGE_SIZE = 20;
 type StatusFilter = ImportJobStatus | "ALL";
+const ACTIVE_STATUSES = new Set<ImportJobStatus>([
+  "UPLOADING",
+  "READY_TO_CONFIRM",
+  "QUEUED",
+  "VALIDATING",
+  "SPLITTING_SKUS",
+]);
 
 const STATUS_OPTIONS: {
   label: string;
@@ -100,6 +108,7 @@ function queryErrorMessage(error: unknown): {
 }
 
 export function ImportListPage() {
+  const organization = useOptionalOrganization();
   const queryClient = useQueryClient();
   const [cursorNavigation, setCursorNavigation] = useState<{
     pageIndex: number;
@@ -213,11 +222,25 @@ export function ImportListPage() {
           <Space orientation="vertical" size={0}>
             <Typography.Text strong>{row.title_zh}</Typography.Text>
             <Typography.Text type="secondary">
-              供应商商品 ID：{row.supplier_product_id}
+              来源商品编号：{row.supplier_product_id}
             </Typography.Text>
           </Space>
         ),
-        title: "商品",
+        title: "自有商品",
+        width: 220,
+      },
+      {
+        dataIndex: "id",
+        key: "id",
+        render: (value: string) => (
+          <Typography.Text
+            copyable={{ text: value, tooltips: ["复制完整任务编号", "已复制"] }}
+          >
+            {value.slice(0, 8)}
+          </Typography.Text>
+        ),
+        title: "任务编号",
+        width: 150,
       },
       {
         dataIndex: "status",
@@ -225,15 +248,63 @@ export function ImportListPage() {
         render: (value: ImportJobStatus) => (
           <Tag color={STATUS_COLORS[value]}>{IMPORT_STATUS_LABELS[value]}</Tag>
         ),
-        title: "状态",
+        title: "处理状态",
         width: 130,
       },
       {
-        key: "counts",
-        render: (_value, row) =>
-          `${row.declared_sku_count} 个 SKU / ${row.declared_asset_count} 份素材`,
-        title: "声明数量",
+        dataIndex: "declared_sku_count",
+        key: "declared_sku_count",
+        title: "SKU",
+        width: 90,
+      },
+      {
+        dataIndex: "declared_asset_count",
+        key: "declared_asset_count",
+        title: "素材",
+        width: 90,
+      },
+      {
+        dataIndex: "created_at",
+        key: "created_at",
+        render: formatTime,
+        title: "创建时间",
         width: 170,
+      },
+      {
+        key: "generated_products",
+        render: (_value, row) => {
+          if (!row.source_product_id && !row.snapshot_id) {
+            return (
+              <Typography.Text type="secondary">尚未生成</Typography.Text>
+            );
+          }
+          return (
+            <Space orientation="vertical" size={0}>
+              {row.source_product_id ? (
+                <Typography.Text
+                  copyable={{
+                    text: row.source_product_id,
+                    tooltips: ["复制完整商品编号", "已复制"],
+                  }}
+                >
+                  商品 {row.source_product_id.slice(0, 8)}
+                </Typography.Text>
+              ) : null}
+              {row.snapshot_id ? (
+                <Typography.Text
+                  copyable={{
+                    text: row.snapshot_id,
+                    tooltips: ["复制完整快照编号", "已复制"],
+                  }}
+                >
+                  快照 {row.snapshot_id.slice(0, 8)}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          );
+        },
+        title: "已生成产物",
+        width: 190,
       },
       {
         key: "failure",
@@ -260,13 +331,13 @@ export function ImportListPage() {
             </Space>
           );
         },
-        title: "状态说明",
+        title: "异常与恢复",
       },
       {
         dataIndex: "updated_at",
         key: "updated_at",
         render: formatTime,
-        title: "更新时间",
+        title: "最近更新",
         width: 170,
       },
       {
@@ -293,7 +364,13 @@ export function ImportListPage() {
           if (row.status === "SUCCEEDED" && row.source_product_id) {
             rowAction = (
               <Link
-                to={`/products/${encodeURIComponent(row.source_product_id)}/skus`}
+                to={
+                  organization
+                    ? organization.path(
+                        `/products/${encodeURIComponent(row.source_product_id)}/skus`,
+                      )
+                    : `/workspace/products/${encodeURIComponent(row.source_product_id)}/skus`
+                }
               >
                 配置 SKU
               </Link>
@@ -315,17 +392,16 @@ export function ImportListPage() {
             </Space>
           );
         },
-        title: "操作",
+        title: "结果与操作",
         width: 220,
       },
     ],
-    [importsQuery],
+    [importsQuery, organization],
   );
 
   const rows = importsQuery.data?.items ?? [];
   const activeCount = rows.filter(
-    (row) =>
-      row.status !== "SUCCEEDED" && row.status !== "FAILED_BLOCKED",
+    (row) => ACTIVE_STATUSES.has(row.status),
   ).length;
   const failureCount = rows.filter(
     (row) =>
@@ -346,14 +422,16 @@ export function ImportListPage() {
     <main>
       <Flex align="center" justify="space-between" wrap>
         <div>
-          <Typography.Title level={2}>资料导入</Typography.Title>
+          <Typography.Title level={2}>自有商品导入</Typography.Title>
           <Typography.Paragraph type="secondary">
-            查看上传、校验、SKU 拆分和自动恢复状态。
+            当前仅支持导入已按 1688 清单 v1.1
+            整理、且包含素材文件的自有或合作货盘；网页抓取请进入“采集任务”，通用
+            Excel/CSV 自有货盘模板仍在规划。
           </Typography.Paragraph>
         </div>
         {capabilityDenied ? null : (
           <Button onClick={() => setDrawerOpen(true)} type="primary">
-            新建导入
+            新建自有商品导入
           </Button>
         )}
       </Flex>
@@ -412,12 +490,13 @@ export function ImportListPage() {
           locale={{
             emptyText: (
               <MagicCard style={{ padding: 24 }}>
-                <Empty description="当前筛选条件下暂无导入任务" />
+                <Empty description="当前筛选条件下暂无自有商品导入任务" />
               </MagicCard>
             ),
           }}
           pagination={false}
           rowKey="id"
+          scroll={{ x: 1_400 }}
         />
 
         <Pagination
@@ -463,7 +542,7 @@ export function ImportListPage() {
       />
       <AuditDrawer
         entityId={auditEntity?.id ?? ""}
-        entityLabel={auditEntity?.label ?? "导入任务"}
+        entityLabel={auditEntity?.label ?? "自有商品导入任务"}
         entityType="import_job"
         onClose={() => setAuditEntity(null)}
         open={auditEntity !== null}

@@ -1,8 +1,8 @@
 # 光序 ERP（当前业务空间：俄罗斯 / Ozon）
 
 > T09 与 P0-S01 已通过用户验收，Hostinger 隔离预发布基线继续保留。
-> 访问必须使用低权限 SSH 隧道；不开放公网应用端口。完整证据见
-> `docs/acceptance/P0-S01-阶段验收记录.md`。
+> P0-S02 正在建立商业化 SaaS、多租户与 `yesri.fun` 公网验收入口；当前不收费、
+> 不开放自由注册、不执行 AI 或 Ozon 生产写入。
 
 光序 ERP 面向跨境电商自动化运营，终局覆盖采集、定价、AI 生图、属性填充、多店铺上传与多店铺管理。当前首个业务空间聚焦俄罗斯 / Ozon，把用户有权使用的 1688 中文商品资料转换为可审核、可追溯、可批量交付的商品内容；当前阶段仍不提供国家或平台切换。
 
@@ -10,12 +10,16 @@
 
 - 风险等级：L3
 - 总体设计：已批准
-- 当前阶段：`P0-S01 资料接收入库与 SKU 选择`
-- 当前门禁：`P0-S01-T01` 至 `P0-S01-T09` 均已验收
-- 当前基线分支：`codex/p0-s01`
+- 当前阶段：`P0-S02 商业化 SaaS 与公网优先协作底座`
+- 当前门禁：`P0-S02-T01` 实施中，最终验收由用户执行
+- 当前执行分支：`codex/p0-s02-t01`
 - GitHub Private 仓库：[`EasonLiu7/russia-ozon-content-factory`](https://github.com/EasonLiu7/russia-ozon-content-factory)，已核验为 `PRIVATE`
 
 当前仓库已经具备 FastAPI 健康与认证接口、单账号权限和不可变审计、不可变对象存储、商品快照与 SKU 数据模型、幂等导入 API、PostgreSQL 事务发件箱、Celery Worker/Beat 有限重试与崩溃恢复、SKU 制作选择与七类图片数量配置 API，以及“光序 ERP”中文管理端。管理端可完成登录、清单与素材上传、导入跟踪、SKU 单项/批量配置、409 冲突恢复和实体级脱敏审计；T08 仍不包含真实图片任务、OpenAI 或 Ozon 写入。
+
+P0-S02 进一步增加公开官网与终局 ERP 外壳、邀请制登录、组织与业务空间上下文、
+跨组织 API／异步任务／对象存储隔离、会员／AI／存储三套独立只读账本投影，以及
+固定 Git SHA 的 `beta`、`preview`、`app`、`ops` 四通道公网部署合同。
 
 ## P0 交付路线
 
@@ -44,6 +48,9 @@
 - T08 架构决策：[`docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md`](docs/decisions/ADR-0004-光序ERP管理端与浏览器上传边界.md)
 - T08 实施计划：[`docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md`](docs/superpowers/plans/2026-07-27-P0-S01-T08-光序ERP中文管理端实施计划.md)
 - T08 验证记录：[`docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md`](docs/acceptance/P0-S01-T08-光序ERP中文管理端验证记录.md)
+- P0-S02 正式规格：[`docs/superpowers/specs/2026-07-28-P0-S02-商业化SaaS与公网优先协作设计.md`](docs/superpowers/specs/2026-07-28-P0-S02-商业化SaaS与公网优先协作设计.md)
+- P0-S02 实施计划：[`docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md`](docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md)
+- 公网运行手册：[`docs/runbooks/Hostinger公网预览与域名切换.md`](docs/runbooks/Hostinger公网预览与域名切换.md)
 
 ## 安全红线
 

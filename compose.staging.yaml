@@ -218,12 +218,18 @@ services:
     image: guangxu-erp-frontend:${GIT_SHA:?set at least 12-character GIT_SHA}
     build:
       context: /opt/guangxu-erp/p0-s01-staging/frontend
+      args:
+        VITE_GIT_SHA: ${GIT_SHA:?set at least 12-character GIT_SHA}
+        VITE_APP_VERSION: ${APP_VERSION:-0.2.0-staging}
+        VITE_APP_CHANNEL: preview
     healthcheck:
       test:
         - CMD
-        - node
-        - -e
-        - fetch('http://127.0.0.1:5173/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8080/login
       interval: 5s
       timeout: 3s
       retries: 30

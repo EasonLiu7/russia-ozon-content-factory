@@ -1,103 +1,224 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACCOUNT_MANAGEMENT_CAPABILITY_IDS,
   ERP_NAVIGATION_GROUPS,
+  filterOperationalNavigationGroups,
+  getNavigationItemById,
   resolveNavigationItems,
 } from "./navigation";
 
-const EXPECTED_GROUPS = [
-  "经营驾驶舱",
-  "供应链与采集",
-  "商品中台",
-  "智能内容",
-  "定价与利润",
-  "渠道与刊登",
-  "店铺运营",
-  "自动化中心",
-  "数据中心",
-  "系统与治理",
-];
-
 describe("ERP navigation", () => {
-  it("keeps the approved ten-group capability map in order", () => {
-    expect(ERP_NAVIGATION_GROUPS.map((group) => group.label)).toEqual(
-      EXPECTED_GROUPS,
+  it("从作业侧栏移除管理网关能力但保留自动化审批规则", () => {
+    const groups = filterOperationalNavigationGroups(
+      resolveNavigationItems({
+        capabilities: ["member:manage", "audit:read"],
+        routePrefix: "/o/acme/w/global",
+      }),
     );
-    expect(ERP_NAVIGATION_GROUPS).toHaveLength(10);
-  });
-
-  it("exposes imports while leaving future capabilities disabled and unrouted", () => {
-    const groups = resolveNavigationItems({
-      capabilities: [
-        "audit:read",
-        "import:create",
-        "product:read",
-        "sku:configure",
-      ],
-    });
     const items = groups.flatMap((group) => group.items);
-    const imports = items.find((item) => item.label === "采集任务");
-    const audit = items.find((item) => item.label === "审计记录");
-    const planned = items.filter((item) => item.availability === "PLANNED");
-    const currentCapabilities = items
-      .filter((item) => item.availability !== "PLANNED")
-      .map((item) => item.label);
 
-    expect(imports).toMatchObject({
-      availability: "AVAILABLE",
-      disabled: false,
-      route: "/imports",
+    expect(
+      items.filter(({ id }) => ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id)),
+    ).toEqual([]);
+    expect(
+      items.find(({ id }) => id === "system-ecosystem-146"),
+    ).toBeUndefined();
+    expect(items.find(({ id }) => id === "system-ecosystem-145")).toMatchObject({
+      containerId: "automation",
+      route: "/o/acme/w/global/capabilities/system-ecosystem-145",
     });
-    expect(audit).toMatchObject({
-      availability: "CONTEXTUAL",
-      disabled: true,
-      route: undefined,
-    });
-    expect(audit?.disabledReason).toContain("实体");
-    expect(currentCapabilities).toEqual(["采集任务", "SKU 管理", "审计记录"]);
-    expect(planned.length).toBeGreaterThan(0);
-    expect(planned.every((item) => item.disabled && item.route === undefined)).toBe(
-      true,
+    expect(groups.every((group) => group.items.length > 0)).toBe(true);
+  });
+
+  it("derives all 30 groups and 164 stable entries from the approved catalog", () => {
+    const items = ERP_NAVIGATION_GROUPS.flatMap((group) => group.items);
+
+    expect(ERP_NAVIGATION_GROUPS).toHaveLength(30);
+    expect(items).toHaveLength(164);
+    expect(new Set(items.map((item) => item.id)).size).toBe(164);
+    expect(
+      items.filter(({ availability }) => availability === "AVAILABLE"),
+    ).toHaveLength(5);
+    expect(
+      items.filter(({ availability }) => availability === "CONTEXTUAL"),
+    ).toHaveLength(2);
+    expect(
+      items.filter(({ availability }) => availability === "PLANNED"),
+    ).toHaveLength(157);
+    expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
+      16,
     );
+    expect(
+      ERP_NAVIGATION_GROUPS.every(
+        (group) =>
+          group.items.length > 0 &&
+          group.items.every(
+            (item) =>
+              item.groupId === group.id &&
+              item.domainId === group.domainId &&
+              item.containerId === group.containerId,
+          ),
+      ),
+    ).toBe(true);
   });
 
-  it("opens SKU management only for an explicit product context", () => {
-    const withoutProduct = resolveNavigationItems({
-      capabilities: ["product:read", "sku:configure"],
-    })
-      .flatMap((group) => group.items)
-      .find((item) => item.label === "SKU 管理");
-    const withProduct = resolveNavigationItems({
-      capabilities: ["product:read", "sku:configure"],
-      productId: "product-42",
-    })
-      .flatMap((group) => group.items)
-      .find((item) => item.label === "SKU 管理");
+  it("keeps owned import and source collection as distinct catalog entries", () => {
+    expect(getNavigationItemById("owned-product-import")).toMatchObject({
+      availability: "AVAILABLE",
+      label: "自有商品导入",
+      route: "/workspace/imports",
+    });
+    expect(getNavigationItemById("source-collection-tasks")).toMatchObject({
+      availability: "PLANNED",
+      label: "采集任务",
+      route: "/workspace/capabilities/source-collection-tasks",
+    });
+  });
 
-    expect(withoutProduct).toMatchObject({
-      availability: "CONTEXTUAL",
+  it("resolves planned entries to read-only routes and enforces real-entry permissions", () => {
+    const withoutCapabilities = resolveNavigationItems({
+      capabilities: [],
+    }).flatMap((group) => group.items);
+    const withImportCapability = resolveNavigationItems({
+      capabilities: ["import:create"],
+    }).flatMap((group) => group.items);
+
+    expect(
+      withoutCapabilities.find(({ id }) => id === "owned-product-import"),
+    ).toMatchObject({
       disabled: true,
+      disabledReason: "当前账号能力不足",
       route: undefined,
     });
-    expect(withoutProduct?.disabledReason).toContain("商品");
-    expect(withProduct).toMatchObject({
-      availability: "CONTEXTUAL",
+    expect(
+      withImportCapability.find(({ id }) => id === "owned-product-import"),
+    ).toMatchObject({
       disabled: false,
-      route: "/products/product-42/skus",
+      route: "/workspace/imports",
+    });
+    expect(
+      withoutCapabilities
+        .filter(({ availability }) => availability === "PLANNED")
+        .every(
+          ({ disabled, id, route }) =>
+            !disabled && route === `/workspace/capabilities/${id}`,
+        ),
+    ).toBe(true);
+  });
+
+  it("opens SKU configuration only with product context and both capabilities", () => {
+    const resolveSku = (
+      capabilities: readonly string[],
+      productId?: string,
+    ) =>
+      resolveNavigationItems({ capabilities, productId })
+        .flatMap((group) => group.items)
+        .find(({ id }) => id === "product-hub-034");
+
+    expect(resolveSku(["product:read", "sku:configure"])).toMatchObject({
+      disabled: true,
+      disabledReason: "需要商品上下文",
+      route: undefined,
+    });
+    expect(resolveSku(["product:read"], "product-42")).toMatchObject({
+      disabled: true,
+      disabledReason: "当前账号能力不足",
+      route: undefined,
+    });
+    expect(
+      resolveSku(["product:read", "sku:configure"], "product / 42"),
+    ).toMatchObject({
+      disabled: false,
+      route: "/workspace/products/product%20%2F%2042/skus",
     });
   });
 
-  it("removes direct routes when the authenticated account lacks required capabilities", () => {
-    for (const context of [{}, { capabilities: [] }]) {
-      const imports = resolveNavigationItems(context)
-        .flatMap((group) => group.items)
-        .find((item) => item.label === "采集任务");
+  it("routes implemented organization and resource pages from the same catalog contract", () => {
+    const withoutCapabilities = resolveNavigationItems({
+      capabilities: [],
+      routePrefix: "/o/acme/w/global",
+    }).flatMap((group) => group.items);
+    const asOrganizationAdmin = resolveNavigationItems({
+      capabilities: ["member:manage"],
+      routePrefix: "/o/acme/w/global",
+    }).flatMap((group) => group.items);
 
-      expect(imports).toMatchObject({
-        disabled: true,
-        disabledReason: "当前账号能力不足",
-        route: undefined,
-      });
+    expect(
+      withoutCapabilities.find(({ id }) => id === "system-ecosystem-142"),
+    ).toMatchObject({
+      disabled: true,
+      disabledReason: "当前账号能力不足",
+      route: undefined,
+    });
+    expect(
+      asOrganizationAdmin.find(({ id }) => id === "system-ecosystem-142"),
+    ).toMatchObject({
+      disabled: false,
+      route: "/o/acme/w/global/settings/organization",
+    });
+    expect(
+      withoutCapabilities
+        .filter(({ id }) =>
+          [
+            "system-ecosystem-147",
+            "system-ecosystem-148",
+            "system-ecosystem-149",
+          ].includes(id),
+        )
+        .map(({ disabled, route }) => ({ disabled, route })),
+    ).toEqual([
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/subscription",
+      },
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/ai",
+      },
+      {
+        disabled: false,
+        route: "/o/acme/w/global/settings/billing/storage",
+      },
+    ]);
+  });
+
+  it("keeps unfinished SPU read-only and entity audit contextual", () => {
+    const items = resolveNavigationItems({
+      capabilities: ["audit:read", "product:read"],
+    }).flatMap((group) => group.items);
+
+    expect(items.find(({ id }) => id === "product-hub-032")).toMatchObject({
+      availability: "PLANNED",
+      disabled: false,
+      route: "/workspace/capabilities/product-hub-032",
+    });
+    expect(items.find(({ id }) => id === "system-ecosystem-146")).toMatchObject({
+      disabled: true,
+      disabledReason: "请从具体实体入口打开",
+      route: undefined,
+    });
+  });
+
+  it("uses entry-level icon identities instead of repeating one domain icon", () => {
+    const items = ERP_NAVIGATION_GROUPS.flatMap((group) => group.items);
+    const containers = new Map<string, typeof items>();
+
+    for (const item of items) {
+      containers.set(item.containerId, [
+        ...(containers.get(item.containerId) ?? []),
+        item,
+      ]);
     }
+
+    for (const containerItems of containers.values()) {
+      expect(new Set(containerItems.map(({ icon }) => icon)).size).toBeGreaterThanOrEqual(
+        Math.min(4, containerItems.length),
+      );
+    }
+
+    expect(getNavigationItemById("owned-product-import")?.icon).not.toBe(
+      getNavigationItemById("source-collection-tasks")?.icon,
+    );
   });
 });

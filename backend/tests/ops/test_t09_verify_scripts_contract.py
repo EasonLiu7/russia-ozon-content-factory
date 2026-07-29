@@ -119,7 +119,7 @@ def test_hostinger_gate_runs_toolchains_in_ephemeral_pinned_images() -> None:
     assert "run_stage GOVERNANCE powershell.exe" not in source
 
 
-def test_governance_validator_preserves_iso_timestamps_as_strings_on_pwsh() -> None:
+def test_governance_validator_uses_windows_powershell_compatible_json_parsing() -> None:
     source = GOVERNANCE_VALIDATOR.read_text(encoding="utf-8")
-    assert "DateKind" in source
-    assert "ConvertFrom-Json -DateKind String" in source
+    assert "$registryJson | ConvertFrom-Json" in source
+    assert "ConvertFrom-Json -DateKind" not in source

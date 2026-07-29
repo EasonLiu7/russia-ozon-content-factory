@@ -36,10 +36,10 @@ const STAGE_LABELS: Readonly<
   CREATING_BATCH: "正在创建上传批次",
   UPLOADING: "正在上传素材",
   CONFIRMING_UPLOAD: "正在确认上传完整性",
-  CREATING_IMPORT: "正在创建导入任务",
-  CONFIRMING_IMPORT: "正在确认导入任务",
-  COMPLETED: "导入任务已创建",
-  FAILED: "导入创建失败",
+  CREATING_IMPORT: "正在创建自有商品导入任务",
+  CONFIRMING_IMPORT: "正在确认自有商品导入任务",
+  COMPLETED: "自有商品导入任务已创建",
+  FAILED: "自有商品导入创建失败",
   CANCELLED: "操作已取消",
 };
 
@@ -262,7 +262,7 @@ export function ImportUploadDrawer({
 
   return (
     <Drawer
-      aria-label="新建资料导入"
+      aria-label="新建自有商品导入"
       destroyOnHidden
       footer={
         <Flex justify="space-between">
@@ -282,16 +282,22 @@ export function ImportUploadDrawer({
       }
       onClose={handleClose}
       open={open}
-      title="新建资料导入"
+      title="新建自有商品导入"
       size="large"
     >
       <Space orientation="vertical" size="large" style={{ width: "100%" }}>
+        <Alert
+          description="这里不是网页采集入口。清单和素材只能来自您有权使用的商品资料，文件中不得包含 Cookie、Token、浏览器会话或其他凭据。"
+          showIcon
+          title="当前仅支持 1688 清单 v1.1 授权资料与配套素材"
+          type="info"
+        />
         <MagicCard>
           <Space orientation="vertical" size="small" style={{ width: "100%" }}>
-            <Typography.Title level={5}>1. 选择清单</Typography.Title>
+            <Typography.Title level={5}>1. 选择商品清单</Typography.Title>
             <input
               accept=".json,application/json"
-              aria-label="选择清单 JSON"
+              aria-label="选择商品清单 JSON"
               onChange={handleManifest}
               ref={manifestInputRef}
               type="file"
@@ -304,10 +310,10 @@ export function ImportUploadDrawer({
 
         <MagicCard>
           <Space orientation="vertical" size="small" style={{ width: "100%" }}>
-            <Typography.Title level={5}>2. 选择素材</Typography.Title>
+            <Typography.Title level={5}>2. 选择商品素材</Typography.Title>
             <input
               accept="image/jpeg,image/png,image/webp"
-              aria-label="选择素材文件"
+              aria-label="选择商品素材文件"
               multiple
               onChange={handleAssets}
               ref={assetInputRef}

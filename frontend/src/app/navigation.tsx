@@ -1,69 +1,90 @@
 import {
-  Activity,
-  Boxes,
+  AlarmClock,
+  BarChart3,
+  BadgeDollarSign,
+  BellRing,
+  BookOpenCheck,
   Bot,
+  Boxes,
   Building2,
+  Calculator,
+  CalendarClock,
   ChartNoAxesCombined,
+  Circle,
   CircleDollarSign,
-  ClipboardList,
-  FileClock,
+  ClipboardCheck,
+  CloudUpload,
   FileImage,
-  FileText,
+  FileSearch,
   Gauge,
-  GitCompareArrows,
+  Globe2,
+  Headphones,
   Image,
   Languages,
-  LayoutTemplate,
+  LayoutDashboard,
   ListChecks,
   Megaphone,
   PackageCheck,
+  PackagePlus,
   PackageSearch,
-  Percent,
-  Plug,
   ReceiptText,
   RefreshCw,
-  ScanSearch,
+  Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
   Tags,
-  Timer,
   Truck,
+  Upload,
   UserRoundCog,
-  UsersRound,
-  Video,
+  Users,
   Warehouse,
   Workflow,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
 
-export type NavigationAvailability = "AVAILABLE" | "CONTEXTUAL" | "PLANNED";
+import {
+  CAPABILITY_CATALOG,
+  type CapabilityCatalogEntry,
+  type CapabilityStatus,
+} from "./capabilityCatalog";
+
+export type NavigationAvailability = CapabilityStatus;
 
 export type NavigationItem = {
   id: string;
+  containerId: string;
+  containerLabel: string;
+  domainId: string;
+  domainLabel: string;
   groupId: string;
+  groupLabel: string;
   label: string;
   icon: LucideIcon;
   availability: NavigationAvailability;
   route?: string;
   requiredCapabilities: readonly string[];
-  businessSpaces?: readonly string[];
-  futureStage?: string;
+  futureStage: string;
   contextKind?: "PRODUCT" | "ENTITY";
 };
 
 export type NavigationGroup = {
   id: string;
   label: string;
+  containerId: string;
+  containerLabel: string;
+  domainId: string;
+  domainLabel: string;
   items: readonly NavigationItem[];
 };
 
 export type NavigationContext = {
   capabilities?: readonly string[];
   productId?: string;
+  routePrefix?: string;
 };
 
 export type ResolvedNavigationItem = NavigationItem & {
@@ -75,160 +96,190 @@ export type ResolvedNavigationGroup = Omit<NavigationGroup, "items"> & {
   items: ResolvedNavigationItem[];
 };
 
-export const IMPORTS_ROUTE = "/imports";
+export const ACCOUNT_MANAGEMENT_CAPABILITY_IDS: ReadonlySet<string> = new Set([
+  "system-ecosystem-140",
+  "system-ecosystem-141",
+  "system-ecosystem-142",
+  "system-ecosystem-143",
+  "system-ecosystem-144",
+  "system-ecosystem-147",
+  "system-ecosystem-148",
+  "system-ecosystem-149",
+  "system-ecosystem-150",
+]);
 
-type ItemOptions = Omit<
-  NavigationItem,
-  | "availability"
-  | "groupId"
-  | "icon"
-  | "id"
-  | "label"
-  | "requiredCapabilities"
-> & {
-  availability?: NavigationAvailability;
-  requiredCapabilities?: readonly string[];
+const CONTEXT_ONLY_SIDEBAR_IDS: ReadonlySet<string> = new Set([
+  "system-ecosystem-146",
+]);
+
+export const IMPORTS_ROUTE = "/workspace/imports";
+
+const ENTRY_ICON_RULES: ReadonlyArray<{
+  pattern: RegExp;
+  icons: readonly LucideIcon[];
+}> = [
+  { pattern: /待办|任务/, icons: [ListChecks, ClipboardCheck, AlarmClock] },
+  { pattern: /审批|审核/, icons: [BookOpenCheck, ClipboardCheck] },
+  { pattern: /异常|告警|通知/, icons: [BellRing, Megaphone] },
+  { pattern: /计划|日历|定时/, icons: [CalendarClock, AlarmClock] },
+  { pattern: /采集|搜索|机会/, icons: [Search, FileSearch, PackageSearch] },
+  { pattern: /导入|上传/, icons: [Upload, CloudUpload] },
+  { pattern: /供应商|成员|客户/, icons: [Users, Building2, UserRoundCog] },
+  { pattern: /商品|SPU/, icons: [Boxes, PackagePlus, PackageCheck] },
+  { pattern: /SKU|属性|标签/, icons: [Tags, PackageCheck] },
+  { pattern: /图片|素材|视觉/, icons: [Image, FileImage] },
+  { pattern: /AI|智能|生成/, icons: [Sparkles, Bot] },
+  { pattern: /翻译|多语|文案/, icons: [Languages, FileImage] },
+  { pattern: /定价|利润|成本/, icons: [Calculator, BadgeDollarSign] },
+  { pattern: /刊登|发布|在线/, icons: [CloudUpload, Globe2] },
+  { pattern: /店铺/, icons: [Store, Building2] },
+  { pattern: /订单/, icons: [ReceiptText, ShoppingBag] },
+  { pattern: /客服|售后|退货/, icons: [Headphones, RefreshCw] },
+  { pattern: /采购/, icons: [ShoppingBag, PackagePlus] },
+  { pattern: /库存|仓库|仓储/, icons: [Warehouse, Boxes] },
+  { pattern: /物流|履约|发货/, icons: [Truck, PackageCheck] },
+  { pattern: /自动化|工作流|触发/, icons: [Workflow, Bot] },
+  { pattern: /数据|分析|BI|报表/, icons: [ChartNoAxesCombined, BarChart3] },
+  { pattern: /财务|结算|账单|费用/, icons: [CircleDollarSign, BadgeDollarSign] },
+  { pattern: /安全|权限|审计/, icons: [ShieldCheck, UserRoundCog] },
+  { pattern: /系统|设置|字典|配置/, icons: [Settings, Wrench] },
+];
+
+const FALLBACK_ENTRY_ICONS: readonly LucideIcon[] = [
+  Gauge,
+  LayoutDashboard,
+  ListChecks,
+  ClipboardCheck,
+  AlarmClock,
+  Search,
+  FileSearch,
+  PackageSearch,
+  Upload,
+  CloudUpload,
+  Users,
+  Building2,
+  Boxes,
+  PackagePlus,
+  PackageCheck,
+  Tags,
+  Image,
+  FileImage,
+  Sparkles,
+  Languages,
+  Calculator,
+  BadgeDollarSign,
+  Globe2,
+  Store,
+  ReceiptText,
+  Headphones,
+  ShoppingBag,
+  Warehouse,
+  Truck,
+  Workflow,
+  Bot,
+  ChartNoAxesCombined,
+  BarChart3,
+  CircleDollarSign,
+  ShieldCheck,
+  Settings,
+  Wrench,
+];
+
+function iconForEntry(entry: CapabilityCatalogEntry): LucideIcon {
+  const catalogIndex = CAPABILITY_CATALOG.findIndex(
+    (candidate) => candidate.id === entry.id,
+  );
+  const semanticRule = ENTRY_ICON_RULES.find(({ pattern }) =>
+    pattern.test(`${entry.label} ${entry.groupLabel}`),
+  );
+  const icons = semanticRule?.icons ?? FALLBACK_ENTRY_ICONS;
+  return icons[Math.max(0, catalogIndex) % icons.length] ?? Circle;
+}
+
+const NAVIGATION_ACCESS: Readonly<
+  Record<
+    string,
+    {
+      requiredCapabilities: readonly string[];
+      contextKind?: "PRODUCT" | "ENTITY";
+    }
+  >
+> = {
+  "owned-product-import": {
+    requiredCapabilities: ["import:create"],
+  },
+  "product-hub-034": {
+    requiredCapabilities: ["product:read", "sku:configure"],
+    contextKind: "PRODUCT",
+  },
+  "system-ecosystem-142": {
+    requiredCapabilities: ["member:manage"],
+  },
+  "system-ecosystem-146": {
+    requiredCapabilities: ["audit:read"],
+    contextKind: "ENTITY",
+  },
+  "system-ecosystem-147": {
+    requiredCapabilities: [],
+  },
+  "system-ecosystem-148": {
+    requiredCapabilities: [],
+  },
+  "system-ecosystem-149": {
+    requiredCapabilities: [],
+  },
 };
 
-function item(
-  groupId: string,
-  id: string,
-  label: string,
-  icon: LucideIcon,
-  options: ItemOptions = {},
-): NavigationItem {
-  const { requiredCapabilities = [], ...optionalFields } = options;
+function catalogRoute(entry: CapabilityCatalogEntry): string | undefined {
+  if (entry.status === "AVAILABLE" && entry.route) {
+    return `/workspace${entry.route}`;
+  }
+  if (entry.status === "PLANNED") {
+    return `/workspace/capabilities/${entry.id}`;
+  }
+  return undefined;
+}
+
+function toNavigationItem(entry: CapabilityCatalogEntry): NavigationItem {
+  const access = NAVIGATION_ACCESS[entry.id] ?? {
+    requiredCapabilities: [],
+  };
   return {
-    availability: "PLANNED",
-    futureStage: "后续阶段",
-    ...optionalFields,
-    groupId,
-    icon,
-    id,
-    label,
-    requiredCapabilities,
+    id: entry.id,
+    containerId: entry.containerId,
+    containerLabel: entry.containerLabel,
+    domainId: entry.domainId,
+    domainLabel: entry.domainLabel,
+    groupId: entry.groupId,
+    groupLabel: entry.groupLabel,
+    label: entry.label,
+    icon: iconForEntry(entry),
+    availability: entry.status,
+    route: catalogRoute(entry),
+    requiredCapabilities: access.requiredCapabilities,
+    futureStage: entry.targetStage,
+    contextKind: access.contextKind,
   };
 }
 
 export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
-  {
-    id: "business-dashboard",
-    label: "经营驾驶舱",
-    items: [
-      item("business-dashboard", "business-overview", "经营总览", Gauge),
-      item("business-dashboard", "todos-and-errors", "待办与异常", ListChecks),
-      item("business-dashboard", "platform-shop-overview", "平台与店铺概况", Store),
-    ],
-  },
-  {
-    id: "supply-chain",
-    label: "供应链与采集",
-    items: [
-      item("supply-chain", "imports", "采集任务", ClipboardList, {
-        availability: "AVAILABLE",
-        requiredCapabilities: ["import:create"],
-        route: IMPORTS_ROUTE,
-      }),
-      item("supply-chain", "source-products", "1688 商品库", PackageSearch),
-      item("supply-chain", "suppliers", "供应商管理", UsersRound),
-      item("supply-chain", "source-assets", "原始素材库", FileImage),
-    ],
-  },
-  {
-    id: "product-hub",
-    label: "商品中台",
-    items: [
-      item("product-hub", "products", "商品中心", Boxes),
-      item("product-hub", "product-skus", "SKU 管理", PackageCheck, {
-        availability: "CONTEXTUAL",
-        contextKind: "PRODUCT",
-        requiredCapabilities: ["product:read", "sku:configure"],
-      }),
-      item("product-hub", "categories-and-attributes", "类目与属性", Tags),
-      item("product-hub", "variant-mapping", "变体映射", GitCompareArrows),
-      item("product-hub", "asset-mapping", "素材映射", ScanSearch),
-    ],
-  },
-  {
-    id: "smart-content",
-    label: "智能内容",
-    items: [
-      item("smart-content", "fact-evidence", "事实证据", ShieldCheck),
-      item("smart-content", "localized-copy", "多语言文案", Languages),
-      item("smart-content", "ai-images", "AI 图片", Image),
-      item("smart-content", "video-content", "视频内容", Video),
-      item("smart-content", "content-layouts", "排版与内容模板", LayoutTemplate),
-    ],
-  },
-  {
-    id: "pricing-and-profit",
-    label: "定价与利润",
-    items: [
-      item("pricing-and-profit", "cost-center", "成本中心", ReceiptText),
-      item("pricing-and-profit", "pricing-rules", "定价规则", Percent),
-      item("pricing-and-profit", "freight-tax-fx", "运费税费与汇率", Truck),
-      item("pricing-and-profit", "profit-calculation", "利润测算", CircleDollarSign),
-    ],
-  },
-  {
-    id: "channels-and-listings",
-    label: "渠道与刊登",
-    items: [
-      item("channels-and-listings", "platform-connections", "平台连接", Plug),
-      item("channels-and-listings", "shops", "店铺管理", Store),
-      item("channels-and-listings", "listing-center", "刊登中心", ShoppingBag),
-      item("channels-and-listings", "bulk-listing", "批量上架", PackageCheck),
-      item("channels-and-listings", "listing-sync", "商品同步与更新", RefreshCw),
-    ],
-  },
-  {
-    id: "shop-operations",
-    label: "店铺运营",
-    items: [
-      item("shop-operations", "online-products", "在线商品", ShoppingBag),
-      item("shop-operations", "orders", "订单中心", ReceiptText),
-      item("shop-operations", "inventory", "库存协同", Warehouse),
-      item("shop-operations", "campaigns", "营销活动", Megaphone),
-      item("shop-operations", "after-sales", "售后与异常", Wrench),
-    ],
-  },
-  {
-    id: "automation",
-    label: "自动化中心",
-    items: [
-      item("automation", "workflows", "自动化工作流", Workflow),
-      item("automation", "scheduled-jobs", "定时任务", Timer),
-      item("automation", "task-queue", "任务队列", Bot),
-      item("automation", "exception-handling", "异常处理", Activity),
-      item("automation", "execution-history", "执行记录", FileClock),
-    ],
-  },
-  {
-    id: "analytics",
-    label: "数据中心",
-    items: [
-      item("analytics", "sales-analysis", "销售分析", ChartNoAxesCombined),
-      item("analytics", "profit-analysis", "利润分析", CircleDollarSign),
-      item("analytics", "product-performance", "商品表现", Sparkles),
-      item("analytics", "platform-shop-comparison", "平台与店铺对比", GitCompareArrows),
-    ],
-  },
-  {
-    id: "system-governance",
-    label: "系统与治理",
-    items: [
-      item("system-governance", "accounts-and-permissions", "组织账号与权限", UserRoundCog),
-      item("system-governance", "integrations-and-credentials", "集成与凭据", Plug),
-      item("system-governance", "audit-records", "审计记录", FileText, {
-        availability: "CONTEXTUAL",
-        contextKind: "ENTITY",
-        requiredCapabilities: ["audit:read"],
-      }),
-      item("system-governance", "notifications", "通知与告警", Activity),
-      item("system-governance", "settings", "系统设置", Settings),
-    ],
-  },
-] as const;
+  ...new Map(
+    CAPABILITY_CATALOG.map((entry) => [
+      entry.groupId,
+      {
+        id: entry.groupId,
+        label: entry.groupLabel,
+        containerId: entry.containerId,
+        containerLabel: entry.containerLabel,
+        domainId: entry.domainId,
+        domainLabel: entry.domainLabel,
+        items: CAPABILITY_CATALOG.filter(
+          (candidate) => candidate.groupId === entry.groupId,
+        ).map(toNavigationItem),
+      },
+    ]),
+  ).values(),
+];
 
 export function getNavigationItemById(
   navigationItemId: string,
@@ -238,64 +289,103 @@ export function getNavigationItemById(
   );
 }
 
+function hasRequiredCapabilities(
+  item: NavigationItem,
+  capabilities: readonly string[],
+) {
+  return item.requiredCapabilities.every((capability) =>
+    capabilities.includes(capability),
+  );
+}
+
+function withRoutePrefix(route: string, routePrefix: string) {
+  return route.startsWith("/workspace")
+    ? `${routePrefix}${route.slice("/workspace".length)}`
+    : route;
+}
+
 export function resolveNavigationItems(
   context: NavigationContext,
 ): ResolvedNavigationGroup[] {
+  const routePrefix = context.routePrefix ?? "/workspace";
+  const capabilities = context.capabilities ?? [];
+
   return ERP_NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.map((navigationItem) => {
-      if (navigationItem.availability === "PLANNED") {
+    items: group.items.map((item): ResolvedNavigationItem => {
+      if (item.availability === "PLANNED") {
         return {
-          ...navigationItem,
-          disabled: true,
-          disabledReason: "规划中",
-          route: undefined,
+          ...item,
+          disabled: false,
+          route: `${routePrefix}/capabilities/${item.id}`,
         };
       }
 
-      if (
-        navigationItem.requiredCapabilities.length > 0 &&
-        !navigationItem.requiredCapabilities.every((capability) =>
-          (context.capabilities ?? []).includes(capability),
-        )
-      ) {
+      if (!hasRequiredCapabilities(item, capabilities)) {
         return {
-          ...navigationItem,
+          ...item,
           disabled: true,
           disabledReason: "当前账号能力不足",
           route: undefined,
         };
       }
 
-      if (navigationItem.contextKind === "PRODUCT") {
+      if (item.id === "product-hub-034") {
         if (!context.productId) {
           return {
-            ...navigationItem,
+            ...item,
             disabled: true,
             disabledReason: "需要商品上下文",
             route: undefined,
           };
         }
         return {
-          ...navigationItem,
+          ...item,
           disabled: false,
-          route: `/products/${encodeURIComponent(context.productId)}/skus`,
+          route: `${routePrefix}/products/${encodeURIComponent(
+            context.productId,
+          )}/skus`,
         };
       }
 
-      if (navigationItem.contextKind === "ENTITY") {
+      if (item.id === "system-ecosystem-146") {
         return {
-          ...navigationItem,
+          ...item,
           disabled: true,
           disabledReason: "请从具体实体入口打开",
           route: undefined,
         };
       }
 
+      if (item.availability === "AVAILABLE" && item.route) {
+        return {
+          ...item,
+          disabled: false,
+          route: withRoutePrefix(item.route, routePrefix),
+        };
+      }
+
       return {
-        ...navigationItem,
-        disabled: false,
+        ...item,
+        disabled: true,
+        disabledReason: "需要实体上下文",
+        route: undefined,
       };
     }),
   }));
+}
+
+export function filterOperationalNavigationGroups(
+  groups: readonly ResolvedNavigationGroup[],
+): ResolvedNavigationGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        ({ id }) =>
+          !ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id) &&
+          !CONTEXT_ONLY_SIDEBAR_IDS.has(id),
+      ),
+    }))
+    .filter(({ items }) => items.length > 0);
 }

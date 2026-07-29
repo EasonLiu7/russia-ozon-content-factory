@@ -62,18 +62,20 @@ async function login(page: Page) {
   await page.getByLabel("邮箱").fill(credentials.email);
   await page.getByLabel("密码").fill(credentials.password);
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("heading", { name: "资料导入" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "自有商品导入" }),
+  ).toBeVisible();
   await expect(page.getByLabel("当前业务空间")).toContainText("俄罗斯 / Ozon");
 }
 
 async function importFixture(page: Page, fixture: StagingImportFixture) {
-  await page.getByRole("button", { name: "新建导入" }).click();
-  await page.getByLabel("选择清单 JSON").setInputFiles({
+  await page.getByRole("button", { name: "新建自有商品导入" }).click();
+  await page.getByLabel("选择商品清单 JSON").setInputFiles({
     name: `${fixture.title}.json`,
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(fixture.manifest), "utf8"),
   });
-  await page.getByLabel("选择素材文件").setInputFiles(fixture.assets);
+  await page.getByLabel("选择商品素材文件").setInputFiles(fixture.assets);
   await page.getByRole("button", { name: "开始导入" }).click();
   await expect(page.getByText(fixture.title, { exact: true })).toBeVisible({
     timeout: 60_000,

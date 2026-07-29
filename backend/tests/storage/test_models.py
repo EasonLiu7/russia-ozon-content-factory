@@ -36,7 +36,7 @@ def _constraint_names(table: object) -> set[str]:
 def test_upload_batch_metadata_encodes_required_uniqueness_checks_and_indexes() -> None:
     table = UploadBatch.__table__
 
-    assert {"uq_upload_batches_snapshot_id", "uq_upload_batches_account_idempotency"} <= _constraint_names(
+    assert {"uq_upload_batches_snapshot_id", "uq_upload_batches_org_account_idempotency"} <= _constraint_names(
         table
     )
     assert {

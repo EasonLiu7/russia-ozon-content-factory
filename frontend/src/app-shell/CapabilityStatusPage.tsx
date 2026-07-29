@@ -1,0 +1,141 @@
+import { CircleDashed } from "lucide-react";
+import { Link } from "react-router-dom";
+
+import { CAPABILITY_CATALOG } from "@/app/capabilityCatalog";
+
+function StringList({ values }: { values: readonly string[] }) {
+  return (
+    <ul>
+      {values.map((value) => (
+        <li key={value}>{value}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function CapabilityStatusPage({
+  capabilityId,
+}: {
+  capabilityId: string;
+}) {
+  const capability = CAPABILITY_CATALOG.find(
+    (candidate) => candidate.id === capabilityId,
+  );
+
+  if (!capability || capability.status !== "PLANNED") {
+    return (
+      <main className="gx-capability-status" role="status">
+        <div className="gx-capability-status__eyebrow">
+          <CircleDashed aria-hidden="true" size={17} />
+          能力地图
+        </div>
+        <h1>能力未登记或不可作为规划页</h1>
+        <strong>只读 · 当前无业务写入</strong>
+        <p>
+          该地址没有对应的规划能力。真实可用能力应进入其业务页面，上下文能力应从具体实体进入。
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="gx-capability-status" role="status">
+      <div className="gx-capability-status__eyebrow">
+        <CircleDashed aria-hidden="true" size={17} />
+        能力地图
+      </div>
+      <h1>{capability.label}</h1>
+      <span className="gx-status-badge">规划中</span>
+      <p>
+        <strong>只读 · 当前无业务写入</strong>
+      </p>
+      <dl>
+        <div>
+          <dt>顶部容器</dt>
+          <dd>{capability.containerLabel}</dd>
+        </div>
+        <div>
+          <dt>领域</dt>
+          <dd>{capability.domainLabel}</dd>
+        </div>
+        <div>
+          <dt>分组</dt>
+          <dd>{capability.groupLabel}</dd>
+        </div>
+        <div>
+          <dt>状态</dt>
+          <dd>规划中</dd>
+        </div>
+        <div>
+          <dt>业务定位</dt>
+          <dd>{capability.positioning}</dd>
+        </div>
+        <div>
+          <dt>适用岗位</dt>
+          <dd>
+            <StringList values={capability.roles} />
+          </dd>
+        </div>
+        <div>
+          <dt>输入业务对象</dt>
+          <dd>
+            <StringList values={capability.businessObjects} />
+          </dd>
+        </div>
+        <div>
+          <dt>功能上线后能够完成</dt>
+          <dd>
+            <StringList values={capability.futureCapabilities} />
+          </dd>
+        </div>
+        <div>
+          <dt>上游</dt>
+          <dd>
+            <StringList values={capability.upstream} />
+          </dd>
+        </div>
+        <div>
+          <dt>输出去向 / 业务对象</dt>
+          <dd className="gx-capability-status__qualified-fact">
+            <p>
+              当前能力目录只登记输出去向；具体输出实体、字段和状态将在该能力进入实施规格时冻结。
+            </p>
+            <StringList values={capability.downstream} />
+          </dd>
+        </div>
+        <div>
+          <dt>自动化与人工接管边界</dt>
+          <dd>
+            当前规划页不会执行任何自动化。未来仅允许具备权限校验、幂等、限流、审计和恢复策略的低风险步骤自动运行；验证码、支付、生产批量写入、不可逆操作和例外处理必须由人工确认或接管。
+          </dd>
+        </div>
+        <div>
+          <dt>目标阶段</dt>
+          <dd>{capability.targetStage}</dd>
+        </div>
+        <div>
+          <dt>当前已有底座</dt>
+          <dd>
+            <StringList values={capability.availableFoundation} />
+          </dd>
+        </div>
+        <div>
+          <dt>尚未实现的能力</dt>
+          <dd>
+            <StringList values={capability.missingCapabilities} />
+          </dd>
+        </div>
+        <div>
+          <dt>业务示例与帮助</dt>
+          <dd>
+            <p>
+              规划场景示例：
+              {capability.futureCapabilities[0] ?? "尚未登记具体场景"}
+            </p>
+            <Link to="/roadmap">查看产品路线图与帮助</Link>
+          </dd>
+        </div>
+      </dl>
+    </main>
+  );
+}

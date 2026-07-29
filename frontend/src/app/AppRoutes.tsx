@@ -1,9 +1,26 @@
+import { Alert } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 
+import { logout } from "@/features/auth/api";
 import type { AuthenticatedUser } from "@/features/auth/types";
+import { PublicContentPage } from "@/features/public-site/PublicContentPage";
+import { PublicHomePage } from "@/features/public-site/PublicHomePage";
+import { CapabilityStatusPage } from "@/app-shell/CapabilityStatusPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import {
+  OrganizationProvider,
+  useOrganization,
+} from "@/features/organization/OrganizationProvider";
 
 import { AppShell } from "./AppShell";
 import { IMPORTS_ROUTE } from "./navigation";
@@ -26,6 +43,18 @@ const ProductSkusPage = lazy(async () => {
   return { default: module.ProductSkusPage };
 });
 
+const OrganizationSettingsPage = lazy(async () => {
+  const module = await import(
+    "@/features/organization/OrganizationSettingsPage"
+  );
+  return { default: module.OrganizationSettingsPage };
+});
+
+const BillingOverviewPage = lazy(async () => {
+  const module = await import("@/features/billing-ui/BillingOverviewPage");
+  return { default: module.BillingOverviewPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -42,10 +71,21 @@ function LazyRoute({
 
 function ProtectedAppShell() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+  const organization = useOrganization();
+
+  async function handleLogout() {
+    await logout(queryClient);
+    navigate("/login", { replace: true });
+  }
 
   return (
-    <AppShell capabilities={session?.capabilities}>
+    <AppShell
+      accountEmail={session?.email}
+      capabilities={organization.capabilities}
+      onLogout={handleLogout}
+    >
       <Outlet />
     </AppShell>
   );
@@ -54,7 +94,15 @@ function ProtectedAppShell() {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={IMPORTS_ROUTE} replace />} />
+      <Route path="/" element={<PublicHomePage />} />
+      <Route
+        path="/features"
+        element={<PublicContentPage page="features" />}
+      />
+      <Route path="/roadmap" element={<PublicContentPage page="roadmap" />} />
+      <Route path="/privacy" element={<PublicContentPage page="privacy" />} />
+      <Route path="/terms" element={<PublicContentPage page="terms" />} />
+      <Route path="/imports" element={<Navigate to={IMPORTS_ROUTE} replace />} />
       <Route
         path="/login"
         element={
@@ -64,10 +112,22 @@ export function AppRoutes() {
         }
       />
       <Route element={<RequireSession />}>
-        <Route element={<ProtectedAppShell />}>
-          <Route element={<RequireCapability navigationItemId="imports" />}>
+        <Route path="/workspace/*" element={<LegacyWorkspaceRedirect />} />
+        <Route
+          path="/o/:organizationSlug/w/:workspaceSlug"
+          element={
+            <OrganizationProvider>
+              <ProtectedAppShell />
+            </OrganizationProvider>
+          }
+        >
+          <Route
+            element={
+              <RequireCapability navigationItemId="owned-product-import" />
+            }
+          >
             <Route
-              path={IMPORTS_ROUTE}
+              path="imports"
               element={
                 <LazyRoute label="正在加载导入任务…">
                   <ImportListPage />
@@ -77,11 +137,11 @@ export function AppRoutes() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="product-skus" />
+              <RequireCapability navigationItemId="product-hub-034" />
             }
           >
             <Route
-              path="/products/:productId/skus"
+              path="products/:productId/skus"
               element={
                 <LazyRoute label="正在加载 SKU 制作配置…">
                   <ProductSkusPage />
@@ -89,9 +149,119 @@ export function AppRoutes() {
               }
             />
           </Route>
+          <Route
+            path="capabilities/:capabilityId"
+            element={<CapabilityStatusRoute />}
+          />
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-142" />
+            }
+          >
+            <Route
+              path="settings/organization"
+              element={
+                <LazyRoute label="正在加载组织设置…">
+                  <OrganizationSettingsPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-147" />
+            }
+          >
+            <Route
+              path="settings/billing"
+              element={
+                <LazyRoute label="正在加载会员与资源中心…">
+                  <BillingOverviewPage initialSection="subscription" />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="settings/billing/subscription"
+              element={
+                <LazyRoute label="正在加载软件订阅…">
+                  <BillingOverviewPage initialSection="subscription" />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-148" />
+            }
+          >
+            <Route
+              path="settings/billing/ai"
+              element={
+                <LazyRoute label="正在加载 AI 资源…">
+                  <BillingOverviewPage initialSection="ai" />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="system-ecosystem-149" />
+            }
+          >
+            <Route
+              path="settings/billing/storage"
+              element={
+                <LazyRoute label="正在加载内容存储…">
+                  <BillingOverviewPage initialSection="storage" />
+                </LazyRoute>
+              }
+            />
+          </Route>
         </Route>
       </Route>
+      <Route
+        path="/products/:productId/skus"
+        element={<LegacyProductSkusRedirect />}
+      />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+  );
+}
+
+function CapabilityStatusRoute() {
+  const { capabilityId = "" } = useParams();
+  return <CapabilityStatusPage capabilityId={capabilityId} />;
+}
+
+function LegacyProductSkusRedirect() {
+  const { productId = "" } = useParams();
+  return (
+    <Navigate
+      to={`/workspace/products/${encodeURIComponent(productId ?? "")}/skus`}
+      replace
+    />
+  );
+}
+
+function LegacyWorkspaceRedirect() {
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
+  const organization =
+    session?.organizations?.find(
+      (item) => item.id === session.default_organization_id,
+    ) ?? session?.organizations?.[0];
+  const workspace = organization?.business_spaces[0];
+  if (!organization || !workspace) {
+    return <Alert type="error" showIcon title="当前账号没有可用组织空间" />;
+  }
+  const suffix = location.pathname.replace(/^\/workspace/, "");
+  return (
+    <Navigate
+      replace
+      to={`/o/${encodeURIComponent(organization.slug)}/w/${encodeURIComponent(
+        workspace.slug,
+      )}${suffix}${location.search}${location.hash}`}
+    />
   );
 }

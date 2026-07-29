@@ -15,6 +15,7 @@ export type ImportPreflightErrorCode =
   | "MANIFEST_TOP_LEVEL_INVALID"
   | "MANIFEST_VERSION_UNSUPPORTED"
   | "MANIFEST_REQUIRED_FIELD_MISSING"
+  | "MANIFEST_SOURCE_INVALID"
   | "MANIFEST_SKUS_INVALID"
   | "ASSET_DECLARATION_INVALID"
   | "ASSET_CLIENT_ID_DUPLICATE"
@@ -45,6 +46,8 @@ const ERROR_MESSAGES: Record<ImportPreflightErrorCode, string> = {
   MANIFEST_TOP_LEVEL_INVALID: "清单顶层必须是对象",
   MANIFEST_VERSION_UNSUPPORTED: "清单版本必须为 1.1",
   MANIFEST_REQUIRED_FIELD_MISSING: "清单缺少必需字段",
+  MANIFEST_SOURCE_INVALID:
+    "当前仅支持符合 1688 清单 v1.1 的数字商品编号和详情页地址",
   MANIFEST_SKUS_INVALID: "清单 SKU 声明无效",
   ASSET_DECLARATION_INVALID: "清单素材声明无效",
   ASSET_CLIENT_ID_DUPLICATE: "清单素材标识重复",
@@ -64,6 +67,11 @@ const ERROR_MESSAGES: Record<ImportPreflightErrorCode, string> = {
 const CLIENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const FILENAME_PATTERN = /^[^/\\]{1,255}$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+const SUPPLIER_PRODUCT_ID_PATTERN = /^[0-9]{1,32}$/;
+const PRODUCT_URL_PATTERN =
+  /^https:\/\/detail\.1688\.com\/offer\/[0-9]+\.html(?:[?#][^\s]*)?$/;
+const RFC3339_DATE_TIME_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const CONTENT_TYPES = new Set<ImportAssetContentType>([
   "image/jpeg",
   "image/png",
@@ -234,6 +242,24 @@ function validateOptionalNestedRequiredFields(
   }
 }
 
+function validateSource(value: Record<string, unknown>): void {
+  const source = value.source as Record<string, unknown>;
+  const capturedAt = source.captured_at;
+  if (
+    source.platform !== "1688" ||
+    typeof source.product_url !== "string" ||
+    source.product_url.length > 2048 ||
+    !PRODUCT_URL_PATTERN.test(source.product_url) ||
+    typeof source.supplier_product_id !== "string" ||
+    !SUPPLIER_PRODUCT_ID_PATTERN.test(source.supplier_product_id) ||
+    typeof capturedAt !== "string" ||
+    !RFC3339_DATE_TIME_PATTERN.test(capturedAt) ||
+    Number.isNaN(Date.parse(capturedAt))
+  ) {
+    fail("MANIFEST_SOURCE_INVALID");
+  }
+}
+
 function validateContentIdentities(assets: readonly ImportManifestAsset[]): void {
   const clientsByIdentity = new Map<string, string[]>();
   for (const asset of assets) {
@@ -297,6 +323,7 @@ export function parseManifestCandidate(
   ) {
     fail("MANIFEST_REQUIRED_FIELD_MISSING");
   }
+  validateSource(value);
   validateOptionalNestedRequiredFields(value);
   if (value.skus.length < 1 || value.skus.length > 500) {
     fail("MANIFEST_SKUS_INVALID");

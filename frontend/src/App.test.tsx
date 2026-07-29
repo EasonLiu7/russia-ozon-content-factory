@@ -63,6 +63,24 @@ function authenticatedUser(capabilities: string[]) {
     email: "owner@example.com",
     roles: ["operator"],
     capabilities,
+    default_organization_id: "00000000-0000-0000-0000-000000000101",
+    organizations: [
+      {
+        id: "00000000-0000-0000-0000-000000000101",
+        name: "光序测试组织",
+        slug: "guangxu-internal",
+        role: "owner",
+        capabilities,
+        business_spaces: [
+          {
+            id: "00000000-0000-0000-0000-000000000102",
+            name: "俄罗斯 / Ozon",
+            slug: "ru-ozon",
+            platform_code: "OZON",
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -71,33 +89,18 @@ afterEach(() => {
 });
 
 describe("App", () => {
-  it("routes the public root entry through the protected imports landing page", async () => {
-    installMatchMedia();
-    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
-      String(input) === "/api/v1/auth/me"
-        ? new Response(
-            JSON.stringify({
-              code: "SESSION_INVALID",
-              message: "Session is invalid.",
-            }),
-            {
-              headers: { "Content-Type": "application/json" },
-              status: 401,
-            },
-          )
-        : Response.json({}),
-    );
+  it("renders the public root without probing the private session", () => {
+    const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
 
     renderAppWithMemoryRouter("/");
 
     expect(
-      await screen.findByLabelText("正在返回登录页"),
+      screen.getByRole("heading", {
+        name: "把跨境商品运营，从重复劳动变成可控流水线",
+      }),
     ).toBeInTheDocument();
-    expect(fetcher).toHaveBeenCalledWith(
-      "/api/v1/auth/me",
-      expect.objectContaining({ credentials: "include" }),
-    );
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("maps the public login route without probing the session", async () => {
@@ -120,7 +123,12 @@ describe("App", () => {
     renderApp("/future-erp-page");
 
     expect(screen.getByRole("heading", { name: "页面未找到" })).toBeInTheDocument();
-    expect(screen.getByText("请检查地址，或返回资料导入页面。")).toBeInTheDocument();
+    expect(
+      screen.getByText("请检查地址，或返回自有商品导入页面。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "返回自有商品导入" }),
+    ).toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -145,13 +153,13 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/imports");
+    renderApp("/o/guangxu-internal/w/ru-ozon/imports");
 
     expect(
       await screen.findByRole(
         "heading",
-        { name: "资料导入" },
-        { timeout: 5_000 },
+        { name: "自有商品导入" },
+        { timeout: 4_000 },
       ),
     ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
@@ -214,10 +222,14 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp(`/products/${productId}/skus`);
+    renderApp(`/o/guangxu-internal/w/ru-ozon/products/${productId}/skus`);
 
     expect(
-      await screen.findByRole("heading", { name: "SKU 制作配置" }),
+      await screen.findByRole(
+        "heading",
+        { name: "SKU 制作配置" },
+        { timeout: 4_000 },
+      ),
     ).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
       `/api/v1/products/${productId}/skus`,
@@ -234,12 +246,12 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/imports");
+    renderApp("/o/guangxu-internal/w/ru-ozon/imports");
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "资料导入" }),
+      screen.queryByRole("heading", { name: "自有商品导入" }),
     ).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith(
@@ -254,7 +266,9 @@ describe("App", () => {
     );
     vi.stubGlobal("fetch", fetcher);
 
-    renderApp("/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus");
+    renderApp(
+      "/o/guangxu-internal/w/ru-ozon/products/bfd520c0-56cc-46e2-8934-8a4e3f6fd30e/skus",
+    );
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("当前账号能力不足")).toBeInTheDocument();
@@ -262,5 +276,38 @@ describe("App", () => {
       screen.queryByRole("heading", { name: "SKU 制作配置" }),
     ).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a planned capability through the protected shell without business requests or fake global actions", async () => {
+    installMatchMedia();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === "/api/v1/auth/me"
+        ? Response.json(authenticatedUser([]))
+        : Response.json({ code: "UNEXPECTED_BUSINESS_REQUEST" }, { status: 500 }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    renderApp(
+      "/o/guangxu-internal/w/ru-ozon/capabilities/orders-after-sales-074",
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "订单中心" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "全局搜索（规划中）" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "通知（规划中）" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("link", { name: "帮助与路线图" })).toHaveAttribute(
+      "href",
+      "/roadmap",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/v1/auth/me",
+      expect.objectContaining({ credentials: "include" }),
+    );
   });
 });

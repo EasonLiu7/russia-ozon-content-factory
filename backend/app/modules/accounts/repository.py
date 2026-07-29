@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.modules.accounts.models import Account, AccountRole, AuthSession, Role
+from app.modules.tenancy.models import Organization, OrganizationMembership
 
 
 class AccountRepository:
@@ -37,7 +38,12 @@ class AccountRepository:
     def account_by_email(self, email_normalized: str) -> Account | None:
         statement = (
             select(Account)
-            .options(joinedload(Account.roles))
+            .options(
+                joinedload(Account.roles),
+                joinedload(Account.organization_memberships)
+                .joinedload(OrganizationMembership.organization)
+                .joinedload(Organization.business_spaces),
+            )
             .where(Account.email_normalized == email_normalized)
         )
         return self._session.execute(statement).unique().scalar_one_or_none()
@@ -67,7 +73,13 @@ class AccountRepository:
     def auth_session_by_digest(self, token_digest: str) -> AuthSession | None:
         statement = (
             select(AuthSession)
-            .options(joinedload(AuthSession.account).joinedload(Account.roles))
+            .options(
+                joinedload(AuthSession.account).joinedload(Account.roles),
+                joinedload(AuthSession.account)
+                .joinedload(Account.organization_memberships)
+                .joinedload(OrganizationMembership.organization)
+                .joinedload(Organization.business_spaces),
+            )
             .where(AuthSession.token_digest == token_digest)
         )
         return self._session.execute(statement).unique().scalar_one_or_none()

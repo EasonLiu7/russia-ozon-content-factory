@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
+    build_git_sha: str = "development"
+    build_version: str = "0.0.0-development"
+    build_channel: str = "development"
     database_url: str = "postgresql+psycopg://ozon:change-me@127.0.0.1:5432/ozon"
     redis_url: str = "redis://127.0.0.1:6379/0"
     app_origin: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:5173")
@@ -74,6 +77,14 @@ class Settings(BaseSettings):
         if value != 43_200:
             raise ValueError("session TTL must be exactly twelve hours")
         return value
+
+    @field_validator("build_git_sha", "build_version", "build_channel")
+    @classmethod
+    def validate_build_identity(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized or len(normalized) > 128:
+            raise ValueError("build identity values must contain 1 to 128 characters")
+        return normalized
 
     @field_validator("s3_bucket")
     @classmethod
@@ -118,6 +129,12 @@ class Settings(BaseSettings):
             ):
                 raise ValueError("staging public S3 endpoint must be exact loopback endpoint")
         if self.app_env is AppEnv.PRODUCTION:
+            if (
+                len(self.build_git_sha) < 12
+                or self.build_git_sha == "development"
+                or self.build_git_sha == "latest"
+            ):
+                raise ValueError("production build must use a fixed Git SHA")
             if not self.session_cookie_secure:
                 raise ValueError("production session cookie must use Secure")
             if self.app_origin.scheme != "https":

@@ -6,6 +6,28 @@ import { ApiError } from "./errors";
 type TestFetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 describe("ApiClient", () => {
+  it("injects resolved tenant headers into business requests but never auth requests", async () => {
+    const fetcher = vi.fn<TestFetcher>(async () => Response.json({ ok: true }));
+    const client = new ApiClient(fetcher);
+    client.setTenantContext({
+      organizationId: "00000000-0000-0000-0000-000000000101",
+      businessSpaceId: "00000000-0000-0000-0000-000000000102",
+    });
+
+    await client.request("/api/v1/imports");
+    await client.request("/api/v1/auth/me");
+
+    const businessHeaders = new Headers(fetcher.mock.calls[0][1]?.headers);
+    expect(businessHeaders.get("X-Organization-ID")).toBe(
+      "00000000-0000-0000-0000-000000000101",
+    );
+    expect(businessHeaders.get("X-Business-Space-ID")).toBe(
+      "00000000-0000-0000-0000-000000000102",
+    );
+    const authHeaders = new Headers(fetcher.mock.calls[1][1]?.headers);
+    expect(authHeaders.has("X-Organization-ID")).toBe(false);
+  });
+
   it("uses a same-origin relative path with credentials and does not parse a 204 body", async () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
     const client = new ApiClient(fetcher);

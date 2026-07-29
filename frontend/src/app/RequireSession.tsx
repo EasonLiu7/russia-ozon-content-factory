@@ -19,7 +19,7 @@ export function safeReturnTo(candidate: string | null | undefined): string {
   ) {
     return candidate;
   }
-  return "/imports";
+  return "/workspace/imports";
 }
 
 export function RequireSession({ children }: PropsWithChildren) {

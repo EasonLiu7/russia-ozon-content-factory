@@ -7,8 +7,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.pagination import InvalidPageCursor
-from app.core.security import AuthenticatedPrincipal
-from app.modules.accounts.router import ApiError, get_database_session, require_capability
+from app.modules.accounts.router import ApiError, get_database_session
 from app.modules.audit.service import AuditService
 from app.modules.imports.enums import ImportJobStatus
 from app.modules.imports.repository import ImportRepository
@@ -30,6 +29,11 @@ from app.modules.imports.service import (
     UploadBatchIncomplete,
 )
 from app.modules.storage.repository import UploadBatchRepository
+from app.modules.tenancy.dependencies import (
+    require_tenant_capability,
+    require_tenant_context,
+)
+from app.modules.tenancy.service import TenantContext
 
 
 imports_router = APIRouter()
@@ -37,6 +41,7 @@ imports_router = APIRouter()
 
 def get_import_service(
     session: Annotated[Session, Depends(get_database_session)],
+    _context: Annotated[TenantContext, Depends(require_tenant_context)],
 ) -> ImportService:
     return ImportService(
         session=session,
@@ -89,8 +94,8 @@ def create_import(
     payload: CreateImportRequest,
     request: Request,
     response: Response,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[ImportService, Depends(get_import_service)],
     idempotency_key: Annotated[
@@ -105,8 +110,8 @@ def create_import(
 ) -> ImportJobView:
     try:
         result, created = service.create(
-            account_id=principal.account_id,
-            actor_id=principal.account_id,
+            account_id=context.account_id,
+            actor_id=context.account_id,
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,
             upload_batch_id=payload.upload_batch_id,
@@ -120,8 +125,8 @@ def create_import(
 
 @imports_router.get("", response_model=ImportJobListPage)
 def list_imports(
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[ImportService, Depends(get_import_service)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -132,7 +137,7 @@ def list_imports(
 ) -> ImportJobListPage:
     try:
         return service.list_page(
-            account_id=principal.account_id,
+            account_id=context.account_id,
             limit=limit,
             cursor=cursor,
             status=status_filter,
@@ -144,13 +149,13 @@ def list_imports(
 @imports_router.get("/{job_id}", response_model=ImportJobView, response_model_exclude_none=True)
 def get_import(
     job_id: UUID,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:create"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
     ],
     service: Annotated[ImportService, Depends(get_import_service)],
 ) -> ImportJobView:
     try:
-        return service.get(account_id=principal.account_id, job_id=job_id)
+        return service.get(account_id=context.account_id, job_id=job_id)
     except Exception as error:
         _raise_api_error(error)
 
@@ -164,8 +169,8 @@ def get_import(
 def confirm_import(
     job_id: UUID,
     request: Request,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_capability("import:confirm"))
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:confirm"))
     ],
     service: Annotated[ImportService, Depends(get_import_service)],
     confirmation_key: Annotated[
@@ -180,8 +185,8 @@ def confirm_import(
 ) -> ImportJobView:
     try:
         return service.confirm(
-            account_id=principal.account_id,
-            actor_id=principal.account_id,
+            account_id=context.account_id,
+            actor_id=context.account_id,
             job_id=job_id,
             confirmation_key=confirmation_key,
             request_id=request.state.request_id,

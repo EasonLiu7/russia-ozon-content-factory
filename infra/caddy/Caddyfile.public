@@ -1,0 +1,90 @@
+{
+    email {$ACME_EMAIL}
+}
+
+(security_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    }
+}
+
+(object_proxy) {
+    @object path /guangxu-erp-p0-s02/*
+    handle @object {
+        reverse_proxy minio:9000
+    }
+}
+
+{$BETA_DOMAIN} {
+    encode zstd gzip
+    import security_headers
+
+    @beta_private path /api/* /workspace/* /o/* /login /guangxu-erp-p0-s02/*
+    respond @beta_private 404
+
+    reverse_proxy frontend-beta:8080
+}
+
+{$PREVIEW_DOMAIN} {
+    encode zstd gzip
+    import security_headers
+    header X-Robots-Tag "noindex, nofollow, noarchive"
+
+    basic_auth {
+        {$PREVIEW_USERNAME} {$PREVIEW_PASSWORD_HASH}
+    }
+
+    import object_proxy
+    @preview_api path /api/*
+    handle @preview_api {
+        header Cache-Control "no-store"
+        reverse_proxy backend-preview:8000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+    reverse_proxy frontend-preview:8080
+}
+
+{$APP_DOMAIN} {
+    encode zstd gzip
+    import security_headers
+
+    import object_proxy
+    @app_api path /api/*
+    handle @app_api {
+        header Cache-Control "no-store"
+        reverse_proxy backend-app:8000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+    reverse_proxy frontend-app:8080
+}
+
+{$OPS_DOMAIN} {
+    encode zstd gzip
+    import security_headers
+    header X-Robots-Tag "noindex, nofollow, noarchive"
+
+    basic_auth {
+        {$OPS_USERNAME} {$OPS_PASSWORD_HASH}
+    }
+
+    @ops_api path /api/*
+    handle @ops_api {
+        header Cache-Control "no-store"
+        reverse_proxy backend-ops:8000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+    reverse_proxy frontend-ops:8080
+}

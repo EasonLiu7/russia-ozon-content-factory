@@ -315,12 +315,7 @@ function Test-TaskRegistry {
     }
     try {
         $registryJson = Get-Content -Raw -Encoding UTF8 -LiteralPath $registryPath
-        if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {
-            $registry = $registryJson | ConvertFrom-Json -DateKind String
-        }
-        else {
-            $registry = $registryJson | ConvertFrom-Json
-        }
+        $registry = $registryJson | ConvertFrom-Json
     }
     catch {
         Add-GovernanceError 'TASK-STATE-001' $registryRelativePath 'task-registry' '修复 JSON 语法并使用受支持的状态。'

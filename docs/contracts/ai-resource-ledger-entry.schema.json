@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guangxu.example/contracts/ai-resource-ledger-entry.schema.json",
+  "title": "AI 资源追加式账本条目",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization_id",
+    "kind",
+    "amount_microunits",
+    "price_version",
+    "idempotency_key",
+    "reference_type",
+    "reference_id"
+  ],
+  "properties": {
+    "organization_id": { "type": "string", "format": "uuid" },
+    "kind": { "enum": ["reserve", "settle", "release", "adjustment"] },
+    "amount_microunits": { "type": "integer" },
+    "price_version": { "type": "string", "minLength": 1 },
+    "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "reference_type": { "type": "string", "minLength": 1 },
+    "reference_id": { "type": "string", "minLength": 1 }
+  }
+}

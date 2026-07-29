@@ -11,6 +11,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_PATH = PROJECT_ROOT / "docs" / "contracts" / "import-manifest.schema.json"
 FIXTURE_ROOT = PROJECT_ROOT / "backend" / "tests" / "fixtures" / "imports"
+MANAGEMENT_E2E_MANIFEST = (
+    PROJECT_ROOT / "frontend" / "e2e" / "fixtures" / "valid-import-manifest.json"
+)
 SENSITIVE_KEYS = {
     "authorization",
     "cookie",
@@ -100,3 +103,14 @@ def test_recursive_sensitive_field_is_rejected(
 
     assert errors
     assert any("Additional properties are not allowed" in error.message for error in errors)
+
+
+def test_management_e2e_manifest_is_a_real_backend_contract_fixture(
+    validator: Draft202012Validator,
+) -> None:
+    manifest = load_json(MANAGEMENT_E2E_MANIFEST)
+
+    validator.validate(manifest)
+
+    assert manifest["source"]["supplier_product_id"].isdigit()
+    assert walk_keys(manifest).isdisjoint(SENSITIVE_KEYS)

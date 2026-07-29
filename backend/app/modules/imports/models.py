@@ -25,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 from app.modules.imports.enums import ImportJobStatus, OutboxStatus
 
 
@@ -42,10 +43,18 @@ def _enum_type(enum_class: type[StrEnum]) -> Enum:
 
 class ImportJob(Base):
     __tablename__ = "import_jobs"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint("account_id", "id", name="uq_import_jobs_account_id"),
         UniqueConstraint(
-            "account_id", "idempotency_key", name="uq_import_jobs_account_idempotency"
+            "organization_id",
+            "account_id",
+            "idempotency_key",
+            name="uq_import_jobs_org_account_idempotency",
         ),
         UniqueConstraint(
             "account_id", "upload_batch_id", name="uq_import_jobs_account_upload_batch"
@@ -148,6 +157,11 @@ class ImportJob(Base):
 
 class ImportJobTransition(Base):
     __tablename__ = "import_job_transitions"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         CheckConstraint(
             "from_status IS NULL OR from_status IN "
@@ -192,6 +206,11 @@ class ImportJobTransition(Base):
 
 class ImportDispatchOutbox(Base):
     __tablename__ = "import_dispatch_outbox"
+
+    organization_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id"), nullable=False,
+        default=INTERNAL_ORGANIZATION_ID,
+    )
     __table_args__ = (
         UniqueConstraint(
             "import_job_id", "dispatch_generation", name="uq_import_dispatch_outbox_job_generation"

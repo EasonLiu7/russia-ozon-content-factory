@@ -8,7 +8,7 @@ from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, Uuid, 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.core.security import AuthenticatedPrincipal
+from app.core.security import AuthenticatedPrincipal, OrganizationAccess
 
 
 class Role(StrEnum):
@@ -51,6 +51,9 @@ class Account(Base):
         back_populates="account", cascade="all, delete-orphan"
     )
     sessions: Mapped[list[AuthSession]] = relationship(back_populates="account")
+    organization_memberships: Mapped[list["OrganizationMembership"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
 
     def can(self, capability: str) -> bool:
         return capability in frozenset().union(
@@ -58,6 +61,12 @@ class Account(Base):
         )
 
     def to_principal(self) -> AuthenticatedPrincipal:
+        active_memberships = tuple(
+            membership
+            for membership in self.organization_memberships
+            if membership.status.value == "active"
+            and membership.organization.status.value == "active"
+        )
         return AuthenticatedPrincipal(
             account_id=self.id,
             email_normalized=self.email_normalized,
@@ -66,6 +75,26 @@ class Account(Base):
                 capability
                 for item in self.roles
                 for capability in ROLE_CAPABILITIES[item.role]
+            ),
+            organizations=tuple(
+                OrganizationAccess(
+                    organization_id=membership.organization_id,
+                    organization_name=membership.organization.name,
+                    organization_slug=membership.organization.slug,
+                    role=membership.role.value,
+                    capabilities=membership.capabilities,
+                    business_spaces=tuple(
+                        (
+                            space.id,
+                            space.name,
+                            space.slug,
+                            space.platform_code,
+                        )
+                        for space in membership.organization.business_spaces
+                        if space.is_active
+                    ),
+                )
+                for membership in active_memberships
             ),
         )
 
@@ -102,3 +131,6 @@ class AuthSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     account: Mapped[Account] = relationship(back_populates="sessions")
+
+
+from app.modules.tenancy.models import OrganizationMembership  # noqa: E402

@@ -20,6 +20,7 @@ from app.modules.storage.models import (
     UploadItemStatus,
 )
 from tests.accounts.fixtures import FakeObjectStorage
+from tests.tenancy.helpers import install_tenant_override
 
 ORIGIN = "http://127.0.0.1:5173"
 SHA256 = "a" * 64
@@ -97,6 +98,7 @@ def client(
     application.dependency_overrides[get_current_principal] = (
         lambda: application.state.test_principal
     )
+    install_tenant_override(application, lambda: application.state.test_principal)
     return TestClient(application)
 
 

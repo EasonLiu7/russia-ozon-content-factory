@@ -62,6 +62,8 @@ def test_staging_compose_generates_secrets_on_host_and_runs_bootstrap_jobs() -> 
         "create-owner --email staging-owner@example.invalid --allow-existing" in source
     )
     assert "latest" not in source.lower()
+    assert "VITE_APP_CHANNEL: preview" in source
+    assert "http://127.0.0.1:8080/login" in source
 
 
 def test_staging_caddy_has_exact_app_and_upload_boundaries() -> None:
@@ -76,3 +78,4 @@ def test_staging_caddy_has_exact_app_and_upload_boundaries() -> None:
     assert "header_down -Access-Control-Allow-Origin" in source
     assert 'Access-Control-Allow-Origin "*"' not in source
     assert "reverse_proxy minio:9000" in source
+    assert "reverse_proxy frontend:8080" in source

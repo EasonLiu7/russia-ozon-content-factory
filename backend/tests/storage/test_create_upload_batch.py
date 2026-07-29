@@ -34,6 +34,7 @@ from app.modules.storage.types import (
     MAX_FILE_BYTES,
     PresignedUpload,
 )
+from app.modules.tenancy.constants import INTERNAL_ORGANIZATION_ID
 
 
 def _item(**overrides: Any) -> dict[str, object]:
@@ -345,7 +346,8 @@ def test_create_batch_derives_checksum_and_server_object_key_in_caller_transacti
     expected_checksum = base64.b64encode(bytes.fromhex("00" * 32)).decode("ascii")
     assert response.items[0].checksum_sha256_base64 == expected_checksum
     assert response.items[0].object_key == (
-        f"original/1688/123456/{response.snapshot_id}/{'00' * 32}.jpg"
+        f"organizations/{INTERNAL_ORGANIZATION_ID}/original/1688/"
+        f"123456/{response.snapshot_id}/{'00' * 32}.jpg"
     )
     assert "client-name" not in response.items[0].object_key
     assert storage.calls == [

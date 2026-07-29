@@ -3,11 +3,13 @@ from importlib import import_module
 
 _MODEL_MODULES = (
     "app.modules.accounts.models",
+    "app.modules.tenancy.models",
     "app.modules.audit.models",
     "app.modules.storage.models",
     "app.modules.catalog.models",
     "app.modules.imports.models",
     "app.modules.production.models",
+    "app.modules.billing.models",
 )
 
 
