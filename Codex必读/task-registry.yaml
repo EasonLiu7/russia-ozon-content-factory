@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 51,
+  "revision": 53,
   "current_stage_id": "P0-S02",
   "current_main_task_id": "P0-S02-T03",
   "main_tasks": [
@@ -204,13 +204,18 @@
       "parent_id": "P0-S02",
       "design_spec_path": "docs/superpowers/specs/2026-07-29-P0-S02-T03-账户组织与订阅入口分层设计.md",
       "plan_path": "docs/superpowers/plans/2026-07-29-P0-S02-T03-账户组织与订阅入口分层实施计划.md",
-      "status": "待批准",
-      "status_updated_at": "2026-07-29T11:32:57Z",
+      "acceptance_path": "docs/acceptance/P0-S02-T03-账户组织与订阅入口分层验证记录.md",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-29T12:16:00Z",
       "corrective_of": "P0-S02-T01",
       "blocks_acceptance_of": "P0-S02-T01",
       "status_history": [
         { "from": null, "to": "草拟中", "at": "2026-07-29T11:15:36Z", "evidence": "user:采用混合分层方案；右上角承载账户、组织与订阅管理网关，左侧保留 ERP 作业入口，审批和实体入口回归各自业务上下文" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-29T11:32:57Z", "evidence": "user:批准 T03 书面规格；plan:docs/superpowers/plans/2026-07-29-P0-S02-T03-账户组织与订阅入口分层实施计划.md" }
+        { "from": "草拟中", "to": "待批准", "at": "2026-07-29T11:32:57Z", "evidence": "user:批准 T03 书面规格；plan:docs/superpowers/plans/2026-07-29-P0-S02-T03-账户组织与订阅入口分层实施计划.md" },
+        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-29T11:42:25Z", "evidence": "user:批准 T03 实施计划，选择 2；采用 executing-plans 当前执行过程内联实施" },
+        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-29T11:42:26Z", "evidence": "execution:在既有隔离工作树 codex/p0-s02-t02-acceptance-fixes 启动 WP01-WP05 测试驱动连续实施" },
+        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-29T12:15:00Z", "evidence": "git:be589cca12f6458663268b97d92566d2c1b91ea9; WP01-WP05 implementation and browser acceptance coverage complete" },
+        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T12:16:00Z", "evidence": "git:be589cca12f6458663268b97d92566d2c1b91ea9; frontend 275 passed; lint and build passed; desktop and narrow Chrome 7 passed; acceptance:docs/acceptance/P0-S02-T03-账户组织与订阅入口分层验证记录.md" }
       ]
     }
   ]
