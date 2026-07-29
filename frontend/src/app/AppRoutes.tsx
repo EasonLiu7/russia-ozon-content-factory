@@ -53,6 +53,11 @@ const SourceIntakePage = lazy(async () => {
   return { default: module.SourceIntakePage };
 });
 
+const SourceRulesPage = lazy(async () => {
+  const module = await import("@/features/sourcing/SourceRulesPage");
+  return { default: module.SourceRulesPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -199,6 +204,20 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载采集器交接…">
                   <SourceIntakePage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="source-hub-021" />
+            }
+          >
+            <Route
+              path="sourcing/rules"
+              element={
+                <LazyRoute label="正在加载智能采集策略…">
+                  <SourceRulesPage />
                 </LazyRoute>
               }
             />

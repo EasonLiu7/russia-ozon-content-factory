@@ -123,14 +123,17 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(8);
+    expect(available).toHaveLength(11);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(153);
+    expect(planned).toHaveLength(150);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
       { id: "source-hub-016", route: "/sourcing/intake" },
+      { id: "source-hub-017", route: "/sourcing/rules" },
       { id: "source-hub-020", route: "/sourcing/adapter" },
+      { id: "source-hub-021", route: "/sourcing/rules" },
+      { id: "source-hub-022", route: "/sourcing/rules" },
       { id: "source-collection-tasks", route: "/sourcing/tasks" },
       { id: "owned-product-import", route: "/imports" },
       {

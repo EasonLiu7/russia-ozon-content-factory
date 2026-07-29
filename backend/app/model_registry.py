@@ -12,6 +12,7 @@ _MODEL_MODULES = (
     "app.modules.billing.models",
     "app.modules.evidence.models",
     "app.modules.sourcing.models",
+    "app.modules.sourcing.automation_models",
 )
 
 

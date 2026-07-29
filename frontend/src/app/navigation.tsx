@@ -217,6 +217,15 @@ const NAVIGATION_ACCESS: Readonly<
   "source-collection-tasks": {
     requiredCapabilities: ["import:create"],
   },
+  "source-hub-017": {
+    requiredCapabilities: ["import:create"],
+  },
+  "source-hub-021": {
+    requiredCapabilities: ["import:create"],
+  },
+  "source-hub-022": {
+    requiredCapabilities: ["import:create"],
+  },
   "product-hub-034": {
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",

@@ -883,8 +883,8 @@
       "groupId": "source-hub-02",
       "groupLabel": "货源发现与采集",
       "label": "关键词 / 类目采集",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/source-hub-017",
+      "status": "AVAILABLE",
+      "route": "/sourcing/rules",
       "positioning": "从货源平台搜索结果批量发现候选商品。",
       "roles": [
         "货源运营"
@@ -902,12 +902,12 @@
       "downstream": [
         "货源中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03-T03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S03-T03 版本化条件策略、运行记录与本地执行器交接"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "后续扩展更多货源平台适配器"
       ]
     },
     {
@@ -1028,8 +1028,8 @@
       "groupId": "source-hub-02",
       "groupLabel": "货源发现与采集",
       "label": "智能条件采集",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/source-hub-021",
+      "status": "AVAILABLE",
+      "route": "/sourcing/rules",
       "positioning": "按业务策略定时自动发现符合条件的货源。",
       "roles": [
         "选品",
@@ -1049,12 +1049,12 @@
       "downstream": [
         "货源中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03-T03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S03-T03 版本化条件策略、运行记录与本地执行器交接"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "后续扩展更多货源平台适配器"
       ]
     },
     {
@@ -1066,8 +1066,8 @@
       "groupId": "source-hub-02",
       "groupLabel": "货源发现与采集",
       "label": "采集策略",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/source-hub-022",
+      "status": "AVAILABLE",
+      "route": "/sourcing/rules",
       "positioning": "保存可复用的来源、条件、频率和质量门槛。",
       "roles": [
         "货源负责人"
@@ -1084,12 +1084,12 @@
       "downstream": [
         "货源中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P0-S03-T03",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P0-S03-T03 版本化条件策略、运行记录与本地执行器交接"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "后续扩展更多货源平台适配器"
       ]
     },
     {
