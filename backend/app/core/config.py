@@ -1,8 +1,9 @@
 from enum import StrEnum
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
+from decimal import Decimal
 from typing import Literal
-from pydantic import AnyHttpUrl, Field, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -70,6 +71,14 @@ class Settings(BaseSettings):
     import_processing_lease_seconds: int = Field(default=360, gt=0)
     import_outbox_lease_seconds: int = Field(default=60, gt=0)
     import_outbox_batch_size: int = Field(default=50, gt=0, le=1000)
+    ai_image_enabled: bool = False
+    ai_image_base_url: str = ""
+    ai_image_api_key: SecretStr = SecretStr("")
+    ai_image_model: str = "gpt-image-2"
+    ai_image_provider_profile: str = "gpt-image-2-official-key"
+    ai_image_request_price_cny: Decimal = Field(default=Decimal("0.30"), gt=0)
+    ai_image_price_version: str = "marketplace-reference-2026-07"
+    ai_image_timeout_seconds: int = Field(default=180, ge=30, le=300)
 
     @field_validator("session_ttl_seconds")
     @classmethod
@@ -118,6 +127,15 @@ class Settings(BaseSettings):
             raise ValueError("import task hard time limit must exceed soft time limit")
         if self.import_processing_lease_seconds <= self.import_task_time_limit_seconds:
             raise ValueError("import processing lease must exceed hard time limit")
+        if self.ai_image_enabled and (
+            not self.ai_image_base_url.startswith("https://")
+            or not self.ai_image_api_key.get_secret_value()
+            or not self.ai_image_model.strip()
+            or not self.ai_image_price_version.strip()
+        ):
+            raise ValueError(
+                "AI image provider requires HTTPS base URL, API key and model when enabled"
+            )
         if self.app_env is AppEnv.STAGING:
             if self.session_cookie_secure:
                 raise ValueError("staging session cookie must remain non-Secure behind SSH")

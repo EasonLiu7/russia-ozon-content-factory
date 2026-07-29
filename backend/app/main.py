@@ -17,6 +17,7 @@ from app.modules.billing.router import billing_router
 from app.modules.content.router import content_router
 from app.modules.evidence.router import evidence_router
 from app.modules.imports.router import imports_router
+from app.modules.image_generation.router import image_generation_router
 from app.modules.meta.router import meta_router
 from app.modules.production.router import production_router
 from app.modules.sourcing.router import sourcing_router
@@ -39,6 +40,7 @@ def create_app(
     application.include_router(auth_router, prefix="/api/v1/auth")
     application.include_router(audit_router, prefix="/api/v1/audit-events")
     application.include_router(imports_router, prefix="/api/v1/imports")
+    application.include_router(image_generation_router, prefix="/api/v1")
     application.include_router(production_router, prefix="/api/v1")
     application.include_router(storage_router, prefix="/api/v1/storage")
     application.include_router(tenancy_router, prefix="/api/v1/organizations")

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 67,
+  "revision": 68,
   "delivery_mode": "功能里程碑持续上线",
-  "current_stage_id": "P0-S03",
-  "current_main_task_id": "P0-S03-T05",
+  "current_stage_id": "P0-S04",
+  "current_main_task_id": "P0-S04-T01",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -946,6 +946,40 @@
         }
       ],
       "acceptance_path": "docs/product/P0-S03-T05-里程碑任务卡.md"
+    },
+    {
+      "id": "P0-S04-T01",
+      "parent_id": "P0-S04",
+      "plan_path": "docs/product/P0-S04-T01-里程碑任务卡.md",
+      "status": "实施中",
+      "status_updated_at": "2026-07-29T18:55:09Z",
+      "status_history": [
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T18:55:05Z",
+          "evidence": "roadmap:P0-S04 AI image and content asset production"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T18:55:06Z",
+          "evidence": "user:authorized all pre-P1 milestones"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T18:55:07Z",
+          "evidence": "user:selected gpt-image-2 compatible provider and authorized reserved integrations"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T18:55:09Z",
+          "evidence": "branch:codex/p0-s04; real paid calls remain disabled until credentials and explicit enablement"
+        }
+      ],
+      "acceptance_path": "docs/product/P0-S04-T01-里程碑任务卡.md"
     }
   ]
 }
