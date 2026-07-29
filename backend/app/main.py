@@ -18,6 +18,7 @@ from app.modules.evidence.router import evidence_router
 from app.modules.imports.router import imports_router
 from app.modules.meta.router import meta_router
 from app.modules.production.router import production_router
+from app.modules.sourcing.router import sourcing_router
 from app.modules.storage.router import storage_router, storage_validation_api_error
 from app.modules.tenancy.router import tenancy_router
 
@@ -42,6 +43,7 @@ def create_app(
     application.include_router(tenancy_router, prefix="/api/v1/organizations")
     application.include_router(billing_router, prefix="/api/v1/billing")
     application.include_router(evidence_router, prefix="/api/v1")
+    application.include_router(sourcing_router, prefix="/api/v1")
     application.include_router(meta_router, prefix="/api/v1/meta")
 
     @application.exception_handler(ApiError)

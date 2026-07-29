@@ -9,7 +9,10 @@ REVISION = "0011_evidence_ledger"
 
 
 def test_evidence_ledger_is_current_head() -> None:
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == REVISION
+    assert (
+        ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+        == "0012_source_intake"
+    )
 
 
 def test_offline_upgrade_creates_fact_ledger_and_frozen_packages() -> None:

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 59,
+  "revision": 60,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P0-S03",
   "current_main_task_id": "P0-S03-T02",
@@ -13,13 +13,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-18T08:18:00Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T07:31:50Z", "evidence": "git:5bcd24d9e11bfd; overall design and project truth created" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84; P0-S01 stage plan created" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T08:03:00Z", "evidence": "history-reconstruction anchored to git:002908c016b; project initialization baseline" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T08:17:57Z", "evidence": "git:09e09b4a1ed; approved ADR and import contract committed" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-18T08:17:58Z", "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and contract changes complete" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-18T08:17:59Z", "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and schema gates passed" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-18T08:18:00Z", "evidence": "history-reconstruction: user-approved ADR-0001 and import contract recorded by git:09e09b4a1ed" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T07:31:50Z",
+          "evidence": "git:5bcd24d9e11bfd; overall design and project truth created"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-18T07:47:14Z",
+          "evidence": "git:152034f49bd84; P0-S01 stage plan created"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-18T08:03:00Z",
+          "evidence": "history-reconstruction anchored to git:002908c016b; project initialization baseline"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-18T08:17:57Z",
+          "evidence": "git:09e09b4a1ed; approved ADR and import contract committed"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-18T08:17:58Z",
+          "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and contract changes complete"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-18T08:17:59Z",
+          "evidence": "history-reconstruction anchored to git:09e09b4a1ed; document and schema gates passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-18T08:18:00Z",
+          "evidence": "history-reconstruction: user-approved ADR-0001 and import contract recorded by git:09e09b4a1ed"
+        }
       ]
     },
     {
@@ -30,13 +65,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-18T10:26:19Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-18T08:03:00Z", "evidence": "git:002908c016b80792504579c28c39ff6202256d8f" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T09:01:28Z", "evidence": "git:16b7584002af8c7fef1cdb79e3603f1539d40ed2" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T09:44:28Z", "evidence": "git:190dc2e7633500afb3b04d89f4d2a5e0c081d54e" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-18T09:55:31Z", "evidence": "git:72cd3e9c7aa0430f4e76a473dcf90ada1f097a14" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-18T10:08:04Z", "evidence": "git:85b5e4047840b50122b01e8270cca38364111114" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-18T10:26:19Z", "evidence": "git:a300b95a21613ee569da29c65a831453a595f621; Codex必读/06 version 1.4 records user acceptance" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T07:47:14Z",
+          "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-18T08:03:00Z",
+          "evidence": "git:002908c016b80792504579c28c39ff6202256d8f"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-18T09:01:28Z",
+          "evidence": "git:16b7584002af8c7fef1cdb79e3603f1539d40ed2"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-18T09:44:28Z",
+          "evidence": "git:190dc2e7633500afb3b04d89f4d2a5e0c081d54e"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-18T09:55:31Z",
+          "evidence": "git:72cd3e9c7aa0430f4e76a473dcf90ada1f097a14"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-18T10:08:04Z",
+          "evidence": "git:85b5e4047840b50122b01e8270cca38364111114"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-18T10:26:19Z",
+          "evidence": "git:a300b95a21613ee569da29c65a831453a595f621; Codex必读/06 version 1.4 records user acceptance"
+        }
       ]
     },
     {
@@ -47,13 +117,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-18T22:55:22Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T10:26:19Z", "evidence": "git:a300b95a21613ee569da29c65a831453a595f621" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-18T10:40:19Z", "evidence": "git:cacd75c7777fad2e1f5aeaab22394871dbdefc7e" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T10:56:45Z", "evidence": "git:6ef4c3c43da0461c3a72d05c7c96244e7ca18b00" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T11:02:34Z", "evidence": "git:433aa482e1796dd0c16976d4092c9e0c730ba42e" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-18T19:01:26Z", "evidence": "git:c36c4c139ce0aeb9cd06ca48657a44d0ac356249" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-18T20:21:03Z", "evidence": "git:6335884040812cd76010ba7c5d20467267a15c01" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-18T22:55:22Z", "evidence": "git:b4e7179b10d48a7cb5e712be9ffa1d64e5c35785; Codex必读/06 version 1.7 records user acceptance" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T10:26:19Z",
+          "evidence": "git:a300b95a21613ee569da29c65a831453a595f621"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-18T10:40:19Z",
+          "evidence": "git:cacd75c7777fad2e1f5aeaab22394871dbdefc7e"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-18T10:56:45Z",
+          "evidence": "git:6ef4c3c43da0461c3a72d05c7c96244e7ca18b00"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-18T11:02:34Z",
+          "evidence": "git:433aa482e1796dd0c16976d4092c9e0c730ba42e"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-18T19:01:26Z",
+          "evidence": "git:c36c4c139ce0aeb9cd06ca48657a44d0ac356249"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-18T20:21:03Z",
+          "evidence": "git:6335884040812cd76010ba7c5d20467267a15c01"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-18T22:55:22Z",
+          "evidence": "git:b4e7179b10d48a7cb5e712be9ffa1d64e5c35785; Codex必读/06 version 1.7 records user acceptance"
+        }
       ]
     },
     {
@@ -64,13 +169,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-20T08:09:21Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T22:55:22Z", "evidence": "git:b4e7179b10d48a7cb5e712be9ffa1d64e5c35785" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-18T23:04:20Z", "evidence": "git:2bd2b5ab3cbd0017fcfdd705b4eeb92f6c2b492e" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-18T23:24:41Z", "evidence": "git:c10be11d4ad17458e54efb014de5a787fd594e78" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-18T23:32:55Z", "evidence": "git:3919652b4cdcbc3f18cb88f1b841f2b0745c6de5" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-19T17:52:55Z", "evidence": "git:26539f3024b88f40fe0d2da6be276cac0211ff4b" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-19T18:20:50Z", "evidence": "git:08a505d5a4527755254c11273614e411dfc3c7eb" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-20T08:09:21Z", "evidence": "user:验收通过 P0-S01-T04，同意进入 P0-S01-T05 设计" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T22:55:22Z",
+          "evidence": "git:b4e7179b10d48a7cb5e712be9ffa1d64e5c35785"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-18T23:04:20Z",
+          "evidence": "git:2bd2b5ab3cbd0017fcfdd705b4eeb92f6c2b492e"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-18T23:24:41Z",
+          "evidence": "git:c10be11d4ad17458e54efb014de5a787fd594e78"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-18T23:32:55Z",
+          "evidence": "git:3919652b4cdcbc3f18cb88f1b841f2b0745c6de5"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-19T17:52:55Z",
+          "evidence": "git:26539f3024b88f40fe0d2da6be276cac0211ff4b"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-19T18:20:50Z",
+          "evidence": "git:08a505d5a4527755254c11273614e411dfc3c7eb"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-20T08:09:21Z",
+          "evidence": "user:验收通过 P0-S01-T04，同意进入 P0-S01-T05 设计"
+        }
       ]
     },
     {
@@ -81,13 +221,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-20T16:41:03Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T05 scope" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-20T09:08:11Z", "evidence": "user:批准T05书面规格; implementation plan created for separate approval" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-20T09:16:46Z", "evidence": "user:批准T05实施计划，选择1" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-20T09:16:47Z", "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01 worktree" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-20T15:44:29Z", "evidence": "git:7632bbf; full Fix B independent re-review PASS; local 427 passed/63 conditional skips; real PostgreSQL remains unverified" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-20T16:41:02Z", "evidence": "git:abad90d; isolated PostgreSQL 16.9 verification 54 passed; local backend 428 passed/63 conditional skips; Ruff, mypy, offline Alembic passed" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-20T16:41:03Z", "evidence": "user:验收通过; technical gate completed by isolated PostgreSQL 16.9 verification after approved Alembic revision correction" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T07:47:14Z",
+          "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T05 scope"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-20T09:08:11Z",
+          "evidence": "user:批准T05书面规格; implementation plan created for separate approval"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-20T09:16:46Z",
+          "evidence": "user:批准T05实施计划，选择1"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-20T09:16:47Z",
+          "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01 worktree"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-20T15:44:29Z",
+          "evidence": "git:7632bbf; full Fix B independent re-review PASS; local 427 passed/63 conditional skips; real PostgreSQL remains unverified"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-20T16:41:02Z",
+          "evidence": "git:abad90d; isolated PostgreSQL 16.9 verification 54 passed; local backend 428 passed/63 conditional skips; Ruff, mypy, offline Alembic passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-20T16:41:03Z",
+          "evidence": "user:验收通过; technical gate completed by isolated PostgreSQL 16.9 verification after approved Alembic revision correction"
+        }
       ]
     },
     {
@@ -98,13 +273,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-26T11:45:27Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-18T07:47:14Z", "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T06 scope" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-25T15:43:50Z", "evidence": "user:批准 T06 书面规格; implementation plan created for separate approval" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-25T16:07:52Z", "evidence": "user:批准 T06 实施计划，选择 1" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-25T16:09:09Z", "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01-t06 worktree" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T11:18:00Z", "evidence": "WP01-WP08 implementation complete at git:52bc6a1; fifth isolated Hostinger gate passed with 545 passed and 14 Windows-controller skips; cleanup triple verified" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T11:18:01Z", "evidence": "WP09 local gates passed: backend 599 passed/80 classified skips, frontend audit/lint/test/build passed; independent final review PASS with no open Critical or Important; docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T11:45:27Z", "evidence": "user:验收通过; WP09 evidence committed at git:9356300; T07 remains not started" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-18T07:47:14Z",
+          "evidence": "git:152034f49bd84ed1d8bc7f239c5b4bf79c7b1abb; stage plan first records future T06 scope"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-25T15:43:50Z",
+          "evidence": "user:批准 T06 书面规格; implementation plan created for separate approval"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-25T16:07:52Z",
+          "evidence": "user:批准 T06 实施计划，选择 1"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-25T16:09:09Z",
+          "evidence": "execution:subagent-driven-development started in isolated codex/p0-s01-t06 worktree"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-26T11:18:00Z",
+          "evidence": "WP01-WP08 implementation complete at git:52bc6a1; fifth isolated Hostinger gate passed with 545 passed and 14 Windows-controller skips; cleanup triple verified"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-26T11:18:01Z",
+          "evidence": "WP09 local gates passed: backend 599 passed/80 classified skips, frontend audit/lint/test/build passed; independent final review PASS with no open Critical or Important; docs/acceptance/P0-S01-T06-幂等导入与异步SKU拆分验证记录.md"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-26T11:45:27Z",
+          "evidence": "user:验收通过; WP09 evidence committed at git:9356300; T07 remains not started"
+        }
       ]
     },
     {
@@ -115,17 +325,74 @@
       "status": "已验收",
       "status_updated_at": "2026-07-26T18:18:05Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-26T12:12:22Z", "evidence": "user:批准 T07 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-26T12:21:40Z", "evidence": "user:批准 T07 书面规格；进入独立测试驱动实施计划编制，计划仍待单独批准" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-26T12:34:44Z", "evidence": "user:批准 T07 实施计划，选择 1；采用 subagent-driven-development" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-26T12:34:45Z", "evidence": "execution:created isolated worktree codex/p0-s01-t07; baseline backend 599 passed/80 classified skips, frontend lint/test/build passed" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-26T16:54:58Z", "evidence": "WP01-WP08 committed through git:0ffbdac; WP09 fresh local gates captured: backend 695 passed/90 classified skips, frontend audit/lint/test/build passed; awaiting final verification and acceptance-candidate transition" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-26T16:55:33Z", "evidence": "WP09 final verification: uv lock/ruff/mypy/pytest/alembic, frontend audit/lint/test/build, governance and diff gates passed; isolated PostgreSQL 16 authority 13 passed in 246.11s; independent final review PASS with no Critical/Important" },
-        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-26T17:17:04Z", "previous_status": "已验证待验收", "evidence": "review:P1 external error-code contract mismatch against specification section 13; final fix round 1 required before re-review" },
-        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-26T17:27:54Z", "evidence": "final-fix-round-1: exact ten-code external contract, total-limit mappings and non-insufficient reason combinations verified; backend 699 passed/90 classified skips, production 97 passed/9 classified skips, Ruff and mypy passed; awaiting branch re-review" },
-        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-26T17:46:06Z", "previous_status": "已验证待验收", "evidence": "review:final-branch-rereview P1 strict request typing and response contract gaps; final fix round 2 required" },
-        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-26T17:52:52Z", "evidence": "final-fix-round-2: strict integer requests, normalized insufficient_reason responses, batch item status and trim-before-limit verified; backend 750 passed/90 classified skips, production 148 passed/9 classified skips, frontend lint/test/build, Ruff and mypy passed; awaiting branch re-review" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-26T18:18:05Z", "evidence": "user:验收通过; final whole-branch review specification PASS and quality PASS with no blocking or non-blocking findings; acceptance evidence committed through git:e1c7d49" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-26T12:12:22Z",
+          "evidence": "user:批准 T07 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-26T12:21:40Z",
+          "evidence": "user:批准 T07 书面规格；进入独立测试驱动实施计划编制，计划仍待单独批准"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-26T12:34:44Z",
+          "evidence": "user:批准 T07 实施计划，选择 1；采用 subagent-driven-development"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-26T12:34:45Z",
+          "evidence": "execution:created isolated worktree codex/p0-s01-t07; baseline backend 599 passed/80 classified skips, frontend lint/test/build passed"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-26T16:54:58Z",
+          "evidence": "WP01-WP08 committed through git:0ffbdac; WP09 fresh local gates captured: backend 695 passed/90 classified skips, frontend audit/lint/test/build passed; awaiting final verification and acceptance-candidate transition"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-26T16:55:33Z",
+          "evidence": "WP09 final verification: uv lock/ruff/mypy/pytest/alembic, frontend audit/lint/test/build, governance and diff gates passed; isolated PostgreSQL 16 authority 13 passed in 246.11s; independent final review PASS with no Critical/Important"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已阻塞",
+          "at": "2026-07-26T17:17:04Z",
+          "previous_status": "已验证待验收",
+          "evidence": "review:P1 external error-code contract mismatch against specification section 13; final fix round 1 required before re-review"
+        },
+        {
+          "from": "已阻塞",
+          "to": "已验证待验收",
+          "at": "2026-07-26T17:27:54Z",
+          "evidence": "final-fix-round-1: exact ten-code external contract, total-limit mappings and non-insufficient reason combinations verified; backend 699 passed/90 classified skips, production 97 passed/9 classified skips, Ruff and mypy passed; awaiting branch re-review"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已阻塞",
+          "at": "2026-07-26T17:46:06Z",
+          "previous_status": "已验证待验收",
+          "evidence": "review:final-branch-rereview P1 strict request typing and response contract gaps; final fix round 2 required"
+        },
+        {
+          "from": "已阻塞",
+          "to": "已验证待验收",
+          "at": "2026-07-26T17:52:52Z",
+          "evidence": "final-fix-round-2: strict integer requests, normalized insufficient_reason responses, batch item status and trim-before-limit verified; backend 750 passed/90 classified skips, production 148 passed/9 classified skips, frontend lint/test/build, Ruff and mypy passed; awaiting branch re-review"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-26T18:18:05Z",
+          "evidence": "user:验收通过; final whole-branch review specification PASS and quality PASS with no blocking or non-blocking findings; acceptance evidence committed through git:e1c7d49"
+        }
       ]
     },
     {
@@ -136,13 +403,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-27T13:55:47Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-26T19:45:13Z", "evidence": "user:逐项批准 T08 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-26T20:30:28Z", "evidence": "user:批准 T08 书面规格；独立测试驱动实施计划已生成，仍待单独批准" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-26T21:00:00Z", "evidence": "user:批准 T08 实施计划，选择 1；采用 subagent-driven-development" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-26T21:04:26Z", "evidence": "execution:created isolated worktree codex/p0-s01-t08 from git:acff306; subagent-driven-development started" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T11:00:30Z", "evidence": "WP01-WP15 implemented through git:3c5a57d; WP16 route splitting and controlled E2E selector correction completed; awaiting final fresh verification" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-27T11:00:31Z", "evidence": "WP16 final gates: backend 808 passed/93 classified skips, frontend 193 passed, controlled Chromium 3 passed, WP15 contract 11 and real Chromium 5 passed with zero residuals; governance 17 regressions and local 8080 preview verified" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-27T13:55:47Z", "evidence": "user:验收通过; fixed preview root entry committed at git:6940057; final frontend 194 passed and controlled Chromium 3 passed; T09 not started" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-26T19:45:13Z",
+          "evidence": "user:逐项批准 T08 完整设计并允许写入正式书面规格、自审和提交；书面规格仍待用户复核"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-26T20:30:28Z",
+          "evidence": "user:批准 T08 书面规格；独立测试驱动实施计划已生成，仍待单独批准"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-26T21:00:00Z",
+          "evidence": "user:批准 T08 实施计划，选择 1；采用 subagent-driven-development"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-26T21:04:26Z",
+          "evidence": "execution:created isolated worktree codex/p0-s01-t08 from git:acff306; subagent-driven-development started"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-27T11:00:30Z",
+          "evidence": "WP01-WP15 implemented through git:3c5a57d; WP16 route splitting and controlled E2E selector correction completed; awaiting final fresh verification"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-27T11:00:31Z",
+          "evidence": "WP16 final gates: backend 808 passed/93 classified skips, frontend 193 passed, controlled Chromium 3 passed, WP15 contract 11 and real Chromium 5 passed with zero residuals; governance 17 regressions and local 8080 preview verified"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-27T13:55:47Z",
+          "evidence": "user:验收通过; fixed preview root entry committed at git:6940057; final frontend 194 passed and controlled Chromium 3 passed; T09 not started"
+        }
       ]
     },
     {
@@ -153,13 +455,48 @@
       "status": "已验收",
       "status_updated_at": "2026-07-27T19:43:47Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-27T14:45:00Z", "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-27T15:40:33Z", "evidence": "user:批准 T09 v1.1 正式书面规格；快速交付实施计划已生成，等待整体批准" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-27T15:49:55Z", "evidence": "user:批准 T09 快速交付实施计划；授权连续执行 WP01-WP05" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-27T15:50:31Z", "evidence": "execution:在独立工作树 codex/p0-s01-t09 启动 executing-plans；按快速交付模式连续执行" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-27T19:18:00Z", "evidence": "git:26fc611; WP01-WP05 实施及证据归档完成" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-27T19:19:00Z", "evidence": "hostinger:T09_VERIFY_PASS; chromium:t09-20260727T191533Z-9934; backup/restore/rollback/cleanup PASS" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-27T19:43:47Z", "evidence": "user:验收通过; final verified source git:9b93f0a; GitHub evidence branch git:fa316f1" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-27T14:45:00Z",
+          "evidence": "user:完成 PR #2 最终检查、合并并同步基线后，正式登记并启动 T09；scope anchored to approved stage plan section P0-S01-T09"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-27T15:40:33Z",
+          "evidence": "user:批准 T09 v1.1 正式书面规格；快速交付实施计划已生成，等待整体批准"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-27T15:49:55Z",
+          "evidence": "user:批准 T09 快速交付实施计划；授权连续执行 WP01-WP05"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-27T15:50:31Z",
+          "evidence": "execution:在独立工作树 codex/p0-s01-t09 启动 executing-plans；按快速交付模式连续执行"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-27T19:18:00Z",
+          "evidence": "git:26fc611; WP01-WP05 实施及证据归档完成"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-27T19:19:00Z",
+          "evidence": "hostinger:T09_VERIFY_PASS; chromium:t09-20260727T191533Z-9934; backup/restore/rollback/cleanup PASS"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-27T19:43:47Z",
+          "evidence": "user:验收通过; final verified source git:9b93f0a; GitHub evidence branch git:fa316f1"
+        }
       ]
     },
     {
@@ -170,17 +507,74 @@
       "status": "已验收",
       "status_updated_at": "2026-07-29T12:50:45Z",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-27T20:29:06Z", "evidence": "user:正式登记并设计 P0-S02；从已冻结标签 P0-S01 建立 codex/p0-s02，设计范围先承接事实证据化与俄语文本，不进入图片生成、Ozon 写入或多店铺" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-28T11:21:07Z", "evidence": "user:批准 P0-S02 书面规格；plan:docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-28T11:28:49Z", "evidence": "user:P0-S02完全由你独立进行实施；批准计划并选择 Codex 单轨执行" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-28T11:28:50Z", "evidence": "execution:executing-plans and using-git-worktrees started for codex/p0-s02-t01" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-28T19:20:30Z", "evidence": "git:19bc7ce1866218766b54823df9137567e22ff599; WP01-WP05 implementation complete; Hostinger public candidate deployed" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-28T19:21:00Z", "evidence": "acceptance:docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md; backend 880 passed; frontend 220 passed; public Chromium 2 passed; HTTPS, DNS, firewall, backup/restore, PostgreSQL tenant isolation and image rollback verified" },
-        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-28T20:36:19Z", "previous_status": "已验证待验收", "evidence": "user:验收期指出导航业务定位、自有资料导入归属及数据表视觉不符合真实跨境 ERP 使用场景；批准完整功能框架基线并要求先完成 P0-S02-T02 纠偏" },
-        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-29T10:47:09Z", "evidence": "user:验收通过 P0-S02-T02 四项验收修正；纠偏任务闭环，T01 按 previous_status 恢复并重新开放总体验收" },
-        { "from": "已验证待验收", "to": "已阻塞", "at": "2026-07-29T11:15:36Z", "previous_status": "已验证待验收", "evidence": "user:采用账户、组织与订阅入口分层方案；T01 总体验收暂停，新增 P0-S02-T03 完成导航信息架构纠偏" },
-        { "from": "已阻塞", "to": "已验证待验收", "at": "2026-07-29T12:41:06Z", "evidence": "user:验收通过 P0-S02-T03；账户、组织与订阅入口分层纠偏闭环，T01 按 previous_status 恢复并重新开放总体验收" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-29T12:50:45Z", "evidence": "user:P0-S02-T01 及 P0-S02 当前整体成果验收通过；stage-acceptance:docs/acceptance/P0-S02-阶段验收记录.md" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-27T20:29:06Z",
+          "evidence": "user:正式登记并设计 P0-S02；从已冻结标签 P0-S01 建立 codex/p0-s02，设计范围先承接事实证据化与俄语文本，不进入图片生成、Ozon 写入或多店铺"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-28T11:21:07Z",
+          "evidence": "user:批准 P0-S02 书面规格；plan:docs/superpowers/plans/2026-07-28-P0-S02-T01-商业化SaaS与公网优先实施计划.md"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-28T11:28:49Z",
+          "evidence": "user:P0-S02完全由你独立进行实施；批准计划并选择 Codex 单轨执行"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-28T11:28:50Z",
+          "evidence": "execution:executing-plans and using-git-worktrees started for codex/p0-s02-t01"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-28T19:20:30Z",
+          "evidence": "git:19bc7ce1866218766b54823df9137567e22ff599; WP01-WP05 implementation complete; Hostinger public candidate deployed"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-28T19:21:00Z",
+          "evidence": "acceptance:docs/acceptance/P0-S02-T01-商业化SaaS与公网优先验证记录.md; backend 880 passed; frontend 220 passed; public Chromium 2 passed; HTTPS, DNS, firewall, backup/restore, PostgreSQL tenant isolation and image rollback verified"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已阻塞",
+          "at": "2026-07-28T20:36:19Z",
+          "previous_status": "已验证待验收",
+          "evidence": "user:验收期指出导航业务定位、自有资料导入归属及数据表视觉不符合真实跨境 ERP 使用场景；批准完整功能框架基线并要求先完成 P0-S02-T02 纠偏"
+        },
+        {
+          "from": "已阻塞",
+          "to": "已验证待验收",
+          "at": "2026-07-29T10:47:09Z",
+          "evidence": "user:验收通过 P0-S02-T02 四项验收修正；纠偏任务闭环，T01 按 previous_status 恢复并重新开放总体验收"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已阻塞",
+          "at": "2026-07-29T11:15:36Z",
+          "previous_status": "已验证待验收",
+          "evidence": "user:采用账户、组织与订阅入口分层方案；T01 总体验收暂停，新增 P0-S02-T03 完成导航信息架构纠偏"
+        },
+        {
+          "from": "已阻塞",
+          "to": "已验证待验收",
+          "at": "2026-07-29T12:41:06Z",
+          "evidence": "user:验收通过 P0-S02-T03；账户、组织与订阅入口分层纠偏闭环，T01 按 previous_status 恢复并重新开放总体验收"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T12:50:45Z",
+          "evidence": "user:P0-S02-T01 及 P0-S02 当前整体成果验收通过；stage-acceptance:docs/acceptance/P0-S02-阶段验收记录.md"
+        }
       ]
     },
     {
@@ -193,13 +587,48 @@
       "corrective_of": "P0-S02-T01",
       "blocks_acceptance_of": "P0-S02-T01",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-28T20:30:00Z", "evidence": "user:要求从真实跨境 ERP 使用者角度给出完整入口、业务定位、未来能力和名称归属；竞品审计与终局功能框架完成" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-28T20:33:00Z", "evidence": "conversation:提交九个界面容器、十六个业务领域、十四类岗位、三种履约模式、三端边界及表格规范的完整功能框架基线" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-28T20:36:19Z", "evidence": "user:批准完整功能框架基线；沿用 P0-S02 完全由 Codex 独立实施和快速交付授权" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-28T20:39:37Z", "evidence": "execution:治理验证通过；在既有隔离工作树 codex/p0-s02-t01 启动四工作包的测试驱动连续实施" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-29T06:32:00Z", "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; WP01-WP04 implementation complete; independent code and deployment reviews found no Critical or Important findings" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T06:33:00Z", "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; frontend 260 passed; backend 883 passed and 93 skipped; Chromium 4 passed; PUBLIC_ACCEPTANCE_PASS; Hostinger containers healthy; acceptance:docs/acceptance/P0-S02-T02-完整功能框架与管理端导航纠偏验证记录.md" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-29T10:47:09Z", "evidence": "user:验收通过；官网宽屏、侧栏固定、多平台预留与入口级图标四项验收修正已在公网候选 b7613f738502376a654319c5b0bc4b92d99924c5 检查通过" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-28T20:30:00Z",
+          "evidence": "user:要求从真实跨境 ERP 使用者角度给出完整入口、业务定位、未来能力和名称归属；竞品审计与终局功能框架完成"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-28T20:33:00Z",
+          "evidence": "conversation:提交九个界面容器、十六个业务领域、十四类岗位、三种履约模式、三端边界及表格规范的完整功能框架基线"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-28T20:36:19Z",
+          "evidence": "user:批准完整功能框架基线；沿用 P0-S02 完全由 Codex 独立实施和快速交付授权"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-28T20:39:37Z",
+          "evidence": "execution:治理验证通过；在既有隔离工作树 codex/p0-s02-t01 启动四工作包的测试驱动连续实施"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T06:32:00Z",
+          "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; WP01-WP04 implementation complete; independent code and deployment reviews found no Critical or Important findings"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T06:33:00Z",
+          "evidence": "git:b8d9d58bf012ba67eed85058b8b12997324f5a0c; frontend 260 passed; backend 883 passed and 93 skipped; Chromium 4 passed; PUBLIC_ACCEPTANCE_PASS; Hostinger containers healthy; acceptance:docs/acceptance/P0-S02-T02-完整功能框架与管理端导航纠偏验证记录.md"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T10:47:09Z",
+          "evidence": "user:验收通过；官网宽屏、侧栏固定、多平台预留与入口级图标四项验收修正已在公网候选 b7613f738502376a654319c5b0bc4b92d99924c5 检查通过"
+        }
       ]
     },
     {
@@ -213,13 +642,48 @@
       "corrective_of": "P0-S02-T01",
       "blocks_acceptance_of": "P0-S02-T01",
       "status_history": [
-        { "from": null, "to": "草拟中", "at": "2026-07-29T11:15:36Z", "evidence": "user:采用混合分层方案；右上角承载账户、组织与订阅管理网关，左侧保留 ERP 作业入口，审批和实体入口回归各自业务上下文" },
-        { "from": "草拟中", "to": "待批准", "at": "2026-07-29T11:32:57Z", "evidence": "user:批准 T03 书面规格；plan:docs/superpowers/plans/2026-07-29-P0-S02-T03-账户组织与订阅入口分层实施计划.md" },
-        { "from": "待批准", "to": "已批准待实施", "at": "2026-07-29T11:42:25Z", "evidence": "user:批准 T03 实施计划，选择 2；采用 executing-plans 当前执行过程内联实施" },
-        { "from": "已批准待实施", "to": "实施中", "at": "2026-07-29T11:42:26Z", "evidence": "execution:在既有隔离工作树 codex/p0-s02-t02-acceptance-fixes 启动 WP01-WP05 测试驱动连续实施" },
-        { "from": "实施中", "to": "已实施待验证", "at": "2026-07-29T12:15:00Z", "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; WP01-WP05 implementation and browser acceptance coverage complete" },
-        { "from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T12:16:00Z", "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; frontend 275 passed; lint and build passed; desktop and narrow Chrome 7 passed; acceptance:docs/acceptance/P0-S02-T03-账户组织与订阅入口分层验证记录.md" },
-        { "from": "已验证待验收", "to": "已验收", "at": "2026-07-29T12:41:06Z", "evidence": "user:验收通过；确认账户管理网关、作业侧栏分层、审批与实体能力归属和响应式交互符合预期" }
+        {
+          "from": null,
+          "to": "草拟中",
+          "at": "2026-07-29T11:15:36Z",
+          "evidence": "user:采用混合分层方案；右上角承载账户、组织与订阅管理网关，左侧保留 ERP 作业入口，审批和实体入口回归各自业务上下文"
+        },
+        {
+          "from": "草拟中",
+          "to": "待批准",
+          "at": "2026-07-29T11:32:57Z",
+          "evidence": "user:批准 T03 书面规格；plan:docs/superpowers/plans/2026-07-29-P0-S02-T03-账户组织与订阅入口分层实施计划.md"
+        },
+        {
+          "from": "待批准",
+          "to": "已批准待实施",
+          "at": "2026-07-29T11:42:25Z",
+          "evidence": "user:批准 T03 实施计划，选择 2；采用 executing-plans 当前执行过程内联实施"
+        },
+        {
+          "from": "已批准待实施",
+          "to": "实施中",
+          "at": "2026-07-29T11:42:26Z",
+          "evidence": "execution:在既有隔离工作树 codex/p0-s02-t02-acceptance-fixes 启动 WP01-WP05 测试驱动连续实施"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T12:15:00Z",
+          "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; WP01-WP05 implementation and browser acceptance coverage complete"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T12:16:00Z",
+          "evidence": "git:b2c6bae6013c156bb640cb3a2ba070d6242525f0; frontend 275 passed; lint and build passed; desktop and narrow Chrome 7 passed; acceptance:docs/acceptance/P0-S02-T03-账户组织与订阅入口分层验证记录.md"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-29T12:41:06Z",
+          "evidence": "user:验收通过；确认账户管理网关、作业侧栏分层、审批与实体能力归属和响应式交互符合预期"
+        }
       ]
     },
     {
@@ -279,8 +743,8 @@
       "id": "P0-S03-T02",
       "parent_id": "P0-S03",
       "plan_path": "docs/product/P0-S03-T02-里程碑任务卡.md",
-      "status": "实施中",
-      "status_updated_at": "2026-07-29T16:54:27Z",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-29T17:16:01Z",
       "status_history": [
         {
           "from": null,
@@ -305,8 +769,21 @@
           "to": "实施中",
           "at": "2026-07-29T16:54:27Z",
           "evidence": "branch:codex/p0-s03-t02; 开始货源资料统一接入纵向功能开发"
+        },
+        {
+          "from": "实施中",
+          "to": "已实施待验证",
+          "at": "2026-07-29T17:16:00Z",
+          "evidence": "T02 feature implementation complete: link intake, local adapter handoff, snapshot reuse and task center"
+        },
+        {
+          "from": "已实施待验证",
+          "to": "已验证待验收",
+          "at": "2026-07-29T17:16:01Z",
+          "evidence": "backend 898 passed, 93 skipped; frontend 281 passed; lint/build/ruff/mypy passed"
         }
-      ]
+      ],
+      "acceptance_path": "docs/product/P0-S03-T02-里程碑任务卡.md"
     }
   ]
 }

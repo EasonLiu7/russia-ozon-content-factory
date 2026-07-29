@@ -48,6 +48,11 @@ const FactWorkbenchPage = lazy(async () => {
   return { default: module.FactWorkbenchPage };
 });
 
+const SourceIntakePage = lazy(async () => {
+  const module = await import("@/features/sourcing/SourceIntakePage");
+  return { default: module.SourceIntakePage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -164,6 +169,36 @@ export function AppRoutes() {
               element={
                 <LazyRoute label="正在加载商品事实证据…">
                   <FactWorkbenchPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="source-hub-016" />
+            }
+          >
+            <Route
+              path="sourcing/intake"
+              element={
+                <LazyRoute label="正在加载货源采集…">
+                  <SourceIntakePage />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="sourcing/tasks"
+              element={
+                <LazyRoute label="正在加载采集任务…">
+                  <SourceIntakePage />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="sourcing/adapter"
+              element={
+                <LazyRoute label="正在加载采集器交接…">
+                  <SourceIntakePage />
                 </LazyRoute>
               }
             />

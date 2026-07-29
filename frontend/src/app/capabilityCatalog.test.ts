@@ -123,12 +123,15 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(5);
+    expect(available).toHaveLength(8);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(156);
+    expect(planned).toHaveLength(153);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
+      { id: "source-hub-016", route: "/sourcing/intake" },
+      { id: "source-hub-020", route: "/sourcing/adapter" },
+      { id: "source-collection-tasks", route: "/sourcing/tasks" },
       { id: "owned-product-import", route: "/imports" },
       {
         id: "system-ecosystem-142",
@@ -231,7 +234,7 @@ describe("光序 ERP 能力目录", () => {
     expect(new Set(terminals.map(({ id }) => id)).size).toBe(2);
   });
 
-  it("明确区分自有商品导入和规划中的采集任务", () => {
+  it("明确区分自有商品导入和已实现的采集任务", () => {
     const imports = CAPABILITY_CATALOG.find(
       (capability) => capability.label === "自有商品导入",
     );
@@ -245,8 +248,8 @@ describe("光序 ERP 能力目录", () => {
       route: "/imports",
     });
     expect(collectionTasks).toMatchObject({
-      status: "PLANNED",
-      route: "/workspace/capabilities/source-collection-tasks",
+      status: "AVAILABLE",
+      route: "/sourcing/tasks",
     });
     expect(collectionTasks?.id).not.toBe(imports?.id);
     expect(collectionTasks?.route).not.toBe(imports?.route);

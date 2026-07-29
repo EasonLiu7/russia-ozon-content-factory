@@ -208,6 +208,15 @@ const NAVIGATION_ACCESS: Readonly<
   "owned-product-import": {
     requiredCapabilities: ["import:create"],
   },
+  "source-hub-016": {
+    requiredCapabilities: ["import:create"],
+  },
+  "source-hub-020": {
+    requiredCapabilities: ["import:create"],
+  },
+  "source-collection-tasks": {
+    requiredCapabilities: ["import:create"],
+  },
   "product-hub-034": {
     requiredCapabilities: ["product:read", "sku:configure"],
     contextKind: "PRODUCT",

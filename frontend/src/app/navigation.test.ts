@@ -39,13 +39,13 @@ describe("ERP navigation", () => {
     expect(new Set(items.map((item) => item.id)).size).toBe(164);
     expect(
       items.filter(({ availability }) => availability === "AVAILABLE"),
-    ).toHaveLength(5);
+    ).toHaveLength(8);
     expect(
       items.filter(({ availability }) => availability === "CONTEXTUAL"),
     ).toHaveLength(3);
     expect(
       items.filter(({ availability }) => availability === "PLANNED"),
-    ).toHaveLength(156);
+    ).toHaveLength(153);
     expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
       16,
     );
@@ -70,9 +70,9 @@ describe("ERP navigation", () => {
       route: "/workspace/imports",
     });
     expect(getNavigationItemById("source-collection-tasks")).toMatchObject({
-      availability: "PLANNED",
+      availability: "AVAILABLE",
       label: "采集任务",
-      route: "/workspace/capabilities/source-collection-tasks",
+      route: "/workspace/sourcing/tasks",
     });
   });
 

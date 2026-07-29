@@ -10,6 +10,9 @@ export type ErpProductModel = { schemaVersion: string; containers: readonly ErpC
 
 const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "owned-product-import": "/imports",
+  "source-hub-016": "/sourcing/intake",
+  "source-hub-020": "/sourcing/adapter",
+  "source-collection-tasks": "/sourcing/tasks",
   "system-ecosystem-142": "/settings/organization",
   "system-ecosystem-147": "/settings/billing/subscription",
   "system-ecosystem-148": "/settings/billing/ai",
