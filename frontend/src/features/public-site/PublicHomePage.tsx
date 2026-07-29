@@ -7,9 +7,14 @@ import { PUBLIC_CAPABILITIES, PUBLIC_NAVIGATION } from "./content";
 
 export function PublicHomePage({
   buildInfo = tryReadBuildInfo(),
+  workspaceOrigin = import.meta.env.VITE_WORKSPACE_ORIGIN ?? window.location.origin,
 }: {
   buildInfo?: BuildInfo | null;
+  workspaceOrigin?: string;
 }) {
+  const workspaceLoginUrl = new URL("/login", workspaceOrigin);
+  workspaceLoginUrl.searchParams.set("returnTo", "/workspace/imports");
+
   return (
     <div className="gx-public">
       <header className="gx-public-header">
@@ -29,10 +34,10 @@ export function PublicHomePage({
             </Link>
           ))}
         </nav>
-        <Link className="gx-public-login" to="/workspace/imports">
+        <a className="gx-public-login" href={workspaceLoginUrl.toString()}>
           进入受邀工作台
           <ArrowRight aria-hidden="true" size={17} />
-        </Link>
+        </a>
       </header>
 
       <main>
