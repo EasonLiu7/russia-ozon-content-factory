@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 81,
+  "revision": 82,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S01",
   "current_main_task_id": "P1-S01-T08",
@@ -1092,15 +1092,16 @@
       "id": "P1-S01-T02",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T02-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-30T18:45:00Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-30T18:30:00Z", "evidence": "roadmap:Ozon catalog read sync"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-30T18:30:01Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-30T18:30:02Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-30T18:30:03Z", "evidence": "branch:codex/p1-s01-t02-ozon-catalog; external writes disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-07-30T18:44:59Z", "evidence": "feature:catalog models, read adapter, idempotent sync, API and platform product page"},
-        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-30T18:45:00Z", "evidence": "focused backend and frontend tests, migration chain, build, ruff, mypy and read-only boundary passed"}
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-30T18:45:00Z", "evidence": "focused backend and frontend tests, migration chain, build, ruff, mypy and read-only boundary passed"},
+        {"from": "已验证待验收", "to": "已验收", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T02-里程碑任务卡.md"
     },
@@ -1108,15 +1109,16 @@
       "id": "P1-S01-T03",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T03-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-30T19:15:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-30T18:45:01Z", "evidence": "roadmap:Ozon commerce observation"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-30T18:45:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-30T18:45:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-30T18:45:04Z", "evidence": "branch:codex/p1-s01-t03-commerce; external writes disabled"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-30T19:14:59Z", "evidence": "feature:price inventory warehouse and promotion snapshots, API and UI"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T19:15:00Z", "evidence": "focused tests, migration, build, ruff, mypy and read-only boundary passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T19:15:00Z", "evidence": "focused tests, migration, build, ruff, mypy and read-only boundary passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T03-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     },
@@ -1124,15 +1126,16 @@
       "id": "P1-S01-T04",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T04-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-30T20:00:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-30T19:15:01Z", "evidence": "roadmap:orders fulfillment returns refunds"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-30T19:15:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-30T19:15:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-30T19:15:04Z", "evidence": "branch:codex/p1-s01-t04-fulfillment; external writes disabled"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-30T19:59:59Z", "evidence": "feature:FBS FBO orders cancellations returns refunds model API and UI"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T20:00:00Z", "evidence": "real endpoints, focused tests, migration, build, ruff and mypy passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T20:00:00Z", "evidence": "real endpoints, focused tests, migration, build, ruff and mypy passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T04-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     },
@@ -1140,15 +1143,16 @@
       "id": "P1-S01-T05",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T05-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-30T20:30:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-30T20:00:01Z", "evidence": "roadmap:income fees settlement and profit"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-30T20:00:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-30T20:00:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-30T20:00:04Z", "evidence": "branch:codex/p1-s01-t05-finance; financial reads only"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-30T20:29:59Z", "evidence": "feature:transactions cash flow summaries finance API and UI"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T20:30:00Z", "evidence": "real endpoints, focused tests, migration, build, ruff and mypy passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T20:30:00Z", "evidence": "real endpoints, focused tests, migration, build, ruff and mypy passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T05-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     },
@@ -1156,15 +1160,16 @@
       "id": "P1-S01-T06",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T06-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-31T03:44:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:30:00Z", "evidence": "roadmap:advertising reviews questions health and analytics"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:30:01Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:30:02Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:30:03Z", "evidence": "branch:codex/p1-s01-t06-insights; read-only endpoints only"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:43:59Z", "evidence": "feature:reviews questions health analytics availability model API and UI"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:44:00Z", "evidence": "real endpoint probes, focused tests, build, ruff and mypy passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:44:00Z", "evidence": "real endpoint probes, focused tests, build, ruff and mypy passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T06-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     },
@@ -1172,15 +1177,16 @@
       "id": "P1-S01-T07",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T07-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-31T03:47:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:44:01Z", "evidence": "roadmap:operations dashboard anomaly center and freshness"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:44:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:44:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:44:04Z", "evidence": "branch:codex/p1-s01-t07-operations-dashboard"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:46:59Z", "evidence": "feature:real metrics freshness and rule-based anomaly dashboard"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:47:00Z", "evidence": "focused tests, catalog contracts, build, ruff and mypy passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:47:00Z", "evidence": "focused tests, catalog contracts, build, ruff and mypy passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T07-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     },
@@ -1188,15 +1194,16 @@
       "id": "P1-S01-T08",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T08-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
-      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
-      "status_updated_at": "2026-07-31T03:52:00Z",
+      "status": "\u5df2\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:01Z",
       "status_history": [
         {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:47:01Z", "evidence": "roadmap:automation suggestions and human confirmation gate"},
         {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:47:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
         {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:47:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
         {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:47:04Z", "evidence": "branch:codex/p1-s01-t08-automation-suggestions; external execution disabled"},
         {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:51:59Z", "evidence": "feature:explainable suggestions idempotent decisions audit and disabled executor"},
-        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:52:00Z", "evidence": "approval non-execution test, migration, build, ruff and mypy passed"}
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:52:00Z", "evidence": "approval non-execution test, migration, build, ruff and mypy passed"},
+        {"from": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "to": "\u5df2\u9a8c\u6536", "at": "2026-07-31T03:52:01Z", "evidence": "user:accepted P1-S01-T02 through P1-S01-T08"}
       ],
       "acceptance_path": "docs/product/P1-S01-T08-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     }
