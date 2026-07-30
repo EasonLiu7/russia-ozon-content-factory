@@ -173,7 +173,7 @@ def main() -> None:
         item for item in assets if item["generation_job_id"] == image_job["id"]
     )
     require(asset["quality_passed"] is True, "AI_IMAGE_QUALITY_BLOCKED")
-    if asset["status"] != "APPROVED":
+    if asset["status"] not in {"APPROVED", "FROZEN"}:
         asset = client.request(
             "POST",
             f"/api/v1/image-assets/{asset['id']}/review",
@@ -205,6 +205,7 @@ def main() -> None:
     print(f"OZON_SELLER_NAME={provider['seller_name']}")
     print(f"OZON_WAREHOUSE_COUNT={provider['warehouse_count']}")
     print(f"OZON_DRY_RUN_ID={final_dry_run['id']}")
+    print(f"OZON_DRY_RUN_STATUS={final_dry_run['status']}")
     print(f"OZON_DRY_RUN_DIGEST={final_dry_run['digest']}")
     print("OZON_EXTERNAL_WRITE=false")
     print(f"AI_JOB_ID={image_job['id']}")
