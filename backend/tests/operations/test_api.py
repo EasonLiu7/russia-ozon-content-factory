@@ -148,3 +148,30 @@ def test_catalog_sync_api_fails_closed_when_provider_is_disabled(
 
     assert response.status_code == 409
     assert response.json()["code"] == "OZON_READ_DISABLED"
+
+
+def test_commerce_api_returns_normalized_read_only_groups(
+    operations_api_client: TestClient,
+) -> None:
+    response = operations_api_client.get("/api/v1/operations/commerce")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "prices": [],
+        "inventory": [],
+        "warehouses": [],
+        "promotions": [],
+    }
+    assert "payload" not in response.text
+
+
+def test_commerce_sync_api_fails_closed_when_provider_is_disabled(
+    operations_api_client: TestClient,
+) -> None:
+    response = operations_api_client.post(
+        "/api/v1/operations/ozon/commerce-sync",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "commerce-sync-disabled"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "OZON_READ_DISABLED"

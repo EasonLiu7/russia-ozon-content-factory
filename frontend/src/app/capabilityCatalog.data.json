@@ -2778,8 +2778,8 @@
       "groupId": "store-operations-04",
       "groupLabel": "在线商品与店铺运营",
       "label": "改价、库存与上下架",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/store-operations-069",
+      "status": "AVAILABLE",
+      "route": "/store/commerce",
       "positioning": "对在线商品执行受控批量变更。",
       "roles": [
         "店铺运营"

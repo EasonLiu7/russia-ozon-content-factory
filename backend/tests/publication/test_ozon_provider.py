@@ -36,6 +36,19 @@ class RecordingTransport:
             raise response
         return response
 
+    def get_json(
+        self,
+        *,
+        url: str,
+        headers: dict[str, str],
+        timeout_seconds: float,
+    ) -> Mapping[str, Any]:
+        self.calls.append((url, headers, None, timeout_seconds))
+        response = self.responses[url]
+        if isinstance(response, Exception):
+            raise response
+        return response
+
 
 def test_client_reads_seller_warehouses_and_category_without_exposing_credentials() -> None:
     base_url = "https://api-seller.ozon.ru"
@@ -292,6 +305,97 @@ def test_client_rejects_catalog_response_without_result_items() -> None:
         client.read_catalog_page(cursor="", limit=100)
 
     assert error.value.code == "OZON_PRODUCT_LIST_RESPONSE_INVALID"
+
+
+def test_client_reads_complete_commerce_snapshot_across_current_endpoints() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    transport = RecordingTransport(
+        {
+            f"{base_url}/v5/product/info/prices": {
+                "items": [
+                    {
+                        "product_id": 101,
+                        "offer_id": "offer-101",
+                        "price": {
+                            "currency_code": "RUB",
+                            "marketing_price": "899.00",
+                            "old_price": "1099.00",
+                            "retail_price": "999.00",
+                            "min_price": "799.00",
+                        },
+                        "commissions": [{"delivery_amount": 120.5}],
+                        "marketing_actions": {"actions": ["summer-sale"]},
+                    }
+                ],
+                "cursor": "",
+                "total": 1,
+            },
+            f"{base_url}/v4/product/info/stocks": {
+                "items": [
+                    {
+                        "product_id": 101,
+                        "offer_id": "offer-101",
+                        "stocks": [
+                            {
+                                "sku": 100001,
+                                "type": "fbs",
+                                "present": 12,
+                                "reserved": 2,
+                            }
+                        ],
+                    }
+                ],
+                "cursor": "",
+                "total": 1,
+            },
+            f"{base_url}/v2/warehouse/list": {
+                "warehouses": [
+                    {
+                        "warehouse_id": 501,
+                        "name": "Moscow FBS",
+                        "status": "ACTIVE",
+                        "is_rfbs": False,
+                    }
+                ],
+                "cursor": "",
+                "has_next": False,
+            },
+            f"{base_url}/v1/actions": {
+                "result": [
+                    {
+                        "id": 701,
+                        "title": "Summer sale",
+                        "date_start": "2026-07-01T00:00:00Z",
+                        "date_end": "2026-08-01T00:00:00Z",
+                        "participating_products_count": 1,
+                        "potential_products_count": 3,
+                    }
+                ]
+            },
+        }
+    )
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=transport,
+    )
+
+    snapshot = client.read_commerce_snapshot()
+
+    assert len(snapshot.prices) == 1
+    assert len(snapshot.stocks) == 1
+    assert len(snapshot.warehouses) == 1
+    assert len(snapshot.promotions) == 1
+    assert snapshot.prices[0]["offer_id"] == "offer-101"
+    assert snapshot.stocks[0]["stocks"][0]["present"] == 12
+    assert [call[0].removeprefix(base_url) for call in transport.calls] == [
+        "/v5/product/info/prices",
+        "/v4/product/info/stocks",
+        "/v2/warehouse/list",
+        "/v1/actions",
+    ]
 
 
 def test_url_transport_retries_bounded_transient_failure(

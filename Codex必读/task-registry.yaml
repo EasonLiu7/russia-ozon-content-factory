@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 75,
+  "revision": 76,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S01",
-  "current_main_task_id": "P1-S01-T02",
+  "current_main_task_id": "P1-S01-T03",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -1103,6 +1103,22 @@
         {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-30T18:45:00Z", "evidence": "focused backend and frontend tests, migration chain, build, ruff, mypy and read-only boundary passed"}
       ],
       "acceptance_path": "docs/product/P1-S01-T02-里程碑任务卡.md"
+    },
+    {
+      "id": "P1-S01-T03",
+      "parent_id": "P1-S01",
+      "plan_path": "docs/product/P1-S01-T03-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
+      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
+      "status_updated_at": "2026-07-30T19:15:00Z",
+      "status_history": [
+        {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-30T18:45:01Z", "evidence": "roadmap:Ozon commerce observation"},
+        {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-30T18:45:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
+        {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-30T18:45:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
+        {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-30T18:45:04Z", "evidence": "branch:codex/p1-s01-t03-commerce; external writes disabled"},
+        {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-30T19:14:59Z", "evidence": "feature:price inventory warehouse and promotion snapshots, API and UI"},
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T19:15:00Z", "evidence": "focused tests, migration, build, ruff, mypy and read-only boundary passed"}
+      ],
+      "acceptance_path": "docs/product/P1-S01-T03-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     }
   ]
 }

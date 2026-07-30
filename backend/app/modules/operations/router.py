@@ -5,8 +5,19 @@ from sqlalchemy import func, select
 
 from app.celery_app import celery_app
 from app.modules.accounts.router import ApiError
-from app.modules.operations.models import PlatformProduct
+from app.modules.operations.models import (
+    PlatformInventoryBalance,
+    PlatformProduct,
+    PlatformProductPrice,
+    PlatformPromotion,
+    PlatformWarehouse,
+)
 from app.modules.operations.schemas import (
+    CommerceInventoryResponse,
+    CommerceObservationResponse,
+    CommercePriceResponse,
+    CommercePromotionResponse,
+    CommerceWarehouseResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
@@ -121,6 +132,169 @@ def start_ozon_catalog_sync(
         ) from error
     return QueuedSyncResponse(
         resource_type="OZON_CATALOG",
+        status="QUEUED",
+        idempotency_key=normalized_key,
+        external_write=False,
+    )
+
+
+@operations_router.get(
+    "/commerce",
+    response_model=CommerceObservationResponse,
+)
+def get_commerce_observation(
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("product:read"))
+    ],
+) -> CommerceObservationResponse:
+    with request.app.state.container.session_factory() as session:
+        activate_tenant_session(session, context.organization_id)
+        scope = (
+            PlatformProductPrice.organization_id == context.organization_id,
+            PlatformProductPrice.business_space_id == context.business_space_id,
+        )
+        prices = session.scalars(
+            select(PlatformProductPrice)
+            .where(*scope)
+            .order_by(PlatformProductPrice.observed_at.desc())
+            .limit(500)
+        ).all()
+        inventory = session.scalars(
+            select(PlatformInventoryBalance)
+            .where(
+                PlatformInventoryBalance.organization_id
+                == context.organization_id,
+                PlatformInventoryBalance.business_space_id
+                == context.business_space_id,
+            )
+            .order_by(PlatformInventoryBalance.observed_at.desc())
+            .limit(1000)
+        ).all()
+        warehouses = session.scalars(
+            select(PlatformWarehouse)
+            .where(
+                PlatformWarehouse.organization_id == context.organization_id,
+                PlatformWarehouse.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformWarehouse.observed_at.desc())
+            .limit(200)
+        ).all()
+        promotions = session.scalars(
+            select(PlatformPromotion)
+            .where(
+                PlatformPromotion.organization_id == context.organization_id,
+                PlatformPromotion.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformPromotion.observed_at.desc())
+            .limit(500)
+        ).all()
+        return CommerceObservationResponse(
+            prices=[
+                CommercePriceResponse(
+                    external_product_id=item.external_product_id,
+                    external_offer_id=item.external_offer_id,
+                    currency_code=item.currency_code,
+                    retail_price=item.retail_price,
+                    marketing_price=item.marketing_price,
+                    old_price=item.old_price,
+                    min_price=item.min_price,
+                    observed_at=item.observed_at,
+                )
+                for item in prices
+            ],
+            inventory=[
+                CommerceInventoryResponse(
+                    external_product_id=item.external_product_id,
+                    external_offer_id=item.external_offer_id,
+                    external_sku_id=item.external_sku_id,
+                    stock_type=item.stock_type,
+                    present_quantity=item.present_quantity,
+                    reserved_quantity=item.reserved_quantity,
+                    observed_at=item.observed_at,
+                )
+                for item in inventory
+            ],
+            warehouses=[
+                CommerceWarehouseResponse(
+                    external_warehouse_id=item.external_warehouse_id,
+                    display_name=item.display_name,
+                    warehouse_type=item.warehouse_type,
+                    status=item.status,
+                    observed_at=item.observed_at,
+                )
+                for item in warehouses
+            ],
+            promotions=[
+                CommercePromotionResponse(
+                    external_action_id=item.external_action_id,
+                    title=item.title,
+                    starts_at=item.starts_at,
+                    ends_at=item.ends_at,
+                    participating_products_count=item.participating_products_count,
+                    potential_products_count=item.potential_products_count,
+                    observed_at=item.observed_at,
+                )
+                for item in promotions
+            ],
+        )
+
+
+@operations_router.post(
+    "/ozon/commerce-sync",
+    response_model=QueuedSyncResponse,
+    status_code=202,
+)
+def start_ozon_commerce_sync(
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
+    ],
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+) -> QueuedSyncResponse:
+    settings = request.app.state.settings
+    if not settings.ozon_read_enabled:
+        raise ApiError(
+            status_code=409,
+            code="OZON_READ_DISABLED",
+            message="Ozon 只读连接尚未启用",
+        )
+    if not (
+        settings.ozon_client_id.get_secret_value()
+        and settings.ozon_api_key.get_secret_value()
+        and settings.ozon_store_reference.strip()
+    ):
+        raise ApiError(
+            status_code=409,
+            code="OZON_READ_NOT_CONFIGURED",
+            message="Ozon 只读连接尚未完成安全配置",
+        )
+    normalized_key = idempotency_key.strip()
+    try:
+        celery_app.send_task(
+            "operations.sync_ozon_commerce",
+            args=[
+                str(context.organization_id),
+                str(context.business_space_id),
+                str(context.account_id),
+                normalized_key,
+            ],
+            task_id=(
+                f"operations:ozon-commerce:"
+                f"{context.organization_id}:{normalized_key}"
+            ),
+            queue="platform-sync",
+        )
+    except Exception as error:
+        raise ApiError(
+            status_code=503,
+            code="PLATFORM_SYNC_QUEUE_UNAVAILABLE",
+            message="平台同步队列暂时不可用",
+        ) from error
+    return QueuedSyncResponse(
+        resource_type="OZON_COMMERCE",
         status="QUEUED",
         idempotency_key=normalized_key,
         external_write=False,
