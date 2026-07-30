@@ -40,6 +40,7 @@ def test_celery_limits_and_routes_all_background_tasks() -> None:
         "imports.dispatch_outbox": {"queue": "imports"},
         "image_generation.run_job": {"queue": "ai-images"},
         "operations.sync_ozon_catalog": {"queue": "platform-sync"},
+        "operations.sync_ozon_commerce": {"queue": "platform-sync"},
     }
 
 

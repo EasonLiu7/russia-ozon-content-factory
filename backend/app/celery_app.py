@@ -43,6 +43,7 @@ celery_app.conf.update(
         "imports.dispatch_outbox": {"queue": "imports"},
         "image_generation.run_job": {"queue": "ai-images"},
         "operations.sync_ozon_catalog": {"queue": "platform-sync"},
+        "operations.sync_ozon_commerce": {"queue": "platform-sync"},
     },
     beat_schedule={
         "dispatch-import-outbox": {

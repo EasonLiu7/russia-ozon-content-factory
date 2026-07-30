@@ -4,7 +4,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 REVISION = "0014_content_drafts"
-CURRENT_HEAD = "0020_platform_catalog"
+CURRENT_HEAD = "0021_commerce_observation"
 
 
 def test_content_drafts_is_current_head() -> None:

@@ -50,6 +50,14 @@ class OzonCatalogPage:
     total: int | None
 
 
+@dataclass(frozen=True, slots=True)
+class OzonCommerceSnapshot:
+    prices: tuple[dict[str, object], ...]
+    stocks: tuple[dict[str, object], ...]
+    warehouses: tuple[dict[str, object], ...]
+    promotions: tuple[dict[str, object], ...]
+
+
 class JsonTransport(Protocol):
     def post_json(
         self,
@@ -57,6 +65,14 @@ class JsonTransport(Protocol):
         url: str,
         headers: dict[str, str],
         payload: dict[str, object] | None,
+        timeout_seconds: float,
+    ) -> Mapping[str, Any]: ...
+
+    def get_json(
+        self,
+        *,
+        url: str,
+        headers: dict[str, str],
         timeout_seconds: float,
     ) -> Mapping[str, Any]: ...
 
@@ -76,6 +92,21 @@ class UrllibJsonTransport:
             else None
         )
         request = Request(url=url, data=body, headers=headers, method="POST")
+        return self._send(request=request, timeout_seconds=timeout_seconds)
+
+    def get_json(
+        self,
+        *,
+        url: str,
+        headers: dict[str, str],
+        timeout_seconds: float,
+    ) -> Mapping[str, Any]:
+        request = Request(url=url, headers=headers, method="GET")
+        return self._send(request=request, timeout_seconds=timeout_seconds)
+
+    def _send(
+        self, *, request: Request, timeout_seconds: float
+    ) -> Mapping[str, Any]:
         decoded: object | None = None
         last_error: Exception | None = None
         for attempt in range(3):
@@ -240,6 +271,64 @@ class OzonReadOnlyClient:
             total=_integer_value(result.get("total")),
         )
 
+    def read_commerce_snapshot(self) -> OzonCommerceSnapshot:
+        prices = self._read_cursor_items(
+            "/v5/product/info/prices",
+            {"filter": {"visibility": "ALL"}, "cursor": "", "limit": 1000},
+            item_key="items",
+        )
+        stocks = self._read_cursor_items(
+            "/v4/product/info/stocks",
+            {"filter": {}, "cursor": "", "limit": 1000},
+            item_key="items",
+        )
+        warehouses = self._read_cursor_items(
+            "/v2/warehouse/list",
+            {"cursor": "", "limit": 100},
+            item_key="warehouses",
+            has_next_key="has_next",
+        )
+        promotions_response = self._get("/v1/actions")
+        promotions_value = promotions_response.get("result")
+        if not isinstance(promotions_value, list):
+            raise OzonReadError("OZON_ACTIONS_RESPONSE_INVALID")
+        promotions = tuple(
+            dict(item) for item in promotions_value if isinstance(item, Mapping)
+        )
+        return OzonCommerceSnapshot(
+            prices=prices,
+            stocks=stocks,
+            warehouses=warehouses,
+            promotions=promotions,
+        )
+
+    def _read_cursor_items(
+        self,
+        path: str,
+        payload: dict[str, object],
+        *,
+        item_key: str,
+        has_next_key: str | None = None,
+    ) -> tuple[dict[str, object], ...]:
+        items: list[dict[str, object]] = []
+        seen_cursors: set[str] = set()
+        current_payload = dict(payload)
+        while True:
+            response = self._post(path, current_payload)
+            page_items = response.get(item_key)
+            if not isinstance(page_items, list):
+                raise OzonReadError("OZON_COMMERCE_RESPONSE_INVALID")
+            items.extend(dict(item) for item in page_items if isinstance(item, Mapping))
+            cursor = _string_value(response.get("cursor")) or ""
+            has_next = bool(response.get(has_next_key)) if has_next_key else bool(cursor)
+            if not has_next or not cursor:
+                break
+            if cursor in seen_cursors:
+                raise OzonReadError("OZON_CURSOR_REPEATED")
+            seen_cursors.add(cursor)
+            current_payload["cursor"] = cursor
+        return tuple(items)
+
     def _post(
         self, path: str, payload: dict[str, object] | None
     ) -> Mapping[str, Any]:
@@ -252,6 +341,22 @@ class OzonReadOnlyClient:
                     "Content-Type": "application/json",
                 },
                 payload=payload,
+                timeout_seconds=self._timeout_seconds,
+            )
+        except OzonReadError:
+            raise
+        except Exception as error:
+            raise OzonReadError("OZON_READ_UNAVAILABLE") from error
+
+    def _get(self, path: str) -> Mapping[str, Any]:
+        try:
+            return self._transport.get_json(
+                url=f"{self._base_url}{path}",
+                headers={
+                    "Client-Id": self._client_id,
+                    "Api-Key": self._api_key,
+                    "Content-Type": "application/json",
+                },
                 timeout_seconds=self._timeout_seconds,
             )
         except OzonReadError:

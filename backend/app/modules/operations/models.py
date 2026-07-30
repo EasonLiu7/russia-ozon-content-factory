@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
+    Numeric,
     String,
     UniqueConstraint,
     Uuid,
@@ -473,6 +475,155 @@ class PlatformProductVariant(Base):
     external_sku_id: Mapped[str] = mapped_column(String(160), nullable=False)
     variant_kind: Mapped[str | None] = mapped_column(String(80))
     source_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class PlatformProductPrice(Base):
+    __tablename__ = "platform_product_prices"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_product_id",
+            name="uq_platform_product_prices_external_id",
+        ),
+        Index(
+            "ix_platform_product_prices_scope",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_product_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    external_offer_id: Mapped[str | None] = mapped_column(String(220))
+    currency_code: Mapped[str | None] = mapped_column(String(3))
+    retail_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    marketing_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    old_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    min_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    commissions_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    marketing_actions_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class PlatformInventoryBalance(Base):
+    __tablename__ = "platform_inventory_balances"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_product_id",
+            "external_sku_id",
+            "stock_type",
+            name="uq_platform_inventory_balances_identity",
+        ),
+        CheckConstraint(
+            "present_quantity >= 0 AND reserved_quantity >= 0",
+            name="ck_platform_inventory_balances_quantities",
+        ),
+        Index(
+            "ix_platform_inventory_balances_scope",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_product_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    external_offer_id: Mapped[str | None] = mapped_column(String(220))
+    external_sku_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    stock_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    present_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    reserved_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class PlatformPromotion(Base):
+    __tablename__ = "platform_promotions"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_action_id",
+            name="uq_platform_promotions_external_id",
+        ),
+        Index(
+            "ix_platform_promotions_scope",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "ends_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_action_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    participating_products_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    potential_products_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    details_json: Mapped[dict[str, object]] = mapped_column(
         _JSON_DOCUMENT, nullable=False, default=dict
     )
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

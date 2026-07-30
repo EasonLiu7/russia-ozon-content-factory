@@ -19,6 +19,6 @@ def test_ops_admin_migration_is_the_current_head_and_is_reversible() -> None:
         encoding="utf-8"
     )
 
-    assert script.get_current_head() == "0020_platform_catalog"
+    assert script.get_current_head() == "0021_commerce_observation"
     assert 'op.add_column("accounts"' in source
     assert 'op.drop_column("accounts", "is_ops_admin")' in source

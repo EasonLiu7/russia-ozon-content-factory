@@ -85,6 +85,11 @@ const PlatformProductsPage = lazy(async () => {
   return { default: module.PlatformProductsPage };
 });
 
+const CommerceObservationPage = lazy(async () => {
+  const module = await import("@/features/operations/CommerceObservationPage");
+  return { default: module.CommerceObservationPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -383,6 +388,20 @@ function ErpRouteTree() {
               element={
                 <LazyRoute label="正在加载刊登预检…">
                   <PublicationDryRunPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="store-operations-069" />
+            }
+          >
+            <Route
+              path="store/commerce"
+              element={
+                <LazyRoute label="正在加载价格、库存与促销观测…">
+                  <CommerceObservationPage />
                 </LazyRoute>
               }
             />
