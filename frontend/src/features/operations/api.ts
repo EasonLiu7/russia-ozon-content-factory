@@ -176,3 +176,31 @@ export const requestOzonFinanceSync = () =>
       headers: { "Idempotency-Key": createOperationIdempotencyKey() },
     },
   );
+
+export type InsightObservation = {
+  source_type: string;
+  external_key: string;
+  label: string;
+  status: string | null;
+  numeric_value: string | null;
+  details: Record<string, unknown>;
+  observed_at: string;
+};
+
+export type InsightSummary = {
+  availability: Record<string, string>;
+  observations: InsightObservation[];
+  latest_observed_at: string | null;
+};
+
+export const getInsightSummary = (signal?: AbortSignal) =>
+  apiClient.request<InsightSummary>("/api/v1/operations/insights", { signal });
+
+export const requestOzonInsightsSync = () =>
+  apiClient.request<{ status: "QUEUED"; external_write: false }>(
+    "/api/v1/operations/ozon/insights-sync",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": createOperationIdempotencyKey() },
+    },
+  );

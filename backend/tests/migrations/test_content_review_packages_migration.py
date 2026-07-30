@@ -10,7 +10,7 @@ REVISION = "0015_content_review_packages"
 def test_content_review_packages_is_current_head() -> None:
     assert (
         ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        == "0023_finance_observation"
+        == "0024_insight_observation"
     )
 
 

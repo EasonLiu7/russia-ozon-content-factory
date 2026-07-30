@@ -2884,8 +2884,8 @@
       "groupId": "store-operations-04",
       "groupLabel": "在线商品与店铺运营",
       "label": "广告与流量",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/store-operations-072",
+      "status": "AVAILABLE",
+      "route": "/insights",
       "positioning": "管理支持平台的广告和自然流量表现。",
       "roles": [
         "广告运营"
@@ -2919,8 +2919,8 @@
       "groupId": "store-operations-04",
       "groupLabel": "在线商品与店铺运营",
       "label": "店铺健康与违规",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/store-operations-073",
+      "status": "AVAILABLE",
+      "route": "/insights",
       "positioning": "监控授权、绩效、限售、违规和服务指标。",
       "roles": [
         "店铺负责人"
@@ -3207,8 +3207,8 @@
       "groupId": "orders-after-sales-02",
       "groupLabel": "客户沟通",
       "label": "评价与问答",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/orders-after-sales-081",
+      "status": "AVAILABLE",
+      "route": "/insights",
       "positioning": "管理商品评价、店铺评价和买家问答。",
       "roles": [
         "客服",

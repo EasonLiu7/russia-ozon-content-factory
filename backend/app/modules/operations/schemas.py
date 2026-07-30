@@ -132,3 +132,19 @@ class FinanceSummaryResponse(BaseModel):
     platform_net_result: Decimal
     transaction_count: int
     latest_observed_at: datetime | None
+
+
+class InsightObservationResponse(BaseModel):
+    source_type: str
+    external_key: str
+    label: str
+    status: str | None
+    numeric_value: Decimal | None
+    details: dict[str, object]
+    observed_at: datetime
+
+
+class InsightSummaryResponse(BaseModel):
+    availability: dict[str, str]
+    observations: list[InsightObservationResponse]
+    latest_observed_at: datetime | None
