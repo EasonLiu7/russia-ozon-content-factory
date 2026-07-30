@@ -172,6 +172,29 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  bootstrap-ops-admin:
+    <<: *backend-runtime
+    environment:
+      <<: *backend-common
+      APP_ORIGIN: https://${OPS_DOMAIN:-ops.yesri.fun}
+      S3_PUBLIC_ENDPOINT_URL: https://${OPS_DOMAIN:-ops.yesri.fun}
+      BUILD_CHANNEL: ops
+    command:
+      - /bin/sh
+      - -euc
+      - |
+        password="$$(cat /run/bootstrap/ops_account_password)"
+        printf '%s\n%s\n' "$${password}" "$${password}" |
+          uv run python -m app.cli create-ops-admin \
+            --email "${OPS_ACCOUNT_EMAIL:-ops@yesri.fun}"
+    volumes:
+      - runtime-secrets:/run/runtime:ro
+      - /etc/guangxu-erp/ops-account-password:/run/bootstrap/ops_account_password:ro
+    depends_on:
+      bootstrap-owner:
+        condition: service_completed_successfully
+    restart: "no"
+
   backend-preview:
     <<: *backend-runtime
     environment:
@@ -185,7 +208,7 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
-      bootstrap-owner:
+      bootstrap-ops-admin:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -213,7 +236,7 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
-      bootstrap-owner:
+      bootstrap-ops-admin:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -233,7 +256,7 @@ services:
         condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
-      bootstrap-owner:
+      bootstrap-ops-admin:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -322,8 +345,6 @@ services:
       OPS_DOMAIN: ${OPS_DOMAIN:-ops.yesri.fun}
       PREVIEW_USERNAME: ${PREVIEW_USERNAME:?set PREVIEW_USERNAME}
       PREVIEW_PASSWORD_HASH: ${PREVIEW_PASSWORD_HASH:?set PREVIEW_PASSWORD_HASH}
-      OPS_USERNAME: ${OPS_USERNAME:?set OPS_USERNAME}
-      OPS_PASSWORD_HASH: ${OPS_PASSWORD_HASH:?set OPS_PASSWORD_HASH}
     ports:
       - "80:80"
       - "443:443"

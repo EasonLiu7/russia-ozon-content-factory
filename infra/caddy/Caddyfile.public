@@ -73,10 +73,6 @@
     import security_headers
     header X-Robots-Tag "noindex, nofollow, noarchive"
 
-    basic_auth {
-        {$OPS_USERNAME} {$OPS_PASSWORD_HASH}
-    }
-
     @ops_api path /api/*
     handle @ops_api {
         header Cache-Control "no-store"

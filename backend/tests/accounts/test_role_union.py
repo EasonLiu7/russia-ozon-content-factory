@@ -15,6 +15,24 @@ def test_one_account_can_hold_all_business_roles() -> None:
     assert account.can("export:create")
 
 
+def test_ops_access_is_granted_only_by_the_system_admin_flag() -> None:
+    ordinary = Account(
+        email_normalized="ordinary@example.com",
+        password_hash="not-a-real-hash",
+    )
+    ordinary.roles = [AccountRole(role=role) for role in Role]
+    ops_admin = Account(
+        email_normalized="ops@example.com",
+        password_hash="not-a-real-hash",
+        is_ops_admin=True,
+    )
+
+    assert ordinary.can("ops:access") is False
+    assert "ops:access" not in ordinary.to_principal().capabilities
+    assert ops_admin.can("ops:access") is True
+    assert "ops:access" in ops_admin.to_principal().capabilities
+
+
 def test_no_distinct_approver_switch_exists() -> None:
     account = Account(email_normalized="owner@example.com", password_hash="not-a-real-hash")
 

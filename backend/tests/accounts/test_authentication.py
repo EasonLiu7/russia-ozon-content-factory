@@ -12,6 +12,7 @@ from app.modules.accounts.service import (
     AuthenticationService,
     AuthenticationUnavailable,
     DatabaseSessionIssuer,
+    OpsAccessDenied,
     RedisLoginRateLimiter,
 )
 from app.modules.audit.service import AuditService
@@ -198,3 +199,35 @@ def test_logout_revokes_the_issued_session(
     authentication_service.logout(issued.raw_token, request_id="logout-request")
 
     assert session_issuer.resolve(raw_token=issued.raw_token) is None
+
+
+def test_ops_channel_rejects_valid_ordinary_account_and_accepts_ops_admin(
+    session, session_issuer: DatabaseSessionIssuer, owner: Account
+) -> None:
+    service = AuthenticationService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=PasswordService(),
+        session_issuer=session_issuer,
+        login_rate_limiter=RedisLoginRateLimiter(redis_client=FakeRedis()),
+        audit_service=AuditService(),
+        required_capability="ops:access",
+    )
+
+    with pytest.raises(OpsAccessDenied):
+        service.login(
+            owner.email_normalized,
+            "足够长的主管理账号口令 2026",
+            "203.0.113.10",
+            request_id="ordinary-ops-login",
+        )
+
+    owner.is_ops_admin = True
+    issued = service.login(
+        owner.email_normalized,
+        "足够长的主管理账号口令 2026",
+        "203.0.113.10",
+        request_id="admin-ops-login",
+    )
+
+    assert session_issuer.resolve(raw_token=issued.raw_token) is not None

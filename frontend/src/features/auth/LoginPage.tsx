@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { safeReturnTo } from "@/app/RequireSession";
 import { sessionQueryKey } from "@/app/queryClient";
 import { ApiError } from "@/shared/api/errors";
+import { readAppChannel } from "@/shared/buildInfo";
 
 import { login } from "./api";
 import type { LoginCredentials } from "./types";
@@ -21,11 +22,15 @@ function loginErrorMessage(error: unknown): string {
     if (error.code === "AUTHENTICATION_UNAVAILABLE") {
       return "认证服务暂时不可用，请稍后重试";
     }
+    if (error.code === "OPS_ACCESS_REQUIRED") {
+      return "当前账号没有 OPS 管理权限";
+    }
   }
   return "登录失败，请稍后重试";
 }
 
 export function LoginPage() {
+  const isOps = readAppChannel() === "ops";
   const [form] = Form.useForm<LoginCredentials>();
   const [submitting, setSubmitting] = useState(false);
   const [loginError, setLoginError] = useState<unknown>(null);
@@ -48,16 +53,21 @@ export function LoginPage() {
     }
 
     queryClient.removeQueries({ queryKey: sessionQueryKey });
-    navigate(safeReturnTo(searchParams.get("returnTo")), { replace: true });
+    navigate(
+      safeReturnTo(searchParams.get("returnTo"), isOps ? "/ops" : "/workspace/imports"),
+      { replace: true },
+    );
   }
 
   return (
     <main aria-labelledby="login-title">
       <Card>
         <Typography.Title id="login-title" level={1}>
-          登录光序 ERP
+          {isOps ? "登录光序 OPS" : "登录光序 ERP"}
         </Typography.Title>
-        <Typography.Paragraph>当前业务空间：俄罗斯 / Ozon</Typography.Paragraph>
+        <Typography.Paragraph>
+          {isOps ? "仅限光序内部运维人员" : "当前业务空间：俄罗斯 / Ozon"}
+        </Typography.Paragraph>
         {loginError ? (
           <Alert
             type="error"

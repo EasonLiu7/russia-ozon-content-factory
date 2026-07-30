@@ -80,7 +80,8 @@ expect_status 404 "${beta_url}/api/v1/health"
 expect_status 401 "${preview_url}/"
 curl --fail --silent --show-error "${app_url}/" >/dev/null
 assert_build_sha "${app_url}"
-expect_status 401 "${ops_url}/"
+curl --fail --silent --show-error "${ops_url}/" >/dev/null
+assert_build_sha "${ops_url}"
 
 if [[ -n "${PREVIEW_USERNAME:-}" && -n "${PREVIEW_PASSWORD:-}" ]]; then
   curl --fail --silent --show-error \
@@ -98,17 +99,36 @@ if json.loads(os.environ["PUBLIC_BUILD_PAYLOAD"]).get("git_sha") != os.environ["
 PY
 fi
 
-if [[ -n "${OPS_USERNAME:-}" && -n "${OPS_PASSWORD:-}" ]]; then
-  payload="$(curl --fail --silent --show-error \
-    --user "${OPS_USERNAME}:${OPS_PASSWORD}" \
-    "${ops_url}/api/v1/meta/build")"
-  PUBLIC_BUILD_PAYLOAD="${payload}" EXPECTED_GIT_SHA="${git_sha}" python3 - <<'PY'
+if [[ -n "${OPS_ACCOUNT_EMAIL:-}" && -n "${OPS_ACCOUNT_PASSWORD:-}" ]]; then
+  ops_cookie_jar="$(mktemp)"
+  trap 'rm -f -- "${ops_cookie_jar}"' EXIT
+  ops_login_payload="$(OPS_ACCOUNT_EMAIL="${OPS_ACCOUNT_EMAIL}" \
+    OPS_ACCOUNT_PASSWORD="${OPS_ACCOUNT_PASSWORD}" python3 - <<'PY'
 import json
 import os
 
-if json.loads(os.environ["PUBLIC_BUILD_PAYLOAD"]).get("git_sha") != os.environ["EXPECTED_GIT_SHA"]:
-    raise SystemExit("ops build SHA mismatch")
+print(json.dumps({
+    "email": os.environ["OPS_ACCOUNT_EMAIL"],
+    "password": os.environ["OPS_ACCOUNT_PASSWORD"],
+}))
 PY
+  )"
+  curl --fail --silent --show-error \
+    --cookie-jar "${ops_cookie_jar}" \
+    --header "Content-Type: application/json" \
+    --header "Origin: ${ops_url}" \
+    --data "${ops_login_payload}" \
+    "${ops_url}/api/v1/auth/login" >/dev/null
+  curl --fail --silent --show-error \
+    --cookie "${ops_cookie_jar}" \
+    "${ops_url}/api/v1/auth/me" |
+    python3 -c \
+      'import json,sys; p=json.load(sys.stdin); assert "ops:access" in p["global_capabilities"]'
+  curl --fail --silent --show-error \
+    --cookie "${ops_cookie_jar}" \
+    "${ops_url}/ops" >/dev/null
+  rm -f -- "${ops_cookie_jar}"
+  trap - EXIT
 fi
 
 if [[ -n "${PUBLIC_OWNER_EMAIL:-}" && -n "${PUBLIC_OWNER_PASSWORD:-}" ]]; then

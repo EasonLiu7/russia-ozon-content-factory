@@ -2,7 +2,11 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "@/shared/api/client";
 
-import type { AuthenticatedUser, LoginCredentials } from "./types";
+import type {
+  AuthenticatedUser,
+  ChangePasswordPayload,
+  LoginCredentials,
+} from "./types";
 
 export async function login(credentials: LoginCredentials): Promise<void> {
   await apiClient.request<void>("/api/v1/auth/login", {
@@ -18,4 +22,13 @@ export async function logout(queryClient: QueryClient): Promise<void> {
 
 export function getCurrentUser(): Promise<AuthenticatedUser> {
   return apiClient.request<AuthenticatedUser>("/api/v1/auth/me");
+}
+
+export async function changePassword(
+  payload: ChangePasswordPayload,
+): Promise<void> {
+  await apiClient.request<void>("/api/v1/auth/change-password", {
+    json: payload,
+    method: "POST",
+  });
 }

@@ -48,10 +48,27 @@ class AccountRepository:
         )
         return self._session.execute(statement).unique().scalar_one_or_none()
 
+    def account_by_id(self, account_id: UUID) -> Account | None:
+        statement = (
+            select(Account)
+            .options(joinedload(Account.roles))
+            .where(Account.id == account_id)
+        )
+        return self._session.execute(statement).unique().scalar_one_or_none()
+
     def create_account(
-        self, *, email_normalized: str, password_hash: str, roles: tuple[Role, ...]
+        self,
+        *,
+        email_normalized: str,
+        password_hash: str,
+        roles: tuple[Role, ...],
+        is_ops_admin: bool = False,
     ) -> Account:
-        account = Account(email_normalized=email_normalized, password_hash=password_hash)
+        account = Account(
+            email_normalized=email_normalized,
+            password_hash=password_hash,
+            is_ops_admin=is_ops_admin,
+        )
         account.roles = [AccountRole(role=role) for role in roles]
         self._session.add(account)
         self._session.flush()

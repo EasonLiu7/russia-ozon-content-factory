@@ -27,3 +27,8 @@ export type LoginCredentials = {
   email: string;
   password: string;
 };
+
+export type ChangePasswordPayload = {
+  current_password: string;
+  new_password: string;
+};

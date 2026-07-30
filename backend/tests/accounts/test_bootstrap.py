@@ -87,3 +87,31 @@ def test_reset_password_revokes_all_existing_sessions_and_appends_audit_event(
         "account.password_reset",
     ]
     assert session.query(Account).one().password_changed_at is not None
+
+
+def test_ensure_ops_admin_creates_a_separate_idempotent_system_account(
+    bootstrap_service: BootstrapService, session
+) -> None:
+    bootstrap_service.create_owner(
+        email="owner@example.com", password="足够长的主管理账号口令 2026"
+    )
+
+    created = bootstrap_service.ensure_ops_admin(
+        email="ops@yesri.fun", password="TestOpsPassword12"
+    )
+    original_password_hash = created.password_hash
+    repeated = bootstrap_service.ensure_ops_admin(
+        email="ops@yesri.fun", password="DifferentTestPass12"
+    )
+
+    assert created.id == repeated.id
+    assert repeated.password_hash == original_password_hash
+    assert created.is_ops_admin is True
+    assert created.roles == []
+    assert session.query(Account).count() == 2
+    assert [
+        event.action
+        for event in session.query(AuditEvent)
+        .filter(AuditEvent.action.like("account.ops_admin_%"))
+        .all()
+    ] == ["account.ops_admin_created"]

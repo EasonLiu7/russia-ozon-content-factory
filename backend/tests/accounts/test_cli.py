@@ -17,6 +17,24 @@ def test_reset_password_command_has_no_password_argument() -> None:
         parser.parse_args(["reset-password", "--email", "owner@example.com", "--password", "secret"])
 
 
+def test_create_ops_admin_command_reads_password_only_from_stdin() -> None:
+    parser = build_parser()
+
+    parsed = parser.parse_args(["create-ops-admin", "--email", "ops@yesri.fun"])
+
+    assert parsed.command == "create-ops-admin"
+    with pytest.raises(SystemExit):
+        parser.parse_args(
+            [
+                "create-ops-admin",
+                "--email",
+                "ops@yesri.fun",
+                "--password",
+                "TestOpsPassword12",
+            ]
+        )
+
+
 def test_confirmed_password_is_read_only_from_getpass(monkeypatch: pytest.MonkeyPatch) -> None:
     prompts: list[str] = []
 

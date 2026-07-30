@@ -86,9 +86,69 @@ function authenticatedUser(capabilities: string[]) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("App", () => {
+  it("routes the ops channel root to the protected operations console", async () => {
+    installMatchMedia();
+    vi.stubEnv("VITE_APP_CHANNEL", "ops");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+          email: "ops@yesri.fun",
+          roles: [],
+          capabilities: ["ops:access"],
+          organizations: [],
+          default_organization_id: null,
+        }),
+      ),
+    );
+
+    renderAppWithMemoryRouter("/");
+
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "OPS 运行控制台" },
+        { timeout: 5_000 },
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", {
+        name: "把跨境商品运营，从重复劳动变成可控流水线",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("denies the ops console to an authenticated account without ops access", async () => {
+    vi.stubEnv("VITE_APP_CHANNEL", "ops");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+          email: "ordinary@example.com",
+          roles: ["operator"],
+          capabilities: [],
+          organizations: [],
+          default_organization_id: null,
+        }),
+      ),
+    );
+
+    renderApp("/ops");
+
+    expect(
+      await screen.findByText("当前账号没有 OPS 管理权限"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "OPS 运行控制台" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders the public root without probing the private session", () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);

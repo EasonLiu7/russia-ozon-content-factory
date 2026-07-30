@@ -22,7 +22,12 @@ from app.modules.accounts.router import (
     require_capability,
 )
 from app.modules.audit.models import AuditEvent
-from app.modules.accounts.service import AuthenticationFailed, IssuedSession, LoginRateLimited
+from app.modules.accounts.service import (
+    AuthenticationFailed,
+    DatabaseSessionIssuer,
+    IssuedSession,
+    LoginRateLimited,
+)
 
 
 @dataclass
@@ -419,6 +424,138 @@ def test_login_failure_does_not_reveal_account_existence(test_settings) -> None:
 
     assert response.status_code == 401
     assert response.json() == {"code": "AUTHENTICATION_FAILED", "message": "账号或密码错误"}
+
+
+def test_ops_channel_rejects_valid_non_ops_account_with_explicit_reason(
+    test_settings, session: Session
+) -> None:
+    settings = test_settings.model_copy(update={"build_channel": "ops"})
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    with factory.begin() as database_session:
+        account = Account(
+            email_normalized="ordinary@example.com",
+            password_hash=PasswordService().hash("TestOpsPassword12"),
+        )
+        account.roles = [AccountRole(role=role) for role in Role]
+        database_session.add(account)
+    application = create_app(
+        settings=settings,
+        container=AppContainer(
+            settings=settings,
+            session_factory=factory,
+            redis_client=cast(object, InMemoryRedis()),
+        ),
+    )
+
+    response = TestClient(application).post(
+        "/api/v1/auth/login",
+        headers={"Origin": "http://127.0.0.1:5173"},
+        json={"email": "ordinary@example.com", "password": "TestOpsPassword12"},
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {
+        "code": "OPS_ACCESS_REQUIRED",
+        "message": "当前账号没有 OPS 管理权限",
+    }
+
+
+def test_ops_admin_can_change_password_and_all_existing_sessions_are_revoked(
+    test_settings, session: Session
+) -> None:
+    settings = test_settings.model_copy(update={"build_channel": "ops"})
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    with factory.begin() as database_session:
+        account = Account(
+            email_normalized="ops@example.com",
+            password_hash=PasswordService().hash("TestOpsPassword12"),
+            is_ops_admin=True,
+        )
+        database_session.add(account)
+    application = create_app(
+        settings=settings,
+        container=AppContainer(
+            settings=settings,
+            session_factory=factory,
+            redis_client=cast(object, InMemoryRedis()),
+        ),
+    )
+
+    with TestClient(application) as ops_client:
+        login_response = ops_client.post(
+            "/api/v1/auth/login",
+            headers={"Origin": "http://127.0.0.1:5173"},
+            json={"email": "ops@example.com", "password": "TestOpsPassword12"},
+        )
+        change_response = ops_client.post(
+            "/api/v1/auth/change-password",
+            headers={
+                "Origin": "http://127.0.0.1:5173",
+                "X-Request-ID": "ops-password-change",
+            },
+            json={
+                "current_password": "TestOpsPassword12",
+                "new_password": "RotatedOpsPass12",
+            },
+        )
+        me_response = ops_client.get("/api/v1/auth/me")
+
+    with factory() as database_session:
+        changed_account = database_session.query(Account).one()
+        audit = (
+            database_session.query(AuditEvent)
+            .filter(AuditEvent.action == "account.password_changed")
+            .one()
+        )
+
+    assert login_response.status_code == 204
+    assert change_response.status_code == 204
+    assert "Max-Age=0" in change_response.headers["set-cookie"]
+    assert me_response.status_code == 401
+    assert PasswordService().verify("RotatedOpsPass12", changed_account.password_hash)
+    assert audit.request_id == "ops-password-change"
+    assert "password" not in str(audit.context).casefold()
+
+
+def test_change_password_rejects_wrong_current_password_without_mutation(
+    test_settings, session: Session
+) -> None:
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    with factory.begin() as database_session:
+        account = Account(
+            email_normalized="ops@example.com",
+            password_hash=PasswordService().hash("TestOpsPassword12"),
+            is_ops_admin=True,
+        )
+        database_session.add(account)
+        database_session.flush()
+        issuer = DatabaseSessionIssuer(session=database_session)
+        issued = issuer.issue(principal=account.to_principal())
+    application = create_app(
+        settings=test_settings,
+        container=AppContainer(
+            settings=test_settings,
+            session_factory=factory,
+            redis_client=cast(object, InMemoryRedis()),
+        ),
+    )
+    client = TestClient(application)
+    client.cookies.set(test_settings.session_cookie_name, issued.raw_token)
+
+    response = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Origin": "http://127.0.0.1:5173"},
+        json={
+            "current_password": "WrongPassword",
+            "new_password": "RotatedOpsPass12",
+        },
+    )
+
+    with factory() as database_session:
+        unchanged = database_session.query(Account).one()
+    assert response.status_code == 400
+    assert response.json()["code"] == "CURRENT_PASSWORD_INVALID"
+    assert PasswordService().verify("TestOpsPassword12", unchanged.password_hash)
 
 
 def test_login_rejects_unexpected_fields(client: TestClient) -> None:

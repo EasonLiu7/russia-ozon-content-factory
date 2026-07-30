@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, Uuid, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text, Uuid, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -39,6 +39,9 @@ class Account(Base):
     email_normalized: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_ops_admin: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -56,6 +59,8 @@ class Account(Base):
     )
 
     def can(self, capability: str) -> bool:
+        if capability == "ops:access":
+            return bool(self.is_ops_admin)
         return capability in frozenset().union(
             *(ROLE_CAPABILITIES[item.role] for item in self.roles)
         )
@@ -72,9 +77,12 @@ class Account(Base):
             email_normalized=self.email_normalized,
             roles=frozenset(item.role.value for item in self.roles),
             capabilities=frozenset(
-                capability
-                for item in self.roles
-                for capability in ROLE_CAPABILITIES[item.role]
+                {
+                    capability
+                    for item in self.roles
+                    for capability in ROLE_CAPABILITIES[item.role]
+                }
+                | ({"ops:access"} if self.is_ops_admin else set())
             ),
             organizations=tuple(
                 OrganizationAccess(

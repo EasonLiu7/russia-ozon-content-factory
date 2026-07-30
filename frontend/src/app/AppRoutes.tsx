@@ -16,7 +16,9 @@ import type { AuthenticatedUser } from "@/features/auth/types";
 import { PublicContentPage } from "@/features/public-site/PublicContentPage";
 import { PublicHomePage } from "@/features/public-site/PublicHomePage";
 import { CapabilityStatusPage } from "@/app-shell/CapabilityStatusPage";
+import { RequireOpsAccess } from "@/features/ops/RequireOpsAccess";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { readAppChannel } from "@/shared/buildInfo";
 import {
   OrganizationProvider,
   useOrganization,
@@ -90,6 +92,21 @@ const BillingOverviewPage = lazy(async () => {
   return { default: module.BillingOverviewPage };
 });
 
+const OpsShell = lazy(async () => {
+  const module = await import("@/features/ops/OpsShell");
+  return { default: module.OpsShell };
+});
+
+const OpsDashboardPage = lazy(async () => {
+  const module = await import("@/features/ops/OpsDashboardPage");
+  return { default: module.OpsDashboardPage };
+});
+
+const OpsSecurityPage = lazy(async () => {
+  const module = await import("@/features/ops/OpsSecurityPage");
+  return { default: module.OpsSecurityPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -127,6 +144,55 @@ function ProtectedAppShell() {
 }
 
 export function AppRoutes() {
+  return readAppChannel() === "ops" ? <OpsRouteTree /> : <ErpRouteTree />;
+}
+
+function OpsRouteTree() {
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/ops" replace />} />
+      <Route
+        path="/login"
+        element={
+          <LazyRoute label="正在加载 OPS 登录页面…">
+            <LoginPage />
+          </LazyRoute>
+        }
+      />
+      <Route element={<RequireSession />}>
+        <Route element={<RequireOpsAccess />}>
+          <Route
+            element={
+              <LazyRoute label="正在加载 OPS 工作台……">
+                <OpsShell />
+              </LazyRoute>
+            }
+          >
+            <Route
+              path="/ops"
+              element={
+                <LazyRoute label="正在加载运行概览……">
+                  <OpsDashboardPage />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="/ops/account/security"
+              element={
+                <LazyRoute label="正在加载账号安全……">
+                  <OpsSecurityPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+        </Route>
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
+function ErpRouteTree() {
   return (
     <Routes>
       <Route path="/" element={<PublicHomePage />} />

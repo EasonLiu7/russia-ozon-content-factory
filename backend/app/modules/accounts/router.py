@@ -9,15 +9,22 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.security import AuthenticatedPrincipal, PasswordService
+from app.core.security import (
+    AuthenticatedPrincipal,
+    PasswordPolicyError,
+    PasswordService,
+)
 from app.modules.accounts.repository import AccountRepository
-from app.modules.accounts.schemas import LoginRequest
+from app.modules.accounts.schemas import ChangePasswordRequest, LoginRequest
 from app.modules.accounts.service import (
+    AccountSecurityService,
     AuthenticationFailed,
     AuthenticationService,
     AuthenticationUnavailable,
     DatabaseSessionIssuer,
     LoginRateLimited,
+    CurrentPasswordInvalid,
+    OpsAccessDenied,
     RedisLoginRateLimiter,
     SessionIssuer,
 )
@@ -83,6 +90,20 @@ def get_authentication_service(
         login_rate_limiter=RedisLoginRateLimiter(
             redis_client=request.app.state.container.redis_client
         ),
+        audit_service=AuditService(),
+        required_capability=(
+            "ops:access" if settings.build_channel == "ops" else None
+        ),
+    )
+
+
+def get_account_security_service(
+    session: Annotated[Session, Depends(get_database_session)],
+) -> AccountSecurityService:
+    return AccountSecurityService(
+        session=session,
+        account_repository=AccountRepository(session),
+        password_service=PasswordService(),
         audit_service=AuditService(),
     )
 
@@ -196,6 +217,14 @@ def login(
                 message="账号或密码错误",
             )
         )
+    except OpsAccessDenied:
+        return _error_response(
+            ApiError(
+                status_code=403,
+                code="OPS_ACCESS_REQUIRED",
+                message="当前账号没有 OPS 管理权限",
+            )
+        )
     response.set_cookie(
         key=settings.session_cookie_name,
         value=issued.raw_token,
@@ -203,6 +232,56 @@ def login(
         secure=settings.session_cookie_secure,
         samesite=settings.session_cookie_samesite,
         path="/",
+    )
+    response.status_code = 204
+    return response
+
+
+@auth_router.post(
+    "/change-password",
+    status_code=204,
+    response_class=Response,
+    response_model=None,
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    service: Annotated[
+        AccountSecurityService, Depends(get_account_security_service)
+    ],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> Response:
+    try:
+        service.change_password(
+            account_id=principal.account_id,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+            request_id=request.state.request_id,
+        )
+    except CurrentPasswordInvalid:
+        return _error_response(
+            ApiError(
+                status_code=400,
+                code="CURRENT_PASSWORD_INVALID",
+                message="当前密码不正确",
+            )
+        )
+    except PasswordPolicyError:
+        return _error_response(
+            ApiError(
+                status_code=422,
+                code="PASSWORD_POLICY_INVALID",
+                message="新密码必须为 12 至 128 位可打印字符",
+            )
+        )
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite=settings.session_cookie_samesite,
     )
     response.status_code = 204
     return response

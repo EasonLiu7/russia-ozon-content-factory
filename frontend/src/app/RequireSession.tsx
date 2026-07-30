@@ -10,7 +10,10 @@ import { sessionQueryKey } from "./queryClient";
 
 const URL_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
-export function safeReturnTo(candidate: string | null | undefined): string {
+export function safeReturnTo(
+  candidate: string | null | undefined,
+  fallback = "/workspace/imports",
+): string {
   if (
     candidate?.startsWith("/") &&
     !candidate.startsWith("//") &&
@@ -19,7 +22,7 @@ export function safeReturnTo(candidate: string | null | undefined): string {
   ) {
     return candidate;
   }
-  return "/workspace/imports";
+  return fallback;
 }
 
 export function RequireSession({ children }: PropsWithChildren) {

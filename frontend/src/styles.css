@@ -763,6 +763,231 @@
 }
 
 @layer components {
+  .gx-ops-shell {
+    background:
+      radial-gradient(circle at 88% 4%, rgb(244 81 53 / 10%), transparent 28%),
+      #edf2f6;
+    color: #142033;
+    min-height: 100vh;
+  }
+
+  .gx-ops-header {
+    align-items: center;
+    backdrop-filter: blur(18px);
+    background: rgb(255 255 255 / 92%);
+    border-bottom: 1px solid #d1d9e3;
+    display: grid;
+    gap: 28px;
+    grid-template-columns: 240px minmax(0, 1fr) 300px;
+    min-height: 72px;
+    padding: 0 28px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .gx-ops-brand {
+    align-items: center;
+    color: #142033;
+    display: flex;
+    gap: 11px;
+    text-decoration: none;
+  }
+
+  .gx-ops-brand > span:first-child {
+    align-items: center;
+    background: #142033;
+    border-radius: 11px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 15px;
+    font-weight: 850;
+    height: 40px;
+    justify-content: center;
+    width: 40px;
+  }
+
+  .gx-ops-brand strong,
+  .gx-ops-brand small {
+    display: block;
+  }
+
+  .gx-ops-brand strong {
+    font-size: 16px;
+  }
+
+  .gx-ops-brand small {
+    color: #6b7788;
+    font-size: 9px;
+    font-weight: 750;
+    letter-spacing: 0.12em;
+  }
+
+  .gx-ops-header nav {
+    display: flex;
+    gap: 6px;
+  }
+
+  .gx-ops-header nav a {
+    align-items: center;
+    border-radius: 9px;
+    color: #5e6b7c;
+    display: inline-flex;
+    font-size: 14px;
+    font-weight: 650;
+    gap: 7px;
+    padding: 10px 13px;
+    text-decoration: none;
+  }
+
+  .gx-ops-header nav a.active {
+    background: rgb(244 81 53 / 10%);
+    color: #bf321f;
+  }
+
+  .gx-ops-account {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .gx-ops-account span {
+    color: #5e6b7c;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .gx-ops-account button {
+    align-items: center;
+    background: transparent;
+    border: 1px solid #cbd4df;
+    border-radius: 8px;
+    color: #142033;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 6px;
+    padding: 8px 11px;
+  }
+
+  .gx-ops-main {
+    margin: 0 auto;
+    max-width: 1380px;
+    padding: 48px 32px 80px;
+  }
+
+  .gx-ops-page__heading {
+    align-items: flex-start;
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin-bottom: 28px;
+  }
+
+  .gx-ops-page__heading h1 {
+    font-size: clamp(32px, 4vw, 48px);
+    letter-spacing: -0.04em;
+    margin: 10px 0;
+  }
+
+  .gx-ops-page__heading p {
+    color: #667386;
+    font-size: 16px;
+  }
+
+  .gx-ops-eyebrow {
+    align-items: center;
+    color: #c73b26;
+    display: inline-flex;
+    font-size: 11px;
+    font-weight: 800;
+    gap: 7px;
+    letter-spacing: 0.1em;
+  }
+
+  .gx-ops-build-card {
+    border-color: #cbd4df;
+    margin-bottom: 16px;
+  }
+
+  .gx-ops-build-card .ant-card-body {
+    align-items: center;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: 180px minmax(0, 1fr) auto;
+  }
+
+  .gx-ops-build-card span,
+  .gx-ops-build-card code {
+    color: #6b7788;
+    font-size: 12px;
+  }
+
+  .gx-ops-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .gx-ops-grid .ant-card {
+    border-color: #cbd4df;
+    min-height: 220px;
+  }
+
+  .gx-ops-grid svg {
+    color: #d83a23;
+  }
+
+  .gx-ops-grid h2 {
+    font-size: 18px;
+    margin: 30px 0 10px;
+  }
+
+  .gx-ops-grid p {
+    color: #667386;
+    line-height: 1.7;
+  }
+
+  .gx-ops-security-card {
+    border-color: #cbd4df;
+    max-width: 620px;
+  }
+
+  .gx-ops-security-card .ant-alert {
+    margin-bottom: 20px;
+  }
+
+  .gx-ops-denied {
+    margin: 120px auto;
+    max-width: 640px;
+    padding: 24px;
+  }
+}
+
+@media (max-width: 900px) {
+  .gx-ops-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .gx-ops-header nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-bottom: 10px;
+  }
+
+  .gx-ops-account span {
+    display: none;
+  }
+
+  .gx-ops-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@layer components {
   .gx-public-document__header,
   .gx-public-document main {
     margin-inline: auto;

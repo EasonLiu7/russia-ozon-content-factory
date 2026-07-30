@@ -24,6 +24,11 @@ def test_public_compose_has_immutable_beta_and_preview_frontends() -> None:
     assert '"443:443"' in source
     assert "ip_range: 172.31.91.128/25" in source
     assert "ipv4_address: 172.31.91.10" in source
+    assert "bootstrap-ops-admin:" in source
+    assert "/etc/guangxu-erp/ops-account-password:/run/bootstrap/ops_account_password:ro" in source
+    assert "create-ops-admin" in source
+    assert "OPS_PASSWORD_HASH" not in source
+    assert "OPS_USERNAME" not in source
 
 
 def test_public_caddy_isolates_beta_from_private_routes_and_protects_preview() -> None:
@@ -38,6 +43,10 @@ def test_public_caddy_isolates_beta_from_private_routes_and_protects_preview() -
     assert "reverse_proxy frontend-beta:8080" in source
     assert "reverse_proxy frontend-preview:8080" in source
     assert 'Access-Control-Allow-Origin "*"' not in source
+
+    ops_block = source.split("{$OPS_DOMAIN}", maxsplit=1)[1]
+    assert "basic_auth" not in ops_block
+    assert "reverse_proxy frontend-ops:8080" in ops_block
 
 
 def test_frontend_image_is_a_static_non_dev_runtime_with_build_identity() -> None:

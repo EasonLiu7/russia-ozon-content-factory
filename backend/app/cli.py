@@ -24,6 +24,8 @@ def build_parser() -> argparse.ArgumentParser:
     create_owner.add_argument("--allow-existing", action="store_true")
     reset_password = commands.add_parser("reset-password")
     reset_password.add_argument("--email", required=True)
+    create_ops_admin = commands.add_parser("create-ops-admin")
+    create_ops_admin.add_argument("--email", required=True)
     return parser
 
 
@@ -60,6 +62,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             if arguments.command == "create-owner":
                 service.create_owner(email=arguments.email, password=password)
+            elif arguments.command == "create-ops-admin":
+                service.ensure_ops_admin(email=arguments.email, password=password)
             else:
                 service.reset_password(email=arguments.email, password=password)
     except AccountAlreadyInitialized:
@@ -73,6 +77,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if arguments.command == "create-owner":
         print("主管理账号初始化完成。")
+    elif arguments.command == "create-ops-admin":
+        print("OPS 管理账号初始化完成。")
     else:
         print("密码重置完成，旧会话已失效。")
     return 0

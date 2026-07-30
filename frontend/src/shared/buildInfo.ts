@@ -2,6 +2,13 @@ export const APP_CHANNELS = ["beta", "preview", "app", "ops"] as const;
 
 export type AppChannel = (typeof APP_CHANNELS)[number];
 
+export function readAppChannel(): AppChannel {
+  const value = import.meta.env.VITE_APP_CHANNEL;
+  return APP_CHANNELS.includes(value as AppChannel)
+    ? (value as AppChannel)
+    : "app";
+}
+
 export type BuildInfo = {
   channel: AppChannel;
   gitSha: string;

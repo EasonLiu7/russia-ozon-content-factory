@@ -51,7 +51,7 @@ def _column_sets(items: Iterable[dict[str, object]]) -> set[tuple[str, ...]]:
 def test_catalog_migration_is_the_registered_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0017_publication_dry_runs"
+    assert script.get_current_head() == "0018_ops_admin_access"
     revision = script.get_revision("0005_catalog_correction_order")
     assert revision is not None
     assert revision.down_revision == "0004_catalog_snapshot_sku"

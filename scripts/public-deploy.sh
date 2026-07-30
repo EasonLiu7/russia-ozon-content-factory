@@ -3,6 +3,7 @@ set -euo pipefail
 
 readonly APP_ROOT="/opt/guangxu-erp/public"
 readonly ENV_FILE="/etc/guangxu-erp/public.env"
+readonly OPS_PASSWORD_FILE="/etc/guangxu-erp/ops-account-password"
 readonly COMPOSE_FILE="compose.public.yaml"
 readonly PROJECT_NAME="guangxu-erp-p0-s02"
 
@@ -44,8 +45,13 @@ load_runtime_environment() {
   : "${APP_VERSION:?set APP_VERSION in ${ENV_FILE}}"
   : "${PREVIEW_USERNAME:?set PREVIEW_USERNAME in ${ENV_FILE}}"
   : "${PREVIEW_PASSWORD_HASH:?set PREVIEW_PASSWORD_HASH in ${ENV_FILE}}"
-  : "${OPS_USERNAME:?set OPS_USERNAME in ${ENV_FILE}}"
-  : "${OPS_PASSWORD_HASH:?set OPS_PASSWORD_HASH in ${ENV_FILE}}"
+  : "${OPS_ACCOUNT_EMAIL:=ops@yesri.fun}"
+  export OPS_ACCOUNT_EMAIL
+  [[ -s "${OPS_PASSWORD_FILE}" ]] || {
+    printf 'OPS account password file is missing or empty: %s\n' "${OPS_PASSWORD_FILE}" >&2
+    exit 1
+  }
+  run chmod 600 "${OPS_PASSWORD_FILE}"
 }
 
 validate_sha() {
@@ -86,8 +92,6 @@ preflight() {
     -e "OPS_DOMAIN=${OPS_DOMAIN:-ops.yesri.fun}" \
     -e "PREVIEW_USERNAME=${PREVIEW_USERNAME}" \
     -e "PREVIEW_PASSWORD_HASH=${PREVIEW_PASSWORD_HASH}" \
-    -e "OPS_USERNAME=${OPS_USERNAME}" \
-    -e "OPS_PASSWORD_HASH=${OPS_PASSWORD_HASH}" \
     -v "${APP_ROOT}/infra/caddy/Caddyfile.public:/etc/caddy/Caddyfile:ro" \
     caddy:2.10.0-alpine caddy validate --config /etc/caddy/Caddyfile
 }
@@ -110,8 +114,8 @@ verify() {
   validate_sha "${candidate}"
   PREVIEW_USERNAME="${PREVIEW_USERNAME}" \
   PREVIEW_PASSWORD="${PREVIEW_PASSWORD:-}" \
-  OPS_USERNAME="${OPS_USERNAME}" \
-  OPS_PASSWORD="${OPS_PASSWORD:-}" \
+  OPS_ACCOUNT_EMAIL="${OPS_ACCOUNT_EMAIL}" \
+  OPS_ACCOUNT_PASSWORD="$(cat "${OPS_PASSWORD_FILE}")" \
     bash scripts/run-p0-s02-public-acceptance.sh \
       --project "${PROJECT_NAME}" \
       --git-sha "${candidate}" \

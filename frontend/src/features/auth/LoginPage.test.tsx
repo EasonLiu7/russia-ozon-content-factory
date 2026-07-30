@@ -50,9 +50,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("LoginPage", () => {
+  it("presents a dedicated identity on the ops channel", () => {
+    vi.stubEnv("VITE_APP_CHANNEL", "ops");
+
+    renderLogin();
+
+    expect(
+      screen.getByRole("heading", { name: "登录光序 OPS" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("仅限光序内部运维人员")).toBeInTheDocument();
+  });
+
   it("clears all in-memory query data after logout succeeds", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["private-imports"], { visible: true });

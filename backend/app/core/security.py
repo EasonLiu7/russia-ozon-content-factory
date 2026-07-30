@@ -36,8 +36,8 @@ class PasswordService:
         self._hasher = PasswordHash.recommended()
 
     def validate(self, raw: str) -> None:
-        if not 15 <= len(raw) <= 128 or not raw.isprintable():
-            raise PasswordPolicyError("password must contain 15 to 128 printable Unicode characters")
+        if not 12 <= len(raw) <= 128 or not raw.isprintable():
+            raise PasswordPolicyError("password must contain 12 to 128 printable Unicode characters")
 
     def hash(self, raw: str) -> str:
         self.validate(raw)

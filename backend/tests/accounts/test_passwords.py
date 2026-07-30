@@ -21,6 +21,14 @@ def test_password_verify_rejects_wrong_password() -> None:
     assert not service.verify("这是另一条足够长的安全口令 2026", encoded)
 
 
+def test_password_policy_accepts_exactly_twelve_printable_characters() -> None:
+    service = PasswordService()
+
+    encoded = service.hash("TestOpsPassword12")
+
+    assert service.verify("TestOpsPassword12", encoded)
+
+
 @pytest.mark.parametrize("encoded", ["not-a-password-hash", "$argon2id$broken"])
 def test_password_verify_rejects_malformed_or_unknown_hash(encoded: str) -> None:
     assert not PasswordService().verify("这是一条足够长的安全口令 2026", encoded)

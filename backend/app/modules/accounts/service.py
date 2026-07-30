@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol, TypeVar
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from redis.exceptions import RedisError
 from sqlalchemy import text
@@ -127,6 +127,12 @@ class LoginRateLimited(RuntimeError):
         self.retry_after_seconds = retry_after_seconds
 
 
+class OpsAccessDenied(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("ops access required")
+        self.code = "OPS_ACCESS_REQUIRED"
+
+
 class BootstrapService:
     """Creates or resets the sole owner within the caller's transaction."""
 
@@ -194,6 +200,38 @@ class BootstrapService:
         )
         self._session.flush()
 
+    def ensure_ops_admin(self, *, email: str, password: str) -> Account:
+        normalized_email = normalize_email(email)
+        account = self._accounts.account_by_email(normalized_email)
+        if account is None:
+            account = self._accounts.create_account(
+                email_normalized=normalized_email,
+                password_hash=self._passwords.hash(password),
+                roles=(),
+                is_ops_admin=True,
+            )
+            action = "account.ops_admin_created"
+        elif not account.is_ops_admin:
+            account.is_ops_admin = True
+            action = "account.ops_admin_access_granted"
+        else:
+            return account
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=account.id,
+                action=action,
+                entity_type="account",
+                entity_id=str(account.id),
+                request_id=str(uuid4()),
+                before=None,
+                after={"is_ops_admin": True},
+                context={},
+            ),
+        )
+        self._session.flush()
+        return account
+
     def _lock_bootstrap_for_transaction(self) -> None:
         bind = self._session.get_bind()
         if bind.dialect.name == "postgresql":
@@ -210,6 +248,7 @@ class AuthenticationService:
         session_issuer: SessionIssuer,
         login_rate_limiter: LoginRateLimiter,
         audit_service: AuditService,
+        required_capability: str | None = None,
     ) -> None:
         self._session = session
         self._accounts = account_repository
@@ -217,6 +256,7 @@ class AuthenticationService:
         self._session_issuer = session_issuer
         self._rate_limiter = login_rate_limiter
         self._audit = audit_service
+        self._required_capability = required_capability
 
     def login(
         self, email: str, password: str, source: str, *, request_id: str
@@ -243,6 +283,25 @@ class AuthenticationService:
                 request_id=request_id,
             )
             raise AuthenticationFailed()
+
+        if self._required_capability is not None and not account.can(
+            self._required_capability
+        ):
+            self._audit.append(
+                self._session,
+                AuditEventDraft(
+                    actor_id=account.id,
+                    action="authentication.login_denied",
+                    entity_type="account",
+                    entity_id=str(account.id),
+                    request_id=request_id,
+                    before=None,
+                    after=None,
+                    context={"required_capability": self._required_capability},
+                ),
+            )
+            self._session.flush()
+            raise OpsAccessDenied()
 
         try:
             self._rate_limiter.record_success(email=normalized_email)
@@ -327,6 +386,62 @@ class AuthenticationService:
             return normalize_email(email)
         except ValueError:
             return "invalid@example.invalid"
+
+
+class CurrentPasswordInvalid(RuntimeError):
+    code = "CURRENT_PASSWORD_INVALID"
+
+
+class AccountSecurityService:
+    def __init__(
+        self,
+        *,
+        session: Session,
+        account_repository: AccountRepository,
+        password_service: PasswordService,
+        audit_service: AuditService,
+    ) -> None:
+        self._session = session
+        self._accounts = account_repository
+        self._passwords = password_service
+        self._audit = audit_service
+
+    def change_password(
+        self,
+        *,
+        account_id: UUID,
+        current_password: str,
+        new_password: str,
+        request_id: str,
+    ) -> None:
+        account = self._accounts.account_by_id(account_id)
+        if account is None or not self._passwords.verify(
+            current_password, account.password_hash
+        ):
+            raise CurrentPasswordInvalid()
+        changed_at = datetime.now(UTC)
+        self._accounts.update_password(
+            account=account,
+            password_hash=self._passwords.hash(new_password),
+            changed_at=changed_at,
+        )
+        self._accounts.revoke_sessions_for_account(
+            account_id=account.id, revoked_at=changed_at
+        )
+        self._audit.append(
+            self._session,
+            AuditEventDraft(
+                actor_id=account.id,
+                action="account.password_changed",
+                entity_type="account",
+                entity_id=str(account.id),
+                request_id=request_id,
+                before=None,
+                after=None,
+                context={},
+            ),
+        )
+        self._session.flush()
 
 
 class LoginRateLimitUnavailable(RuntimeError):
