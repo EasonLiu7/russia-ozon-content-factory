@@ -170,6 +170,130 @@ def test_client_accepts_current_seller_response_without_seller_id() -> None:
     assert snapshot.warehouse_count == 0
 
 
+def test_client_reads_complete_catalog_pages_and_merges_product_domains() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    transport = RecordingTransport(
+        {
+            f"{base_url}/v3/product/list": {
+                "result": {
+                    "items": [
+                        {"product_id": 101, "offer_id": "offer-101"},
+                        {"product_id": 102, "offer_id": "offer-102"},
+                    ],
+                    "last_id": "cursor-2",
+                    "total": 2,
+                }
+            },
+            f"{base_url}/v3/product/info/list": {
+                "items": [
+                    {
+                        "id": 101,
+                        "offer_id": "offer-101",
+                        "name": "Organizer",
+                        "description_category_id": 17028922,
+                        "type_id": 17028923,
+                        "images": ["https://cdn.example/101.jpg"],
+                        "statuses": {
+                            "is_created": True,
+                            "moderate_status": "approved",
+                        },
+                        "barcodes": ["4600000000101"],
+                    },
+                    {
+                        "id": 102,
+                        "offer_id": "offer-102",
+                        "name": "Storage bag",
+                        "description_category_id": 17028922,
+                        "type_id": 17028924,
+                        "images": [],
+                        "statuses": {
+                            "is_created": False,
+                            "moderate_status": "declined",
+                            "status_description": "Missing attribute",
+                        },
+                        "barcodes": [],
+                    },
+                ]
+            },
+            f"{base_url}/v3/products/info/attributes": {
+                "result": [
+                    {
+                        "id": 101,
+                        "offer_id": "offer-101",
+                        "attributes": [
+                            {
+                                "id": 85,
+                                "name": "Brand",
+                                "values": [{"value": "Guangxu"}],
+                            }
+                        ],
+                    },
+                    {
+                        "id": 102,
+                        "offer_id": "offer-102",
+                        "attributes": [],
+                    },
+                ],
+                "last_id": "",
+                "total": 2,
+            },
+        }
+    )
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=transport,
+    )
+
+    page = client.read_catalog_page(cursor="", limit=100)
+
+    assert page.next_cursor == "cursor-2"
+    assert page.total == 2
+    assert [item.product_id for item in page.items] == ["101", "102"]
+    assert page.items[0].name == "Organizer"
+    assert page.items[0].media_urls == ("https://cdn.example/101.jpg",)
+    assert page.items[0].barcodes == ("4600000000101",)
+    assert page.items[0].moderation_status == "approved"
+    assert page.items[0].attributes == (
+        {
+            "id": 85,
+            "name": "Brand",
+            "values": [{"value": "Guangxu"}],
+        },
+    )
+    assert page.items[1].moderation_status == "declined"
+    assert page.items[1].moderation_message == "Missing attribute"
+    assert [call[2] for call in transport.calls] == [
+        {"filter": {"visibility": "ALL"}, "last_id": "", "limit": 100},
+        {"product_id": [101, 102]},
+        {
+            "filter": {"product_id": [101, 102], "visibility": "ALL"},
+            "limit": 100,
+            "sort_dir": "ASC",
+        },
+    ]
+
+
+def test_client_rejects_catalog_response_without_result_items() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=RecordingTransport(
+            {f"{base_url}/v3/product/list": {"result": {"last_id": ""}}}
+        ),
+    )
+
+    with pytest.raises(OzonReadError) as error:
+        client.read_catalog_page(cursor="", limit=100)
+
+    assert error.value.code == "OZON_PRODUCT_LIST_RESPONSE_INVALID"
+
+
 def test_url_transport_retries_bounded_transient_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

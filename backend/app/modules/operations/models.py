@@ -343,3 +343,145 @@ class PlatformRawSnapshot(Base):
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class PlatformProduct(Base):
+    __tablename__ = "platform_products"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        ForeignKeyConstraint(
+            [
+                "last_sync_run_id",
+                "organization_id",
+                "business_space_id",
+                "store_id",
+            ],
+            [
+                "platform_sync_runs.id",
+                "platform_sync_runs.organization_id",
+                "platform_sync_runs.business_space_id",
+                "platform_sync_runs.store_id",
+            ],
+            name="fk_platform_products_last_sync_run_scope",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "id",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            name="uq_platform_products_id_scope",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_product_id",
+            name="uq_platform_products_external_id",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_offer_id",
+            name="uq_platform_products_offer_id",
+        ),
+        Index(
+            "ix_platform_products_scope_moderation",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "moderation_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_product_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    external_offer_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    name: Mapped[str] = mapped_column(String(1000), nullable=False)
+    description_category_id: Mapped[str | None] = mapped_column(String(160))
+    type_id: Mapped[str | None] = mapped_column(String(160))
+    visibility: Mapped[str | None] = mapped_column(String(80))
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    moderation_status: Mapped[str | None] = mapped_column(String(80))
+    moderation_message: Mapped[str | None] = mapped_column(String(1000))
+    barcodes_json: Mapped[list[str]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    attributes_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    media_json: Mapped[list[str]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_sync_run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class PlatformProductVariant(Base):
+    __tablename__ = "platform_product_variants"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        ForeignKeyConstraint(
+            ["platform_product_id", "organization_id", "business_space_id", "store_id"],
+            [
+                "platform_products.id",
+                "platform_products.organization_id",
+                "platform_products.business_space_id",
+                "platform_products.store_id",
+            ],
+            name="fk_platform_product_variants_product_scope",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_sku_id",
+            name="uq_platform_product_variants_external_sku",
+        ),
+        Index(
+            "ix_platform_product_variants_product",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "platform_product_id",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_sku_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    variant_kind: Mapped[str | None] = mapped_column(String(80))
+    source_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )

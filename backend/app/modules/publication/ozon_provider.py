@@ -26,6 +26,30 @@ class OzonTargetSnapshot:
     category_name: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OzonCatalogProduct:
+    product_id: str
+    offer_id: str
+    name: str
+    description_category_id: str | None
+    type_id: str | None
+    visibility: str | None
+    archived: bool
+    barcodes: tuple[str, ...]
+    media_urls: tuple[str, ...]
+    moderation_status: str | None
+    moderation_message: str | None
+    attributes: tuple[dict[str, object], ...]
+    payload: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class OzonCatalogPage:
+    items: tuple[OzonCatalogProduct, ...]
+    next_cursor: str
+    total: int | None
+
+
 class JsonTransport(Protocol):
     def post_json(
         self,
@@ -154,6 +178,68 @@ class OzonReadOnlyClient:
             category_name=category_name.strip(),
         )
 
+    def read_catalog_page(self, *, cursor: str, limit: int = 100) -> OzonCatalogPage:
+        if limit < 1 or limit > 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        listing = self._post(
+            "/v3/product/list",
+            {
+                "filter": {"visibility": "ALL"},
+                "last_id": cursor,
+                "limit": limit,
+            },
+        )
+        result = listing.get("result")
+        if not isinstance(result, Mapping) or not isinstance(result.get("items"), list):
+            raise OzonReadError("OZON_PRODUCT_LIST_RESPONSE_INVALID")
+        references = result["items"]
+        product_ids = [
+            value
+            for item in references
+            if isinstance(item, Mapping)
+            and (value := _integer_identifier(item.get("product_id"))) is not None
+        ]
+        if not product_ids:
+            return OzonCatalogPage(
+                items=(),
+                next_cursor=_string_value(result.get("last_id")) or "",
+                total=_integer_value(result.get("total")),
+            )
+        details = self._post("/v3/product/info/list", {"product_id": product_ids})
+        detail_items = details.get("items")
+        if not isinstance(detail_items, list):
+            nested_result = details.get("result")
+            if isinstance(nested_result, Mapping):
+                detail_items = nested_result.get("items")
+        attributes = self._post(
+            "/v3/products/info/attributes",
+            {
+                "filter": {"product_id": product_ids, "visibility": "ALL"},
+                "limit": min(limit, 1000),
+                "sort_dir": "ASC",
+            },
+        )
+        attribute_items = attributes.get("result")
+        if not isinstance(detail_items, list) or not isinstance(attribute_items, list):
+            raise OzonReadError("OZON_PRODUCT_INFO_RESPONSE_INVALID")
+        details_by_id = _index_products(detail_items)
+        attributes_by_id = _index_products(attribute_items)
+        products = tuple(
+            _catalog_product(
+                reference,
+                details_by_id.get(product_id, {}),
+                attributes_by_id.get(product_id, {}),
+            )
+            for reference in references
+            if isinstance(reference, Mapping)
+            and (product_id := _string_identifier(reference.get("product_id"))) is not None
+        )
+        return OzonCatalogPage(
+            items=products,
+            next_cursor=_string_value(result.get("last_id")) or "",
+            total=_integer_value(result.get("total")),
+        )
+
     def _post(
         self, path: str, payload: dict[str, object] | None
     ) -> Mapping[str, Any]:
@@ -206,3 +292,104 @@ def _find_type(value: object, type_id: str) -> Mapping[str, Any] | None:
             if match is not None:
                 return match
     return None
+
+
+def _catalog_product(
+    reference: Mapping[str, Any],
+    detail: Mapping[str, Any],
+    attributes: Mapping[str, Any],
+) -> OzonCatalogProduct:
+    product_id = _string_identifier(reference.get("product_id"))
+    if product_id is None:
+        raise OzonReadError("OZON_PRODUCT_INFO_RESPONSE_INVALID")
+    offer_id = _string_value(detail.get("offer_id")) or _string_value(
+        reference.get("offer_id")
+    )
+    if offer_id is None:
+        raise OzonReadError("OZON_PRODUCT_INFO_RESPONSE_INVALID")
+    statuses = detail.get("statuses")
+    status_mapping = statuses if isinstance(statuses, Mapping) else {}
+    attribute_values = attributes.get("attributes")
+    normalized_attributes = (
+        tuple(dict(value) for value in attribute_values if isinstance(value, Mapping))
+        if isinstance(attribute_values, list)
+        else ()
+    )
+    payload: dict[str, object] = {
+        "reference": dict(reference),
+        "detail": dict(detail),
+        "attributes": dict(attributes),
+    }
+    return OzonCatalogProduct(
+        product_id=product_id,
+        offer_id=offer_id,
+        name=_string_value(detail.get("name")) or offer_id,
+        description_category_id=_string_identifier(
+            detail.get("description_category_id")
+            or attributes.get("description_category_id")
+        ),
+        type_id=_string_identifier(detail.get("type_id") or attributes.get("type_id")),
+        visibility=_string_value(detail.get("visibility") or reference.get("visibility")),
+        archived=bool(
+            detail.get("is_archived", reference.get("is_archived", False))
+        ),
+        barcodes=_string_tuple(detail.get("barcodes")),
+        media_urls=_string_tuple(detail.get("images")),
+        moderation_status=_string_value(status_mapping.get("moderate_status")),
+        moderation_message=_string_value(status_mapping.get("status_description")),
+        attributes=normalized_attributes,
+        payload=payload,
+    )
+
+
+def _index_products(values: list[object]) -> dict[str, Mapping[str, Any]]:
+    indexed: dict[str, Mapping[str, Any]] = {}
+    for value in values:
+        if not isinstance(value, Mapping):
+            continue
+        product_id = _string_identifier(value.get("id") or value.get("product_id"))
+        if product_id is not None:
+            indexed[product_id] = value
+    return indexed
+
+
+def _integer_identifier(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value > 0:
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        normalized = int(value.strip())
+        return normalized if normalized > 0 else None
+    return None
+
+
+def _string_identifier(value: object) -> str | None:
+    integer = _integer_identifier(value)
+    return str(integer) if integer is not None else None
+
+
+def _integer_value(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
+def _string_value(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _string_tuple(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(
+        normalized
+        for item in value
+        if (normalized := _string_value(item)) is not None
+    )

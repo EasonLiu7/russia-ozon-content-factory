@@ -76,3 +76,45 @@ def test_raw_snapshots_are_append_only_by_schema() -> None:
     assert "payload_json" in columns
     assert "payload_sha256" in columns
     assert "updated_at" not in columns
+
+
+def test_platform_catalog_models_keep_product_and_variant_identity_in_store_scope() -> None:
+    register_models()
+
+    assert {"platform_products", "platform_product_variants"}.issubset(
+        Base.metadata.tables
+    )
+    product_unique_names = _constraint_names("platform_products", UniqueConstraint)
+    variant_unique_names = _constraint_names(
+        "platform_product_variants", UniqueConstraint
+    )
+    variant_foreign_key_names = _constraint_names(
+        "platform_product_variants", ForeignKeyConstraint
+    )
+
+    assert "uq_platform_products_external_id" in product_unique_names
+    assert "uq_platform_products_id_scope" in product_unique_names
+    assert "uq_platform_product_variants_external_sku" in variant_unique_names
+    assert (
+        "fk_platform_product_variants_product_scope" in variant_foreign_key_names
+    )
+
+
+def test_platform_products_store_normalized_catalog_domains_and_source_observation() -> None:
+    register_models()
+    columns = Base.metadata.tables["platform_products"].c
+
+    assert {
+        "external_product_id",
+        "external_offer_id",
+        "description_category_id",
+        "type_id",
+        "visibility",
+        "moderation_status",
+        "moderation_message",
+        "barcodes_json",
+        "attributes_json",
+        "media_json",
+        "observed_at",
+        "last_sync_run_id",
+    }.issubset(columns.keys())
