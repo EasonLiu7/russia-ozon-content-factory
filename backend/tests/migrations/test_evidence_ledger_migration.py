@@ -11,7 +11,7 @@ REVISION = "0011_evidence_ledger"
 def test_evidence_ledger_is_current_head() -> None:
     assert (
         ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        == "0018_ops_admin_access"
+        == "0019_operations_sync_foundation"
     )
 
 
