@@ -17,6 +17,7 @@ _MODEL_MODULES = (
     "app.modules.image_generation.models",
     "app.modules.publication.models",
     "app.modules.operations.models",
+    "app.modules.merchandising.models",
 )
 
 

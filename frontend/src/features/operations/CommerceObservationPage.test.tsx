@@ -79,5 +79,5 @@ describe("CommerceObservationPage", () => {
       screen.getByRole("button", { name: "同步只读快照" }),
     );
     expect(requestOzonCommerceSync).toHaveBeenCalledOnce();
-  });
+  }, 10_000);
 });

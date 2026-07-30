@@ -124,9 +124,9 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(35);
+    expect(available).toHaveLength(36);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(126);
+    expect(planned).toHaveLength(125);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -140,6 +140,7 @@ describe("光序 ERP 能力目录", () => {
       { id: "source-hub-022", route: "/sourcing/rules" },
       { id: "source-collection-tasks", route: "/sourcing/tasks" },
       { id: "owned-product-import", route: "/imports" },
+      { id: "product-hub-032", route: "/products/master" },
       { id: "content-ai-042", route: "/content/drafts" },
       { id: "content-ai-044", route: "/content/images" },
       { id: "content-ai-047", route: "/content/drafts" },
@@ -299,8 +300,8 @@ describe("光序 ERP 能力目录", () => {
       CAPABILITY_CATALOG.find(({ id }) => id === "product-hub-032"),
     ).toMatchObject({
       label: "标准商品（SPU）",
-      status: "PLANNED",
-      route: "/workspace/capabilities/product-hub-032",
+      status: "AVAILABLE",
+      route: "/products/master",
     });
     const terminals = CAPABILITY_CATALOG.filter(({ label }) => label === "执行终端");
     expect(terminals).toHaveLength(2);

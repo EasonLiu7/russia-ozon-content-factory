@@ -1437,8 +1437,8 @@
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
       "label": "标准商品（SPU）",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/product-hub-032",
+      "status": "AVAILABLE",
+      "route": "/products/master",
       "positioning": "平台无关的企业商品事实主档。",
       "roles": [
         "商品专员"

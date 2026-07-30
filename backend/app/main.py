@@ -20,6 +20,7 @@ from app.modules.imports.router import imports_router
 from app.modules.image_generation.router import image_generation_router
 from app.modules.meta.router import meta_router
 from app.modules.operations.router import operations_router
+from app.modules.merchandising.router import merchandising_router
 from app.modules.production.router import production_router
 from app.modules.publication.router import publication_router
 from app.modules.sourcing.router import sourcing_router
@@ -53,6 +54,7 @@ def create_app(
     application.include_router(sourcing_router, prefix="/api/v1")
     application.include_router(meta_router, prefix="/api/v1/meta")
     application.include_router(operations_router, prefix="/api/v1/operations")
+    application.include_router(merchandising_router, prefix="/api/v1/merchandising")
 
     @application.exception_handler(ApiError)
     async def api_error_handler(_request: Request, error: ApiError) -> JSONResponse:

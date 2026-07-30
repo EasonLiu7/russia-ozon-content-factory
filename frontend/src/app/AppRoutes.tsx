@@ -45,6 +45,11 @@ const ProductSkusPage = lazy(async () => {
   return { default: module.ProductSkusPage };
 });
 
+const ProductWorkbenchPage = lazy(async () => {
+  const module = await import("@/features/merchandising/ProductWorkbenchPage");
+  return { default: module.ProductWorkbenchPage };
+});
+
 const FactWorkbenchPage = lazy(async () => {
   const module = await import("@/features/evidence/FactWorkbenchPage");
   return { default: module.FactWorkbenchPage };
@@ -307,6 +312,20 @@ function ErpRouteTree() {
               element={
                 <LazyRoute label="正在加载 SKU 制作配置…">
                   <ProductSkusPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="product-hub-032" />
+            }
+          >
+            <Route
+              path="products/master"
+              element={
+                <LazyRoute label="正在加载标准商品中台…">
+                  <ProductWorkbenchPage />
                 </LazyRoute>
               }
             />

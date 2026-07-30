@@ -11,7 +11,7 @@ REVISION = "0012_source_intake"
 def test_source_intake_is_current_head() -> None:
     assert (
         ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        == "0025_automation_suggestions"
+        == "0026_merchandising_master_data"
     )
 
 

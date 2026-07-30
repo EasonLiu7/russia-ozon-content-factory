@@ -39,13 +39,13 @@ describe("ERP navigation", () => {
     expect(new Set(items.map((item) => item.id)).size).toBe(164);
     expect(
       items.filter(({ availability }) => availability === "AVAILABLE"),
-    ).toHaveLength(35);
+    ).toHaveLength(36);
     expect(
       items.filter(({ availability }) => availability === "CONTEXTUAL"),
     ).toHaveLength(3);
     expect(
       items.filter(({ availability }) => availability === "PLANNED"),
-    ).toHaveLength(126);
+    ).toHaveLength(125);
     expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
       16,
     );
@@ -183,15 +183,15 @@ describe("ERP navigation", () => {
     ]);
   });
 
-  it("keeps unfinished SPU read-only and entity audit contextual", () => {
+  it("routes implemented SPU workbench and keeps entity audit contextual", () => {
     const items = resolveNavigationItems({
       capabilities: ["audit:read", "product:read"],
     }).flatMap((group) => group.items);
 
     expect(items.find(({ id }) => id === "product-hub-032")).toMatchObject({
-      availability: "PLANNED",
+      availability: "AVAILABLE",
       disabled: false,
-      route: "/workspace/capabilities/product-hub-032",
+      route: "/workspace/products/master",
     });
     expect(items.find(({ id }) => id === "system-ecosystem-146")).toMatchObject({
       disabled: true,
