@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import json
 from typing import Any
+from urllib.error import URLError
 
 import pytest
 
-from app.modules.publication.ozon_provider import OzonReadError, OzonReadOnlyClient
+from app.modules.publication import ozon_provider
+from app.modules.publication.ozon_provider import (
+    OzonReadError,
+    OzonReadOnlyClient,
+    UrllibJsonTransport,
+)
 
 
 class RecordingTransport:
@@ -161,3 +168,42 @@ def test_client_accepts_current_seller_response_without_seller_id() -> None:
     assert snapshot.seller_id is None
     assert snapshot.seller_name == "Current Seller"
     assert snapshot.warehouse_count == 0
+
+
+def test_url_transport_retries_bounded_transient_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    sleeps: list[int] = []
+
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps({"warehouses": []}).encode()
+
+    def fake_urlopen(_request: object, *, timeout: float) -> Response:
+        nonlocal calls
+        assert timeout == 5
+        calls += 1
+        if calls < 3:
+            raise URLError("temporary outage")
+        return Response()
+
+    monkeypatch.setattr(ozon_provider, "urlopen", fake_urlopen)
+    monkeypatch.setattr(ozon_provider.time, "sleep", sleeps.append)
+
+    result = UrllibJsonTransport().post_json(
+        url="https://api-seller.ozon.ru/v2/warehouse/list",
+        headers={"Content-Type": "application/json"},
+        payload={"limit": 50},
+        timeout_seconds=5,
+    )
+
+    assert result == {"warehouses": []}
+    assert calls == 3
+    assert sleeps == [1, 2]

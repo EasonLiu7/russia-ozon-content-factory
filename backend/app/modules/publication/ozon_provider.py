@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 import json
+import time
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -51,11 +52,25 @@ class UrllibJsonTransport:
             else None
         )
         request = Request(url=url, data=body, headers=headers, method="POST")
-        try:
-            with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
-                decoded = json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
-            raise OzonReadError("OZON_READ_UNAVAILABLE") from error
+        decoded: object | None = None
+        last_error: Exception | None = None
+        for attempt in range(3):
+            try:
+                with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
+                    decoded = json.loads(response.read().decode("utf-8"))
+                break
+            except HTTPError as error:
+                last_error = error
+                if error.code < 500:
+                    raise OzonReadError("OZON_READ_UNAVAILABLE") from error
+            except (URLError, TimeoutError, OSError) as error:
+                last_error = error
+            except ValueError as error:
+                raise OzonReadError("OZON_RESPONSE_INVALID") from error
+            if attempt < 2:
+                time.sleep(1 << attempt)
+        if decoded is None:
+            raise OzonReadError("OZON_READ_UNAVAILABLE") from last_error
         if not isinstance(decoded, dict):
             raise OzonReadError("OZON_RESPONSE_INVALID")
         return decoded
