@@ -110,6 +110,11 @@ const OperationsDashboardPage = lazy(async () => {
   return { default: module.OperationsDashboardPage };
 });
 
+const AutomationSuggestionsPage = lazy(async () => {
+  const module = await import("@/features/operations/AutomationSuggestionsPage");
+  return { default: module.AutomationSuggestionsPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -260,6 +265,20 @@ function ErpRouteTree() {
               element={
                 <LazyRoute label="正在加载经营总览…">
                   <OperationsDashboardPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="automation-center-118" />
+            }
+          >
+            <Route
+              path="automation/suggestions"
+              element={
+                <LazyRoute label="正在加载自动化建议…">
+                  <AutomationSuggestionsPage />
                 </LazyRoute>
               }
             />

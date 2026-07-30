@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 78,
+  "revision": 81,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S01",
-  "current_main_task_id": "P1-S01-T05",
+  "current_main_task_id": "P1-S01-T08",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -1151,6 +1151,54 @@
         {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-30T20:30:00Z", "evidence": "real endpoints, focused tests, migration, build, ruff and mypy passed"}
       ],
       "acceptance_path": "docs/product/P1-S01-T05-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
+    },
+    {
+      "id": "P1-S01-T06",
+      "parent_id": "P1-S01",
+      "plan_path": "docs/product/P1-S01-T06-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
+      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:44:00Z",
+      "status_history": [
+        {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:30:00Z", "evidence": "roadmap:advertising reviews questions health and analytics"},
+        {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:30:01Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
+        {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:30:02Z", "evidence": "user:authorized seven milestones without per-task approval"},
+        {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:30:03Z", "evidence": "branch:codex/p1-s01-t06-insights; read-only endpoints only"},
+        {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:43:59Z", "evidence": "feature:reviews questions health analytics availability model API and UI"},
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:44:00Z", "evidence": "real endpoint probes, focused tests, build, ruff and mypy passed"}
+      ],
+      "acceptance_path": "docs/product/P1-S01-T06-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
+    },
+    {
+      "id": "P1-S01-T07",
+      "parent_id": "P1-S01",
+      "plan_path": "docs/product/P1-S01-T07-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
+      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:47:00Z",
+      "status_history": [
+        {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:44:01Z", "evidence": "roadmap:operations dashboard anomaly center and freshness"},
+        {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:44:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
+        {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:44:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
+        {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:44:04Z", "evidence": "branch:codex/p1-s01-t07-operations-dashboard"},
+        {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:46:59Z", "evidence": "feature:real metrics freshness and rule-based anomaly dashboard"},
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:47:00Z", "evidence": "focused tests, catalog contracts, build, ruff and mypy passed"}
+      ],
+      "acceptance_path": "docs/product/P1-S01-T07-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
+    },
+    {
+      "id": "P1-S01-T08",
+      "parent_id": "P1-S01",
+      "plan_path": "docs/product/P1-S01-T08-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md",
+      "status": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536",
+      "status_updated_at": "2026-07-31T03:52:00Z",
+      "status_history": [
+        {"from": null, "to": "\u8349\u62df\u4e2d", "at": "2026-07-31T03:47:01Z", "evidence": "roadmap:automation suggestions and human confirmation gate"},
+        {"from": "\u8349\u62df\u4e2d", "to": "\u5f85\u6279\u51c6", "at": "2026-07-31T03:47:02Z", "evidence": "user:requested continuous P1-S01-T02 through T08 delivery"},
+        {"from": "\u5f85\u6279\u51c6", "to": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "at": "2026-07-31T03:47:03Z", "evidence": "user:authorized seven milestones without per-task approval"},
+        {"from": "\u5df2\u6279\u51c6\u5f85\u5b9e\u65bd", "to": "\u5b9e\u65bd\u4e2d", "at": "2026-07-31T03:47:04Z", "evidence": "branch:codex/p1-s01-t08-automation-suggestions; external execution disabled"},
+        {"from": "\u5b9e\u65bd\u4e2d", "to": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "at": "2026-07-31T03:51:59Z", "evidence": "feature:explainable suggestions idempotent decisions audit and disabled executor"},
+        {"from": "\u5df2\u5b9e\u65bd\u5f85\u9a8c\u8bc1", "to": "\u5df2\u9a8c\u8bc1\u5f85\u9a8c\u6536", "at": "2026-07-31T03:52:00Z", "evidence": "approval non-execution test, migration, build, ruff and mypy passed"}
+      ],
+      "acceptance_path": "docs/product/P1-S01-T08-\u91cc\u7a0b\u7891\u4efb\u52a1\u5361.md"
     }
   ]
 }

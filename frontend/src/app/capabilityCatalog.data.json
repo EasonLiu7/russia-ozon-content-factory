@@ -4404,8 +4404,8 @@
       "groupId": "automation-center-01",
       "groupLabel": "流程设计",
       "label": "自动化场景",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/automation-center-114",
+      "status": "AVAILABLE",
+      "route": "/automation/suggestions",
       "positioning": "以业务结果为入口的预置自动化模板。",
       "roles": [
         "自动化管理员"
@@ -4544,8 +4544,8 @@
       "groupId": "automation-center-01",
       "groupLabel": "流程设计",
       "label": "自动化审批门禁",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/automation-center-118",
+      "status": "AVAILABLE",
+      "route": "/automation/suggestions",
       "positioning": "为外部写入、采购、费用和大批量动作加入人工确认。",
       "roles": [
         "负责人",
@@ -4651,8 +4651,8 @@
       "groupId": "automation-center-02",
       "groupLabel": "执行与恢复",
       "label": "异常与人工接管",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/automation-center-121",
+      "status": "AVAILABLE",
+      "route": "/automation/suggestions",
       "positioning": "集中处理验证码、登录、平台风控、数据冲突和无法自动恢复步骤。",
       "roles": [
         "业务人员"
