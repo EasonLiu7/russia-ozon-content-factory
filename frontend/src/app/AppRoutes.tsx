@@ -9,7 +9,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
-} from "react-router-dom";
+} from "react-router";
 
 import { logout } from "@/features/auth/api";
 import type { AuthenticatedUser } from "@/features/auth/types";

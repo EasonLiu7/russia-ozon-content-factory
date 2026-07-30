@@ -82,6 +82,7 @@ describe("光序 ERP 能力目录", () => {
           capability.businessObjects.includes("对应业务对象"),
       ),
     ).toBe(false);
+    expect(JSON.stringify(ERP_PRODUCT_MODEL)).not.toMatch(/\?{3,}/);
   });
 
   it("拒绝破坏过的目录数据而不是把它断言成可信类型", () => {

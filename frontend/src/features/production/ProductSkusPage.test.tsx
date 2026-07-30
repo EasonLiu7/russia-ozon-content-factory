@@ -12,7 +12,7 @@ import {
   createMemoryRouter,
   RouterProvider,
   useNavigate,
-} from "react-router-dom";
+} from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProductSkusPage } from "./ProductSkusPage";

@@ -21,7 +21,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { MagicCard } from "@/components/magicui/magic-card";
 import { AuditDrawer } from "@/features/audit/AuditDrawer";

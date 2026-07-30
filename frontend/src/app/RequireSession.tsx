@@ -1,7 +1,7 @@
 import { Alert, Spin } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet } from "react-router";
 
 import { getCurrentUser } from "@/features/auth/api";
 import { ApiError } from "@/shared/api/errors";

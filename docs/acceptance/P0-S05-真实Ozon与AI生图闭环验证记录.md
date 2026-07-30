@@ -2,7 +2,7 @@
 type: verification-record
 stage_id: P0-S05
 main_task_id: P0-S05-T01
-status: 已验证待验收
+status: 已验收
 verified_at: 2026-07-30T12:15:33Z
 implementation_git_sha: 32c60a1388072ef57366cfe1d9a676f39cdad11e
 ---

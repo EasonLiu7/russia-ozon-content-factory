@@ -1,7 +1,7 @@
 import { StyleProvider } from "@ant-design/cssinjs";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { useEffect, type PropsWithChildren } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 
 import { apiClient } from "@/shared/api/client";
 

@@ -10,7 +10,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { ERP_CONTAINERS } from "@/app/capabilityCatalog";
+import {
+  CAPABILITY_CATALOG,
+  ERP_CONTAINERS,
+} from "@/app/capabilityCatalog";
 import {
   ERP_NAVIGATION_GROUPS,
   getNavigationItemById,
@@ -82,6 +85,15 @@ export function domainForPath(pathname: string): DomainNavigationItem {
     workspacePath.startsWith("/workspace/settings/billing")
   ) {
     return findDomain("system-ecosystem");
+  }
+
+  const routedCapability = CAPABILITY_CATALOG.find(
+    (entry) =>
+      entry.route !== undefined &&
+      workspacePath === `/workspace${entry.route}`,
+  );
+  if (routedCapability) {
+    return findDomain(routedCapability.containerId);
   }
 
   const capabilityId =

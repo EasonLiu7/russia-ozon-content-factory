@@ -1,5 +1,5 @@
 import { CircleDashed } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { CAPABILITY_CATALOG } from "@/app/capabilityCatalog";
 

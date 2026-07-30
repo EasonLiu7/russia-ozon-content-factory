@@ -1,6 +1,6 @@
 import { Alert } from "antd";
 import { useQuery } from "@tanstack/react-query";
-import { Outlet } from "react-router-dom";
+import { Outlet } from "react-router";
 
 import { sessionQueryKey } from "@/app/queryClient";
 import { getCurrentUser } from "@/features/auth/api";

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 82,
+  "revision": 83,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S01",
   "current_main_task_id": "P1-S01-T08",
@@ -951,8 +951,8 @@
       "id": "P0-S04-T01",
       "parent_id": "P0-S04",
       "plan_path": "docs/product/P0-S04-T01-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T19:05:12Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-31T03:52:02Z",
       "status_history": [
         {
           "from": null,
@@ -989,6 +989,12 @@
           "to": "已验证待验收",
           "at": "2026-07-29T19:05:12Z",
           "evidence": "28 image-generation tests passed; Ruff, mypy, Alembic and governance gates passed"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-31T03:52:02Z",
+          "evidence": "user:authorized immediate closeout after real AI and Ozon verification"
         }
       ],
       "acceptance_path": "docs/product/P0-S04-T01-里程碑任务卡.md"
@@ -997,8 +1003,8 @@
       "id": "P0-S04-T02",
       "parent_id": "P0-S04",
       "plan_path": "docs/product/P0-S04-T02-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T19:40:00Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-31T03:52:02Z",
       "status_history": [
         {
           "from": null,
@@ -1035,6 +1041,12 @@
           "to": "已验证待验收",
           "at": "2026-07-29T19:40:00Z",
           "evidence": "image generation tests, frontend build, Ruff and mypy passed; real provider calls remain disabled"
+        },
+        {
+          "from": "已验证待验收",
+          "to": "已验收",
+          "at": "2026-07-31T03:52:02Z",
+          "evidence": "user:authorized immediate closeout after controlled generation and asset freeze verification"
         }
       ],
       "acceptance_path": "docs/product/P0-S04-T02-里程碑任务卡.md"
@@ -1043,15 +1055,16 @@
       "id": "P0-S05-T01",
       "parent_id": "P0-S05",
       "plan_path": "docs/product/P0-S05-T01-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T19:45:00Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-31T03:52:02Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-29T19:40:01Z", "evidence": "roadmap:P0-S05 Ozon publication preparation"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-29T19:40:02Z", "evidence": "user:authorized all pre-P1 milestones"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-29T19:40:03Z", "evidence": "user:real conditions may be reserved until public opening"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-29T19:40:04Z", "evidence": "branch:codex/p0-s04; production Ozon write remains disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-07-29T19:44:59Z", "evidence": "git:eaecc7b Ozon mapping snapshot, validation and dry-run page implemented"},
-        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T19:45:00Z", "evidence": "API tests and production frontend build passed; external_write=false verified"}
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T19:45:00Z", "evidence": "API tests and production frontend build passed; external_write=false verified"},
+        {"from": "已验证待验收", "to": "已验收", "at": "2026-07-31T03:52:02Z", "evidence": "user:authorized immediate closeout after real Ozon read-only and dry-run verification"}
       ],
       "acceptance_path": "docs/product/P0-S05-T01-里程碑任务卡.md"
     },
@@ -1059,15 +1072,16 @@
       "id": "P0-S06-T01",
       "parent_id": "P0-S06",
       "plan_path": "docs/product/P0-S06-T01-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-29T19:50:00Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-31T03:52:02Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-29T19:45:01Z", "evidence": "roadmap:P0-S06 commercial readiness"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-29T19:45:02Z", "evidence": "user:authorized all pre-P1 milestones"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-29T19:45:03Z", "evidence": "user:pricing may be recommended and real payment conditions reserved"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-29T19:45:04Z", "evidence": "branch:codex/p0-s04; payment remains disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-07-29T19:49:59Z", "evidence": "git:4118c2a plan catalog, entitlements and payment reservation implemented"},
-        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T19:50:00Z", "evidence": "billing API/UI tests and production build passed; payment_enabled=false verified"}
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-29T19:50:00Z", "evidence": "billing API/UI tests and production build passed; payment_enabled=false verified"},
+        {"from": "已验证待验收", "to": "已验收", "at": "2026-07-31T03:52:02Z", "evidence": "user:authorized immediate closeout while production payment remains disabled"}
       ],
       "acceptance_path": "docs/product/P0-S06-T01-里程碑任务卡.md"
     },

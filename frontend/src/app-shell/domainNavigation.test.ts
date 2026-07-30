@@ -43,6 +43,7 @@ describe("domain navigation", () => {
     ["/workspace/imports", "sourcing"],
     ["/o/acme/w/ru-ozon/imports", "sourcing"],
     ["/workspace/products/product-42/skus", "product-content"],
+    ["/workspace/automation/suggestions", "automation"],
     ["/workspace/capabilities/orders-after-sales-074", "orders-service"],
     ["/o/acme/w/global/capabilities/system-ecosystem-145", "automation"],
     ["/workspace/settings/organization", "system-ecosystem"],

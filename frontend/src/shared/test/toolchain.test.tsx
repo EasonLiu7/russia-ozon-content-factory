@@ -2,7 +2,7 @@ import { StyleProvider } from "@ant-design/cssinjs";
 import { Button } from "antd";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { BrowserRouter, useLocation } from "react-router-dom";
+import { BrowserRouter, useLocation } from "react-router";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 

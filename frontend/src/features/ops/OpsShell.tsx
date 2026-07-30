@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Activity, LogOut, ShieldCheck } from "lucide-react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { sessionQueryKey } from "@/app/queryClient";
 import { logout } from "@/features/auth/api";
