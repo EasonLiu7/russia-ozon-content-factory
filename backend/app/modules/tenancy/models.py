@@ -211,6 +211,12 @@ class Store(Base):
     __tablename__ = "stores"
     __table_args__ = (
         UniqueConstraint(
+            "id",
+            "organization_id",
+            "business_space_id",
+            name="uq_stores_id_org_space",
+        ),
+        UniqueConstraint(
             "organization_id", "platform_connection_id", "display_name",
             name="uq_stores_connection_name",
         ),

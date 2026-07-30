@@ -10,7 +10,7 @@ REVISION = "0009_organization_tenancy"
 
 def test_organization_tenancy_is_current_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_current_head() == "0018_ops_admin_access"
+    assert script.get_current_head() == "0019_operations_sync_foundation"
 
 
 def test_offline_upgrade_contains_internal_tenant_and_all_business_tables() -> None:
