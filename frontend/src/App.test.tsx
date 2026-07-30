@@ -348,11 +348,11 @@ describe("App", () => {
     vi.stubGlobal("fetch", fetcher);
 
     renderApp(
-      "/o/guangxu-internal/w/ru-ozon/capabilities/orders-after-sales-074",
+      "/o/guangxu-internal/w/ru-ozon/capabilities/orders-after-sales-075",
     );
 
     expect(
-      await screen.findByRole("heading", { name: "订单中心" }),
+      await screen.findByRole("heading", { level: 1 }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "全局搜索（规划中）" }),

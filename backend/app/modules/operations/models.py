@@ -863,3 +863,108 @@ class PlatformInsightObservation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class AutomationSuggestion(Base):
+    __tablename__ = "automation_suggestions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["business_space_id", "organization_id"],
+            ["business_spaces.id", "business_spaces.organization_id"],
+            name="fk_automation_suggestions_business_space_scope",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "id",
+            "organization_id",
+            "business_space_id",
+            name="uq_automation_suggestions_id_scope",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "business_space_id",
+            "suggestion_key",
+            name="uq_automation_suggestions_key",
+        ),
+        CheckConstraint(
+            "status IN ('PROPOSED', 'APPROVED', 'REJECTED', 'EXPIRED')",
+            name="ck_automation_suggestions_status",
+        ),
+        Index(
+            "ix_automation_suggestions_scope_status",
+            "organization_id",
+            "business_space_id",
+            "status",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    suggestion_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    rationale: Mapped[str] = mapped_column(String(1200), nullable=False)
+    proposed_action: Mapped[str] = mapped_column(String(1200), nullable=False)
+    risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="PROPOSED", server_default="PROPOSED"
+    )
+    source_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    external_write: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    execution_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AutomationSuggestionDecision(Base):
+    __tablename__ = "automation_suggestion_decisions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["business_space_id", "organization_id"],
+            ["business_spaces.id", "business_spaces.organization_id"],
+            name="fk_automation_suggestion_decisions_business_space_scope",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["suggestion_id", "organization_id", "business_space_id"],
+            [
+                "automation_suggestions.id",
+                "automation_suggestions.organization_id",
+                "automation_suggestions.business_space_id",
+            ],
+            name="fk_automation_suggestion_decisions_suggestion_scope",
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "idempotency_key",
+            name="uq_automation_suggestion_decisions_idempotency",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    suggestion_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    decision: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(1000))
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    decided_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    external_write: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

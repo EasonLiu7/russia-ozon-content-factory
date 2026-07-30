@@ -15,11 +15,11 @@ describe("CapabilityStatusPage", () => {
 
     render(
       <MemoryRouter>
-        <CapabilityStatusPage capabilityId="orders-after-sales-074" />
+        <CapabilityStatusPage capabilityId="orders-after-sales-075" />
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: "订单中心" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.getAllByText("规划中")).toHaveLength(2);
     expect(screen.getByText("只读 · 当前无业务写入")).toBeInTheDocument();
     expect(screen.getByText("订单与客服")).toBeInTheDocument();

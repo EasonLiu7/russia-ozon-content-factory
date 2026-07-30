@@ -179,3 +179,28 @@ class OperationsDashboardResponse(BaseModel):
     metrics: OperationsMetricResponse
     freshness: list[DataFreshnessResponse]
     alerts: list[OperationsAlertResponse]
+
+
+class AutomationSuggestionResponse(BaseModel):
+    id: UUID
+    suggestion_key: str
+    category: str
+    title: str
+    rationale: str
+    proposed_action: str
+    risk_level: str
+    status: str
+    external_write: bool
+    execution_enabled: bool
+    created_at: datetime
+
+
+class AutomationSuggestionListResponse(BaseModel):
+    items: list[AutomationSuggestionResponse]
+    execution_enabled: bool = False
+    external_write: bool = False
+
+
+class AutomationDecisionRequest(BaseModel):
+    decision: str
+    reason: str | None = None

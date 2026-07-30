@@ -1,5 +1,6 @@
 from typing import Annotated
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import func, select
@@ -7,6 +8,7 @@ from sqlalchemy import func, select
 from app.celery_app import celery_app
 from app.modules.accounts.router import ApiError
 from app.modules.operations.models import (
+    AutomationSuggestion,
     PlatformInventoryBalance,
     PlatformFinanceTransaction,
     PlatformInsightObservation,
@@ -18,6 +20,10 @@ from app.modules.operations.models import (
     PlatformWarehouse,
 )
 from app.modules.operations.dashboard import build_operations_dashboard
+from app.modules.operations.automation_suggestions import (
+    decide_suggestion,
+    generate_suggestions,
+)
 from app.modules.operations.schemas import (
     CommerceInventoryResponse,
     CommerceObservationResponse,
@@ -31,6 +37,9 @@ from app.modules.operations.schemas import (
     InsightObservationResponse,
     InsightSummaryResponse,
     OperationsDashboardResponse,
+    AutomationDecisionRequest,
+    AutomationSuggestionListResponse,
+    AutomationSuggestionResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
@@ -41,6 +50,84 @@ from app.modules.tenancy.service import TenantContext
 from app.modules.tenancy.session_scope import activate_tenant_session
 
 operations_router = APIRouter()
+
+
+def _suggestion_response(item: AutomationSuggestion) -> AutomationSuggestionResponse:
+    return AutomationSuggestionResponse(
+        id=item.id,
+        suggestion_key=item.suggestion_key,
+        category=item.category,
+        title=item.title,
+        rationale=item.rationale,
+        proposed_action=item.proposed_action,
+        risk_level=item.risk_level,
+        status=item.status,
+        external_write=item.external_write,
+        execution_enabled=item.execution_enabled,
+        created_at=item.created_at,
+    )
+
+
+@operations_router.get(
+    "/automation/suggestions", response_model=AutomationSuggestionListResponse
+)
+def list_automation_suggestions(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("product:read"))],
+) -> AutomationSuggestionListResponse:
+    with request.app.state.container.session_factory.begin() as session:
+        activate_tenant_session(session, context.organization_id)
+        items = generate_suggestions(
+            session,
+            organization_id=context.organization_id,
+            business_space_id=context.business_space_id,
+        )
+        return AutomationSuggestionListResponse(
+            items=[_suggestion_response(item) for item in items]
+        )
+
+
+@operations_router.post(
+    "/automation/suggestions/{suggestion_id}/decision",
+    response_model=AutomationSuggestionResponse,
+)
+def record_automation_decision(
+    suggestion_id: UUID,
+    payload: AutomationDecisionRequest,
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
+    ],
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+) -> AutomationSuggestionResponse:
+    try:
+        with request.app.state.container.session_factory.begin() as session:
+            activate_tenant_session(session, context.organization_id)
+            item = decide_suggestion(
+                session,
+                organization_id=context.organization_id,
+                business_space_id=context.business_space_id,
+                suggestion_id=suggestion_id,
+                account_id=context.account_id,
+                decision=payload.decision,
+                reason=payload.reason,
+                idempotency_key=idempotency_key.strip(),
+            )
+            return _suggestion_response(item)
+    except LookupError as error:
+        raise ApiError(
+            status_code=404,
+            code="AUTOMATION_SUGGESTION_NOT_FOUND",
+            message="自动化建议不存在",
+        ) from error
+    except ValueError as error:
+        raise ApiError(
+            status_code=409,
+            code="AUTOMATION_DECISION_INVALID",
+            message=str(error),
+        ) from error
 
 
 @operations_router.get("/dashboard", response_model=OperationsDashboardResponse)

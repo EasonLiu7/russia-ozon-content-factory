@@ -232,3 +232,37 @@ export type OperationsDashboard = {
 
 export const getOperationsDashboard = (signal?: AbortSignal) =>
   apiClient.request<OperationsDashboard>("/api/v1/operations/dashboard", { signal });
+
+export type AutomationSuggestion = {
+  id: string;
+  suggestion_key: string;
+  category: string;
+  title: string;
+  rationale: string;
+  proposed_action: string;
+  risk_level: string;
+  status: "PROPOSED" | "APPROVED" | "REJECTED" | "EXPIRED";
+  external_write: false;
+  execution_enabled: false;
+  created_at: string;
+};
+
+export const listAutomationSuggestions = (signal?: AbortSignal) =>
+  apiClient.request<{
+    items: AutomationSuggestion[];
+    execution_enabled: false;
+    external_write: false;
+  }>("/api/v1/operations/automation/suggestions", { signal });
+
+export const decideAutomationSuggestion = (
+  suggestionId: string,
+  decision: "APPROVE" | "REJECT",
+) =>
+  apiClient.request<AutomationSuggestion>(
+    `/api/v1/operations/automation/suggestions/${encodeURIComponent(suggestionId)}/decision`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": createOperationIdempotencyKey() },
+      json: { decision },
+    },
+  );
