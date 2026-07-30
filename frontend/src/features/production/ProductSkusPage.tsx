@@ -12,7 +12,7 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useBlocker, useParams } from "react-router-dom";
+import { useBlocker, useParams } from "react-router";
 
 import { AuditDrawer } from "@/features/audit/AuditDrawer";
 import { ApiError } from "@/shared/api/errors";

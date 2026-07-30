@@ -1,5 +1,5 @@
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { tryReadBuildInfo, type BuildInfo } from "@/shared/buildInfo";
 

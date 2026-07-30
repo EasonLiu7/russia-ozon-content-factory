@@ -8,7 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 
 import { sessionQueryKey } from "@/app/queryClient";
 import type { AuthenticatedUser } from "@/features/auth/types";

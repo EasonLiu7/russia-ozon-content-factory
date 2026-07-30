@@ -1,6 +1,6 @@
 import type { PropsWithChildren, ReactElement } from "react";
 import { render, type RenderOptions, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter } from "react-router";
 
 type AppRenderOptions = Omit<RenderOptions, "wrapper"> & {
   route?: string;
