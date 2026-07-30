@@ -19,6 +19,8 @@ from app.modules.accounts.models import Account
 from app.modules.accounts.router import get_current_principal
 from app.modules.content.models import ContentPackage
 from app.modules.image_generation.models import GeneratedImageAsset, ImageGenerationJob
+from app.modules.publication.ozon_provider import OzonTargetSnapshot
+from app.modules.publication.router import get_ozon_client
 from tests.production.fixtures import make_product
 from tests.tenancy.helpers import install_tenant_override
 
@@ -323,6 +325,7 @@ def test_ozon_publication_dry_run_never_performs_external_write(
             "platform": "OZON",
             "store_reference": "future-store",
             "category_id": "17028922",
+            "type_id": "17028923",
             "offer_id": "GX-TEST-001",
             "price": "1990.00",
             "currency": "RUB",
@@ -335,4 +338,83 @@ def test_ozon_publication_dry_run_never_performs_external_write(
     assert response.json()["status"] == "BLOCKED"
     assert response.json()["validations"] == [
         {"code": "OZON_IMAGE_REQUIRED", "severity": "BLOCKING"}
+    ]
+
+
+class FakeOzonClient:
+    def connection_snapshot(self) -> OzonTargetSnapshot:
+        return self.validate_target(
+            store_reference="ozon-test",
+            description_category_id="17028922",
+            type_id="17028923",
+        )
+
+    def validate_target(
+        self,
+        *,
+        store_reference: str,
+        description_category_id: str,
+        type_id: str,
+    ) -> OzonTargetSnapshot:
+        assert store_reference == "ozon-test"
+        assert description_category_id == "17028922"
+        assert type_id == "17028923"
+        return OzonTargetSnapshot(
+            store_reference="ozon-test",
+            seller_id="1234567",
+            seller_name="Test Seller",
+            warehouse_count=1,
+            description_category_id="17028922",
+            type_id="17028923",
+            category_name="Organizers",
+        )
+
+
+def test_ozon_provider_status_and_dry_run_include_real_read_only_validation(
+    image_api_client: TestClient,
+) -> None:
+    image_api_client.app.state.settings.ozon_read_enabled = True
+    image_api_client.app.dependency_overrides[get_ozon_client] = FakeOzonClient
+
+    status = image_api_client.get("/api/v1/ozon/provider-status")
+
+    assert status.status_code == 200
+    assert status.json() == {
+        "enabled": True,
+        "configured": True,
+        "connected": True,
+        "store_reference": "ozon-test",
+        "seller_id": "1234567",
+        "seller_name": "Test Seller",
+        "warehouse_count": 1,
+        "external_write": False,
+    }
+    response = image_api_client.post(
+        f"/api/v1/products/{PRODUCT_ID}/publication-dry-runs",
+        headers={"Origin": ORIGIN, "Idempotency-Key": "ozon-real-read-dry-run-1"},
+        json={
+            "content_package_id": str(CONTENT_PACKAGE_ID),
+            "image_package_ids": [],
+            "platform": "OZON",
+            "store_reference": "ozon-test",
+            "category_id": "17028922",
+            "type_id": "17028923",
+            "offer_id": "GX-TEST-002",
+            "price": "1990.00",
+            "currency": "RUB",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["external_write"] is False
+    assert response.json()["payload"]["ozon_read_validation"] == {
+        "seller_id": "1234567",
+        "warehouse_count": 1,
+        "description_category_id": "17028922",
+        "type_id": "17028923",
+        "category_name": "Organizers",
+    }
+    assert response.json()["validations"] == [
+        {"code": "OZON_IMAGE_REQUIRED", "severity": "BLOCKING"},
+        {"code": "OZON_TARGET_READ_VERIFIED", "severity": "INFO"},
     ]

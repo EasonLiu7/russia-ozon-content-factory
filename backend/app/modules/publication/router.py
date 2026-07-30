@@ -12,6 +12,10 @@ from app.modules.publication.service import (
     PublicationError,
     PublicationService,
 )
+from app.modules.publication.ozon_provider import (
+    OzonReadError,
+    OzonReadOnlyClient,
+)
 from app.modules.tenancy.dependencies import require_tenant_capability, require_tenant_context
 from app.modules.tenancy.service import TenantContext
 
@@ -26,6 +30,7 @@ class CreateDryRunRequest(BaseModel):
     platform: str = "OZON"
     store_reference: str = Field(min_length=1, max_length=120)
     category_id: str = Field(min_length=1, max_length=120)
+    type_id: str = Field(min_length=1, max_length=120)
     offer_id: str = Field(min_length=1, max_length=120)
     price: Decimal = Field(gt=0)
     currency: str = "RUB"
@@ -57,6 +62,17 @@ class DryRunResponse(BaseModel):
         )
 
 
+class OzonProviderStatusResponse(BaseModel):
+    enabled: bool
+    configured: bool
+    connected: bool
+    store_reference: str
+    seller_id: str | None
+    seller_name: str | None
+    warehouse_count: int
+    external_write: bool = False
+
+
 def get_publication_service(
     request: Request,
     context: Annotated[TenantContext, Depends(require_tenant_context)],
@@ -64,6 +80,61 @@ def get_publication_service(
     return PublicationService(
         request.app.state.container.session_factory,
         organization_id=context.organization_id,
+    )
+
+
+def get_ozon_client(request: Request) -> OzonReadOnlyClient:
+    settings = request.app.state.settings
+    return OzonReadOnlyClient(
+        base_url=settings.ozon_api_base_url,
+        client_id=settings.ozon_client_id.get_secret_value(),
+        api_key=settings.ozon_api_key.get_secret_value(),
+        store_reference=settings.ozon_store_reference,
+        timeout_seconds=settings.ozon_timeout_seconds,
+    )
+
+
+@publication_router.get(
+    "/ozon/provider-status",
+    response_model=OzonProviderStatusResponse,
+)
+def ozon_provider_status(
+    request: Request,
+    _context: Annotated[TenantContext, Depends(require_tenant_capability("product:read"))],
+    client: Annotated[OzonReadOnlyClient, Depends(get_ozon_client)],
+) -> OzonProviderStatusResponse:
+    settings = request.app.state.settings
+    configured = bool(
+        settings.ozon_client_id.get_secret_value()
+        and settings.ozon_api_key.get_secret_value()
+        and settings.ozon_store_reference.strip()
+    )
+    if not settings.ozon_read_enabled:
+        return OzonProviderStatusResponse(
+            enabled=False,
+            configured=configured,
+            connected=False,
+            store_reference=settings.ozon_store_reference,
+            seller_id=None,
+            seller_name=None,
+            warehouse_count=0,
+        )
+    try:
+        snapshot = client.connection_snapshot()
+    except OzonReadError as error:
+        raise ApiError(
+            status_code=502,
+            code=error.code,
+            message="Ozon 只读连接验证失败",
+        ) from error
+    return OzonProviderStatusResponse(
+        enabled=True,
+        configured=True,
+        connected=True,
+        store_reference=snapshot.store_reference,
+        seller_id=snapshot.seller_id,
+        seller_name=snapshot.seller_name,
+        warehouse_count=snapshot.warehouse_count,
     )
 
 
@@ -78,8 +149,23 @@ def create_publication_dry_run(
     request: Request,
     context: Annotated[TenantContext, Depends(require_tenant_capability("content:approve"))],
     service: Annotated[PublicationService, Depends(get_publication_service)],
+    ozon_client: Annotated[OzonReadOnlyClient, Depends(get_ozon_client)],
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
 ) -> DryRunResponse:
+    ozon_target = None
+    if request.app.state.settings.ozon_read_enabled:
+        try:
+            ozon_target = ozon_client.validate_target(
+                store_reference=payload.store_reference,
+                description_category_id=payload.category_id,
+                type_id=payload.type_id,
+            )
+        except OzonReadError as error:
+            raise ApiError(
+                status_code=422,
+                code=error.code,
+                message="Ozon 店铺或类目只读校验失败",
+            ) from error
     try:
         view = service.create_dry_run(
             account_id=context.account_id,
@@ -91,9 +177,11 @@ def create_publication_dry_run(
                 platform=payload.platform,
                 store_reference=payload.store_reference,
                 category_id=payload.category_id,
+                type_id=payload.type_id,
                 offer_id=payload.offer_id,
                 price=payload.price,
                 currency=payload.currency,
+                ozon_target=ozon_target,
             ),
             idempotency_key=idempotency_key,
             request_id=request.state.request_id,

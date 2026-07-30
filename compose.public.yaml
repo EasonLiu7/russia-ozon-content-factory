@@ -29,6 +29,10 @@ x-backend-common: &backend-common
   AI_IMAGE_REQUEST_PRICE_CNY: "${AI_IMAGE_REQUEST_PRICE_CNY:-0.30}"
   AI_IMAGE_PRICE_VERSION: "${AI_IMAGE_PRICE_VERSION:-yyapi-2026-07-30}"
   AI_IMAGE_TIMEOUT_SECONDS: "${AI_IMAGE_TIMEOUT_SECONDS:-300}"
+  OZON_READ_ENABLED: "${OZON_READ_ENABLED:-false}"
+  OZON_API_BASE_URL: "${OZON_API_BASE_URL:-https://api-seller.ozon.ru}"
+  OZON_STORE_REFERENCE: "${OZON_STORE_REFERENCE:-ozon-test}"
+  OZON_TIMEOUT_SECONDS: "${OZON_TIMEOUT_SECONDS:-30}"
 
 x-backend-shell: &backend-shell
   - /bin/sh
@@ -39,6 +43,8 @@ x-backend-shell: &backend-shell
     export S3_ACCESS_KEY_ID="$$(cat /run/runtime/minio_user)"
     export S3_SECRET_ACCESS_KEY="$$(cat /run/runtime/minio_password)"
     export AI_IMAGE_API_KEY="$$(cat /run/provider-secrets/ai_image_api_key)"
+    export OZON_CLIENT_ID="$$(cat /run/provider-secrets/ozon_client_id)"
+    export OZON_API_KEY="$$(cat /run/provider-secrets/ozon_api_key)"
     exec "$$@"
   - --
 
@@ -48,6 +54,8 @@ x-backend-runtime: &backend-runtime
   volumes:
     - runtime-secrets:/run/runtime:ro
     - /etc/guangxu-erp/ai-image-api-key:/run/provider-secrets/ai_image_api_key:ro
+    - /etc/guangxu-erp/ozon-client-id:/run/provider-secrets/ozon_client_id:ro
+    - /etc/guangxu-erp/ozon-api-key:/run/provider-secrets/ozon_api_key:ro
 
 x-frontend-build: &frontend-build
   context: /opt/guangxu-erp/public/frontend
@@ -200,6 +208,8 @@ services:
       - runtime-secrets:/run/runtime:ro
       - /etc/guangxu-erp/ops-account-password:/run/bootstrap/ops_account_password:ro
       - /etc/guangxu-erp/ai-image-api-key:/run/provider-secrets/ai_image_api_key:ro
+      - /etc/guangxu-erp/ozon-client-id:/run/provider-secrets/ozon_client_id:ro
+      - /etc/guangxu-erp/ozon-api-key:/run/provider-secrets/ozon_api_key:ro
     depends_on:
       bootstrap-owner:
         condition: service_completed_successfully

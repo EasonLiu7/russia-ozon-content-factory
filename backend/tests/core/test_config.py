@@ -209,3 +209,28 @@ def test_import_manifest_schema_version_selector_only_accepts_v11() -> None:
         select_import_manifest_schema_version("1.0")
 
     assert error.value.code == "SCHEMA_VERSION_UNSUPPORTED"
+
+
+def test_ozon_read_requires_https_credentials_and_stable_store_reference() -> None:
+    with pytest.raises(ValidationError, match="Ozon read-only integration"):
+        Settings(
+            _env_file=None,
+            ozon_read_enabled=True,
+            ozon_api_base_url="http://api-seller.ozon.ru",
+            ozon_client_id="client",
+            ozon_api_key="key",
+            ozon_store_reference="ozon-test",
+        )
+
+    settings = Settings(
+        _env_file=None,
+        ozon_read_enabled=True,
+        ozon_api_base_url="https://api-seller.ozon.ru",
+        ozon_client_id="client",
+        ozon_api_key="key",
+        ozon_store_reference="ozon-test",
+    )
+
+    assert settings.ozon_read_enabled is True
+    assert settings.ozon_client_id.get_secret_value() == "client"
+    assert settings.ozon_api_key.get_secret_value() == "key"

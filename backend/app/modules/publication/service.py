@@ -13,6 +13,7 @@ from app.modules.audit.service import AuditEventDraft, AuditService
 from app.modules.content.models import ContentPackage
 from app.modules.image_generation.models import ImageAssetPackage
 from app.modules.publication.models import PublicationDryRun
+from app.modules.publication.ozon_provider import OzonTargetSnapshot
 
 
 class PublicationError(RuntimeError):
@@ -28,9 +29,11 @@ class CreateDryRun:
     platform: str
     store_reference: str
     category_id: str
+    type_id: str
     offer_id: str
     price: Decimal
     currency: str
+    ozon_target: OzonTargetSnapshot | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +74,11 @@ class PublicationService:
             raise PublicationError("PUBLICATION_PLATFORM_UNSUPPORTED")
         if command.price <= 0 or command.currency != "RUB":
             raise PublicationError("PUBLICATION_PRICE_INVALID")
-        if not command.store_reference.strip() or not command.category_id.strip():
+        if (
+            not command.store_reference.strip()
+            or not command.category_id.strip()
+            or not command.type_id.strip()
+        ):
             raise PublicationError("PUBLICATION_TARGET_INVALID")
         with self._sessions() as session, session.begin():
             replay = session.scalar(
@@ -115,11 +122,23 @@ class PublicationService:
                 "name": title,
                 "description": content.payload_json.get("description", ""),
                 "category_id": command.category_id.strip(),
+                "type_id": command.type_id.strip(),
                 "price": str(command.price),
                 "currency": command.currency,
                 "image_package_digests": [item.digest for item in image_packages],
                 "source_content_digest": content.digest,
             }
+            if command.ozon_target is not None:
+                payload["ozon_read_validation"] = {
+                    "seller_id": command.ozon_target.seller_id,
+                    "warehouse_count": command.ozon_target.warehouse_count,
+                    "description_category_id": command.ozon_target.description_category_id,
+                    "type_id": command.ozon_target.type_id,
+                    "category_name": command.ozon_target.category_name,
+                }
+                validations.append(
+                    {"code": "OZON_TARGET_READ_VERIFIED", "severity": "INFO"}
+                )
             digest = sha256(
                 json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()

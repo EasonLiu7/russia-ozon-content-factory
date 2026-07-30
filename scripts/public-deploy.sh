@@ -5,6 +5,8 @@ readonly APP_ROOT="/opt/guangxu-erp/public"
 readonly ENV_FILE="/etc/guangxu-erp/public.env"
 readonly OPS_PASSWORD_FILE="/etc/guangxu-erp/ops-account-password"
 readonly AI_IMAGE_KEY_FILE="/etc/guangxu-erp/ai-image-api-key"
+readonly OZON_CLIENT_ID_FILE="/etc/guangxu-erp/ozon-client-id"
+readonly OZON_API_KEY_FILE="/etc/guangxu-erp/ozon-api-key"
 readonly COMPOSE_FILE="compose.public.yaml"
 readonly PROJECT_NAME="guangxu-erp-p0-s02"
 
@@ -59,6 +61,17 @@ load_runtime_environment() {
       exit 1
     }
     run chmod 600 "${AI_IMAGE_KEY_FILE}"
+  fi
+  if [[ "${OZON_READ_ENABLED:-false}" == "true" ]]; then
+    [[ -s "${OZON_CLIENT_ID_FILE}" ]] || {
+      printf 'Ozon Client ID file is missing or empty: %s\n' "${OZON_CLIENT_ID_FILE}" >&2
+      exit 1
+    }
+    [[ -s "${OZON_API_KEY_FILE}" ]] || {
+      printf 'Ozon API key file is missing or empty: %s\n' "${OZON_API_KEY_FILE}" >&2
+      exit 1
+    }
+    run chmod 600 "${OZON_CLIENT_ID_FILE}" "${OZON_API_KEY_FILE}"
   fi
 }
 

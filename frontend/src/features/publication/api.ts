@@ -13,6 +13,22 @@ export type PublicationDryRun = {
   external_write: false;
 };
 
+export type OzonProviderStatus = {
+  enabled: boolean;
+  configured: boolean;
+  connected: boolean;
+  store_reference: string;
+  seller_id: string | null;
+  seller_name: string | null;
+  warehouse_count: number;
+  external_write: false;
+};
+
+export const getOzonProviderStatus = (signal?: AbortSignal) =>
+  apiClient.request<OzonProviderStatus>("/api/v1/ozon/provider-status", {
+    signal,
+  });
+
 export const createPublicationDryRun = (
   productId: string,
   values: {
@@ -20,6 +36,7 @@ export const createPublicationDryRun = (
     imagePackageIds: string;
     storeReference: string;
     categoryId: string;
+    typeId: string;
     offerId: string;
     price: number;
   },
@@ -37,6 +54,7 @@ export const createPublicationDryRun = (
         platform: "OZON",
         store_reference: values.storeReference,
         category_id: values.categoryId,
+        type_id: values.typeId,
         offer_id: values.offerId,
         price: values.price,
         currency: "RUB",
