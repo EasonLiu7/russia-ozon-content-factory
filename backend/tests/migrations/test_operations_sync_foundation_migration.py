@@ -10,7 +10,7 @@ def test_operations_sync_foundation_is_the_current_reversible_head() -> None:
         "migrations/versions/0019_operations_sync_foundation.py"
     ).read_text(encoding="utf-8")
 
-    assert script.get_current_head() == "0022_fulfillment_observation"
+    assert script.get_current_head() == "0023_finance_observation"
     assert 'down_revision: str | None = "0018_ops_admin_access"' in source
     for table_name in (
         "store_platform_identities",

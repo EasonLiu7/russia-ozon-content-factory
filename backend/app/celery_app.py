@@ -45,6 +45,7 @@ celery_app.conf.update(
         "operations.sync_ozon_catalog": {"queue": "platform-sync"},
         "operations.sync_ozon_commerce": {"queue": "platform-sync"},
         "operations.sync_ozon_fulfillment": {"queue": "platform-sync"},
+        "operations.sync_ozon_finance": {"queue": "platform-sync"},
     },
     beat_schedule={
         "dispatch-import-outbox": {

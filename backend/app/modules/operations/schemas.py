@@ -110,3 +110,25 @@ class ReturnCaseResponse(BaseModel):
 class FulfillmentObservationResponse(BaseModel):
     orders: list[FulfillmentOrderResponse]
     returns: list[ReturnCaseResponse]
+
+
+class FinanceTransactionResponse(BaseModel):
+    external_operation_id: str
+    external_posting_number: str | None
+    operation_type: str
+    operation_name: str | None
+    transaction_type: str | None
+    accruals_for_sale: Decimal
+    sale_commission: Decimal
+    amount: Decimal
+    operation_at: datetime | None
+    observed_at: datetime
+
+
+class FinanceSummaryResponse(BaseModel):
+    transactions: list[FinanceTransactionResponse]
+    gross_sales: Decimal
+    commission_total: Decimal
+    platform_net_result: Decimal
+    transaction_count: int
+    latest_observed_at: datetime | None

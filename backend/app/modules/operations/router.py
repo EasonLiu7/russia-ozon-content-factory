@@ -1,4 +1,5 @@
 from typing import Annotated
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import func, select
@@ -7,6 +8,7 @@ from app.celery_app import celery_app
 from app.modules.accounts.router import ApiError
 from app.modules.operations.models import (
     PlatformInventoryBalance,
+    PlatformFinanceTransaction,
     PlatformProduct,
     PlatformProductPrice,
     PlatformPromotion,
@@ -22,6 +24,8 @@ from app.modules.operations.schemas import (
     CommerceWarehouseResponse,
     FulfillmentObservationResponse,
     FulfillmentOrderResponse,
+    FinanceSummaryResponse,
+    FinanceTransactionResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
@@ -417,4 +421,67 @@ def start_ozon_fulfillment_sync(
         status="QUEUED",
         idempotency_key=normalized_key,
         external_write=False,
+    )
+
+
+@operations_router.get("/finance", response_model=FinanceSummaryResponse)
+def get_finance_observation(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("product:read"))],
+) -> FinanceSummaryResponse:
+    with request.app.state.container.session_factory() as session:
+        activate_tenant_session(session, context.organization_id)
+        rows = session.scalars(
+            select(PlatformFinanceTransaction)
+            .where(
+                PlatformFinanceTransaction.organization_id == context.organization_id,
+                PlatformFinanceTransaction.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformFinanceTransaction.operation_at.desc())
+            .limit(2000)
+        ).all()
+        return FinanceSummaryResponse(
+            transactions=[
+                FinanceTransactionResponse(
+                    external_operation_id=row.external_operation_id,
+                    external_posting_number=row.external_posting_number,
+                    operation_type=row.operation_type,
+                    operation_name=row.operation_name,
+                    transaction_type=row.transaction_type,
+                    accruals_for_sale=row.accruals_for_sale,
+                    sale_commission=row.sale_commission,
+                    amount=row.amount,
+                    operation_at=row.operation_at,
+                    observed_at=row.observed_at,
+                ) for row in rows
+            ],
+            gross_sales=sum((row.accruals_for_sale for row in rows), Decimal("0")),
+            commission_total=sum((row.sale_commission for row in rows), Decimal("0")),
+            platform_net_result=sum((row.amount for row in rows), Decimal("0")),
+            transaction_count=len(rows),
+            latest_observed_at=max((row.observed_at for row in rows), default=None),
+        )
+
+
+@operations_router.post("/ozon/finance-sync", response_model=QueuedSyncResponse, status_code=202)
+def start_ozon_finance_sync(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("import:create"))],
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)],
+) -> QueuedSyncResponse:
+    if not request.app.state.settings.ozon_read_enabled:
+        raise ApiError(status_code=409, code="OZON_READ_DISABLED", message="Ozon 只读连接尚未启用")
+    normalized_key = idempotency_key.strip()
+    try:
+        celery_app.send_task(
+            "operations.sync_ozon_finance",
+            args=[str(context.organization_id), str(context.business_space_id), str(context.account_id), normalized_key],
+            task_id=f"operations:ozon-finance:{context.organization_id}:{normalized_key}",
+            queue="platform-sync",
+        )
+    except Exception as error:
+        raise ApiError(status_code=503, code="PLATFORM_SYNC_QUEUE_UNAVAILABLE", message="平台同步队列暂时不可用") from error
+    return QueuedSyncResponse(
+        resource_type="OZON_FINANCE", status="QUEUED",
+        idempotency_key=normalized_key, external_write=False,
     )
