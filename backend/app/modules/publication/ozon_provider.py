@@ -370,7 +370,7 @@ class OzonReadOnlyClient:
         )
         returns_response = self._post(
             "/v1/returns/list",
-            {"filter": date_filter, "limit": 1000},
+            {"filter": date_filter, "limit": 500},
         )
         returns_value = returns_response.get("returns")
         if not isinstance(returns_value, list):
