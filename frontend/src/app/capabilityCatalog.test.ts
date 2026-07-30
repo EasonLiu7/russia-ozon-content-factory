@@ -123,9 +123,9 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(26);
+    expect(available).toHaveLength(29);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(135);
+    expect(planned).toHaveLength(132);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -155,8 +155,20 @@ describe("光序 ERP 能力目录", () => {
         route: "/store/commerce",
       },
       {
+        id: "store-operations-072",
+        route: "/insights",
+      },
+      {
+        id: "store-operations-073",
+        route: "/insights",
+      },
+      {
         id: "orders-after-sales-074",
         route: "/orders",
+      },
+      {
+        id: "orders-after-sales-081",
+        route: "/insights",
       },
       {
         id: "orders-after-sales-083",

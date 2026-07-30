@@ -817,3 +817,49 @@ class PlatformCashFlow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class PlatformInsightObservation(Base):
+    """A normalized, read-only observation from optional Ozon insight APIs."""
+
+    __tablename__ = "platform_insight_observations"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "source_type",
+            "external_key",
+            name="uq_platform_insight_observations_key",
+        ),
+        Index(
+            "ix_platform_insight_observations_scope_source",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "source_type",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    label: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str | None] = mapped_column(String(80))
+    numeric_value: Mapped[Decimal | None] = mapped_column(Numeric(24, 4))
+    details_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

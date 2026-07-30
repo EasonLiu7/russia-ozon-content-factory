@@ -9,6 +9,7 @@ from app.modules.accounts.router import ApiError
 from app.modules.operations.models import (
     PlatformInventoryBalance,
     PlatformFinanceTransaction,
+    PlatformInsightObservation,
     PlatformProduct,
     PlatformProductPrice,
     PlatformPromotion,
@@ -26,6 +27,8 @@ from app.modules.operations.schemas import (
     FulfillmentOrderResponse,
     FinanceSummaryResponse,
     FinanceTransactionResponse,
+    InsightObservationResponse,
+    InsightSummaryResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
@@ -484,4 +487,89 @@ def start_ozon_finance_sync(
     return QueuedSyncResponse(
         resource_type="OZON_FINANCE", status="QUEUED",
         idempotency_key=normalized_key, external_write=False,
+    )
+
+
+@operations_router.get("/insights", response_model=InsightSummaryResponse)
+def get_insight_observation(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("product:read"))],
+) -> InsightSummaryResponse:
+    with request.app.state.container.session_factory() as session:
+        activate_tenant_session(session, context.organization_id)
+        rows = session.scalars(
+            select(PlatformInsightObservation)
+            .where(
+                PlatformInsightObservation.organization_id == context.organization_id,
+                PlatformInsightObservation.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformInsightObservation.observed_at.desc())
+            .limit(2000)
+        ).all()
+        availability = {
+            row.details_json.get("source", row.external_key): (
+                row.status or "UNKNOWN"
+            )
+            for row in rows
+            if row.source_type == "AVAILABILITY"
+        }
+        visible = [row for row in rows if row.source_type != "AVAILABILITY"]
+        return InsightSummaryResponse(
+            availability={str(key): str(value) for key, value in availability.items()},
+            observations=[
+                InsightObservationResponse(
+                    source_type=row.source_type,
+                    external_key=row.external_key,
+                    label=row.label,
+                    status=row.status,
+                    numeric_value=row.numeric_value,
+                    details=row.details_json,
+                    observed_at=row.observed_at,
+                )
+                for row in visible
+            ],
+            latest_observed_at=max((row.observed_at for row in rows), default=None),
+        )
+
+
+@operations_router.post(
+    "/ozon/insights-sync", response_model=QueuedSyncResponse, status_code=202
+)
+def start_ozon_insights_sync(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("import:create"))],
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+) -> QueuedSyncResponse:
+    if not request.app.state.settings.ozon_read_enabled:
+        raise ApiError(
+            status_code=409,
+            code="OZON_READ_DISABLED",
+            message="Ozon 只读连接尚未启用",
+        )
+    normalized_key = idempotency_key.strip()
+    try:
+        celery_app.send_task(
+            "operations.sync_ozon_insights",
+            args=[
+                str(context.organization_id),
+                str(context.business_space_id),
+                str(context.account_id),
+                normalized_key,
+            ],
+            task_id=f"operations:ozon-insights:{context.organization_id}:{normalized_key}",
+            queue="platform-sync",
+        )
+    except Exception as error:
+        raise ApiError(
+            status_code=503,
+            code="PLATFORM_SYNC_QUEUE_UNAVAILABLE",
+            message="平台同步队列暂时不可用",
+        ) from error
+    return QueuedSyncResponse(
+        resource_type="OZON_INSIGHTS",
+        status="QUEUED",
+        idempotency_key=normalized_key,
+        external_write=False,
     )

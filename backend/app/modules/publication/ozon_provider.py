@@ -73,6 +73,12 @@ class OzonFinanceSnapshot:
     cash_flow_details: tuple[dict[str, object], ...]
 
 
+@dataclass(frozen=True, slots=True)
+class OzonInsightSnapshot:
+    observations: tuple[dict[str, object], ...]
+    availability: dict[str, str]
+
+
 class JsonTransport(Protocol):
     def post_json(
         self,
@@ -132,6 +138,16 @@ class UrllibJsonTransport:
             except HTTPError as error:
                 last_error = error
                 if error.code < 500:
+                    try:
+                        error_body = error.read().decode("utf-8").lower()
+                    except OSError:
+                        error_body = ""
+                    if error.code == 403 and (
+                        "subscription" in error_body
+                        or "premium plus" in error_body
+                        or "permissiondenied" in error_body
+                    ):
+                        raise OzonReadError("OZON_SUBSCRIPTION_REQUIRED") from error
                     raise OzonReadError("OZON_READ_UNAVAILABLE") from error
             except (URLError, TimeoutError, OSError) as error:
                 last_error = error
@@ -409,6 +425,123 @@ class OzonReadOnlyClient:
                 dict(item) for item in details_value if isinstance(item, Mapping)
             ),
         )
+
+    def read_insight_snapshot(self, *, days: int = 30) -> OzonInsightSnapshot:
+        """Read optional operational insights without turning missing plans into fake data."""
+        if days < 1 or days > 366:
+            raise ValueError("days must be between 1 and 366")
+        until = datetime.now(UTC)
+        since = until - timedelta(days=days)
+        availability: dict[str, str] = {
+            "ADVERTISING": "SEPARATE_AUTH_REQUIRED",
+        }
+        observations: list[dict[str, object]] = []
+
+        review = self._optional_post(
+            "/v1/review/list", {"limit": 100, "sort_dir": "DESC"}
+        )
+        availability["REVIEWS"] = review[0]
+        if review[1] is not None:
+            values = review[1].get("reviews")
+            if not isinstance(values, list):
+                result = review[1].get("result")
+                values = result.get("reviews") if isinstance(result, Mapping) else []
+            observations.extend(
+                {"source_type": "REVIEW", "external_key": _string_identifier(item.get("id")) or f"review-{index}", "label": _string_value(item.get("text")) or "Ozon 评价", "status": _string_value(item.get("status")), "details": dict(item)}
+                for index, item in enumerate(values or [])
+                if isinstance(item, Mapping)
+            )
+
+        questions = self._optional_post(
+            "/v1/question/list", {"limit": 100, "sort_dir": "DESC"}
+        )
+        availability["QUESTIONS"] = questions[0]
+        if questions[1] is not None:
+            values = questions[1].get("questions")
+            if not isinstance(values, list):
+                result = questions[1].get("result")
+                values = result.get("questions") if isinstance(result, Mapping) else []
+            observations.extend(
+                {"source_type": "QUESTION", "external_key": _string_identifier(item.get("id")) or f"question-{index}", "label": _string_value(item.get("text")) or "Ozon 问答", "status": _string_value(item.get("status")), "details": dict(item)}
+                for index, item in enumerate(values or [])
+                if isinstance(item, Mapping)
+            )
+
+        rating = self._post("/v1/rating/summary", {})
+        availability["STORE_HEALTH"] = "AVAILABLE"
+        groups = rating.get("groups")
+        for index, item in enumerate(groups if isinstance(groups, list) else []):
+            if not isinstance(item, Mapping):
+                continue
+            observations.append(
+                {
+                    "source_type": "STORE_HEALTH",
+                    "external_key": _string_identifier(item.get("group_id") or item.get("id")) or f"group-{index}",
+                    "label": _string_value(item.get("group_name") or item.get("name")) or "店铺健康指标",
+                    "status": _string_value(item.get("status")),
+                    "numeric_value": item.get("value") or item.get("rating"),
+                    "details": dict(item),
+                }
+            )
+        observations.append(
+            {
+                "source_type": "STORE_HEALTH",
+                "external_key": "premium-status",
+                "label": "Premium 状态",
+                "status": "ACTIVE" if bool(rating.get("premium")) else "INACTIVE",
+                "details": {
+                    "premium": bool(rating.get("premium")),
+                    "premium_plus": bool(rating.get("premium_plus")),
+                    "penalty_score_exceeded": bool(rating.get("penalty_score_exceeded")),
+                },
+            }
+        )
+
+        analytics = self._post(
+            "/v1/analytics/data",
+            {
+                "date_from": since.date().isoformat(),
+                "date_to": until.date().isoformat(),
+                "metrics": ["revenue", "ordered_units"],
+                "dimension": ["day"],
+                "filters": [],
+                "sort": [],
+                "limit": 1000,
+                "offset": 0,
+            },
+        )
+        availability["ANALYTICS"] = "AVAILABLE"
+        result = analytics.get("result")
+        data = result.get("data") if isinstance(result, Mapping) else []
+        for index, item in enumerate(data if isinstance(data, list) else []):
+            if not isinstance(item, Mapping):
+                continue
+            dimensions = item.get("dimensions")
+            key = f"analytics-{index}"
+            if isinstance(dimensions, list) and dimensions and isinstance(dimensions[0], Mapping):
+                key = _string_value(dimensions[0].get("id") or dimensions[0].get("name")) or key
+            observations.append(
+                {
+                    "source_type": "ANALYTICS",
+                    "external_key": key,
+                    "label": f"经营分析 {key}",
+                    "details": dict(item),
+                }
+            )
+        return OzonInsightSnapshot(
+            observations=tuple(observations),
+            availability=availability,
+        )
+
+    def _optional_post(
+        self, path: str, payload: dict[str, object]
+    ) -> tuple[str, Mapping[str, Any] | None]:
+        try:
+            return "AVAILABLE", self._post(path, payload)
+        except OzonReadError as error:
+            if error.code == "OZON_SUBSCRIPTION_REQUIRED":
+                return "REQUIRES_SUBSCRIPTION", None
+            return "UNAVAILABLE", None
 
     def _read_finance_pages(
         self,

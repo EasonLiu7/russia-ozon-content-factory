@@ -6,7 +6,7 @@ from alembic.script import ScriptDirectory
 
 
 REVISION = "0013_source_collection_rules"
-CURRENT_HEAD = "0023_finance_observation"
+CURRENT_HEAD = "0024_insight_observation"
 
 
 def test_source_collection_rules_is_current_head() -> None:
