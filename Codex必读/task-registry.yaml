@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 73,
+  "revision": 74,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S01",
   "current_main_task_id": "P1-S01-T01",
@@ -1075,15 +1075,16 @@
       "id": "P1-S01-T01",
       "parent_id": "P1-S01",
       "plan_path": "docs/product/P1-S01-T01-里程碑任务卡.md",
-      "status": "已验证待验收",
-      "status_updated_at": "2026-07-30T17:48:27Z",
+      "status": "已验收",
+      "status_updated_at": "2026-07-30T18:08:54Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-30T17:33:28Z", "evidence": "roadmap:complete model then phased APIs, dashboard and automation"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-30T17:33:29Z", "evidence": "design:unified operations model, platform adapters and raw snapshots"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-30T17:33:30Z", "evidence": "user:confirmed option A"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-30T17:33:31Z", "evidence": "branch:codex/p1-s01-t01-operations-model; platform writes remain disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-07-30T17:48:26Z", "evidence": "feature:five operations sync foundation models and reversible migration implemented"},
-        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-30T17:48:27Z", "evidence": "backend:978 passed; frontend full single-worker tests, lint and build passed; Ruff, mypy, Alembic and governance passed"}
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-30T17:48:27Z", "evidence": "backend:978 passed; frontend full single-worker tests, lint and build passed; Ruff, mypy, Alembic and governance passed"},
+        {"from": "已验证待验收", "to": "已验收", "at": "2026-07-30T18:08:54Z", "evidence": "user:验收通过"}
       ],
       "acceptance_path": "docs/product/P1-S01-T01-里程碑任务卡.md"
     }
