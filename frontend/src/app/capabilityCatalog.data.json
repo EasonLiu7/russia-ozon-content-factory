@@ -2530,18 +2530,18 @@
       "domainLabel": "刊登与在线商品",
       "groupId": "listing-online-products-03",
       "groupLabel": "刊登作业",
-      "label": "平台商品草稿",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/listing-online-products-062",
-      "positioning": "把标准商品转换为某平台规则下的 Listing。",
+      "label": "平台商品",
+      "status": "AVAILABLE",
+      "route": "/platform/products",
+      "positioning": "集中查看各店铺从平台只读同步的商品、SKU、类目属性、媒体与审核状态。",
       "roles": [
         "刊登运营"
       ],
       "businessObjects": [
-        "PlatformListing"
+        "PlatformProduct"
       ],
       "futureCapabilities": [
-        "维护平台类目、属性、标题、图片、变体和物流信息。"
+        "查看平台商品、SKU、类目属性、图片、可见性和审核结果；后续扩展跨平台编辑与差异对比。"
       ],
       "upstream": [
         "组织 → 业务空间 → 市场/站点 → 平台 → 店铺 → 仓库 → 时间"
@@ -2549,12 +2549,12 @@
       "downstream": [
         "刊登与在线商品"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S01-T02",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "Ozon Seller API 只读商品同步、标准化商品与变体模型、原始快照、游标检查点和平台商品页面"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "真实测试店铺当前商品为空；跨平台编辑、发布写入和差异对比仍未开放"
       ]
     },
     {

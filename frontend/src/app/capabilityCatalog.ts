@@ -22,6 +22,7 @@ const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "content-ai-048": "/content/review",
   "content-ai-050": "/content/review",
   "content-ai-051": "/content/review",
+  "listing-online-products-062": "/platform/products",
   "listing-online-products-063": "/publication/dry-run",
   "system-ecosystem-142": "/settings/organization",
   "system-ecosystem-147": "/settings/billing/subscription",

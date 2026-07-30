@@ -39,6 +39,7 @@ def test_celery_limits_and_routes_all_background_tasks() -> None:
         "imports.run_job": {"queue": "imports"},
         "imports.dispatch_outbox": {"queue": "imports"},
         "image_generation.run_job": {"queue": "ai-images"},
+        "operations.sync_ozon_catalog": {"queue": "platform-sync"},
     }
 
 
@@ -47,11 +48,17 @@ def test_worker_declares_and_consumes_all_declared_queues() -> None:
         (Path(__file__).resolve().parents[3] / "compose.yaml").read_text(encoding="utf-8")
     )
 
-    assert set(celery_app.amqp.queues.keys()) == {"imports", "ai-images"}
+    assert set(celery_app.amqp.queues.keys()) == {
+        "imports",
+        "ai-images",
+        "platform-sync",
+    }
     assert celery_app.amqp.queues["imports"].exchange.name == "imports"
     assert celery_app.amqp.queues["imports"].routing_key == "imports"
     assert celery_app.amqp.queues["ai-images"].exchange.name == "ai-images"
     assert celery_app.amqp.queues["ai-images"].routing_key == "ai-images"
+    assert celery_app.amqp.queues["platform-sync"].exchange.name == "platform-sync"
+    assert celery_app.amqp.queues["platform-sync"].routing_key == "platform-sync"
     assert compose["services"]["worker"]["command"] == [
         "uv",
         "run",
@@ -61,7 +68,7 @@ def test_worker_declares_and_consumes_all_declared_queues() -> None:
         "worker",
         "--loglevel=INFO",
         "--queues",
-        "imports,ai-images",
+        "imports,ai-images,platform-sync",
     ]
 
 

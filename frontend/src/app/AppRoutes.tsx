@@ -80,6 +80,11 @@ const PublicationDryRunPage = lazy(async () => {
   return { default: module.PublicationDryRunPage };
 });
 
+const PlatformProductsPage = lazy(async () => {
+  const module = await import("@/features/operations/PlatformProductsPage");
+  return { default: module.PlatformProductsPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -354,6 +359,20 @@ function ErpRouteTree() {
             path="capabilities/:capabilityId"
             element={<CapabilityStatusRoute />}
           />
+          <Route
+            element={
+              <RequireCapability navigationItemId="listing-online-products-062" />
+            }
+          >
+            <Route
+              path="platform/products"
+              element={
+                <LazyRoute label="正在加载平台商品…">
+                  <PlatformProductsPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
           <Route
             element={
               <RequireCapability navigationItemId="listing-online-products-063" />
