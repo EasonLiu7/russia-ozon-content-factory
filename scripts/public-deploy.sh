@@ -85,6 +85,36 @@ validate_sha() {
   git rev-parse --verify "${candidate}^{commit}" >/dev/null
 }
 
+persist_git_sha() {
+  local target_sha="$1"
+  local temporary_file="${ENV_FILE}.tmp.$$"
+  validate_sha "${target_sha}"
+  if [[ "${DRY_RUN}" == "1" ]]; then
+    printf 'DRY-RUN: persist verified GIT_SHA=%s in %s\n' "${target_sha}" "${ENV_FILE}"
+    return 0
+  fi
+  umask 077
+  if ! awk -v sha="${target_sha}" '
+    BEGIN { updated = 0 }
+    /^[[:space:]]*(export[[:space:]]+)?GIT_SHA=/ {
+      print "GIT_SHA=" sha
+      updated = 1
+      next
+    }
+    { print }
+    END {
+      if (updated == 0) {
+        print "GIT_SHA=" sha
+      }
+    }
+  ' "${ENV_FILE}" >"${temporary_file}"; then
+    rm -f -- "${temporary_file}"
+    return 1
+  fi
+  chmod 600 "${temporary_file}"
+  mv -f -- "${temporary_file}" "${ENV_FILE}"
+}
+
 compose() {
   docker compose \
     --project-name "${PROJECT_NAME}" \
@@ -168,6 +198,7 @@ case "${command_name}" in
     deploy_sha "${requested_git_sha}"
     export GIT_SHA="${requested_git_sha}"
     verify
+    persist_git_sha "${requested_git_sha}"
     ;;
   verify)
     : "${requested_git_sha:?verify requires GIT_SHA}"
@@ -181,6 +212,7 @@ case "${command_name}" in
     deploy_sha "${requested_rollback_sha}"
     export GIT_SHA="${requested_rollback_sha}"
     verify
+    persist_git_sha "${requested_rollback_sha}"
     ;;
   *)
     usage

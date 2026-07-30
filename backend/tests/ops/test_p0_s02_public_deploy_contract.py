@@ -104,3 +104,15 @@ def test_public_verify_function_validates_its_own_candidate_sha() -> None:
 
     assert 'local candidate="${GIT_SHA:?verify requires GIT_SHA}"' in verify_body
     assert 'validate_sha "${candidate}"' in verify_body
+
+
+def test_public_deploy_persists_only_the_verified_sha_for_manager_operations() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+    deploy_case = source.split("  deploy)", maxsplit=1)[1].split("  verify)", maxsplit=1)[0]
+    rollback_case = source.split("  rollback)", maxsplit=1)[1].split("  *)", maxsplit=1)[0]
+
+    assert "persist_git_sha()" in source
+    assert 'persist_git_sha "${requested_git_sha}"' in deploy_case
+    assert deploy_case.index("verify") < deploy_case.index("persist_git_sha")
+    assert 'persist_git_sha "${requested_rollback_sha}"' in rollback_case
+    assert rollback_case.index("verify") < rollback_case.index("persist_git_sha")
