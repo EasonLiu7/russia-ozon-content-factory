@@ -398,6 +398,37 @@ def test_client_reads_complete_commerce_snapshot_across_current_endpoints() -> N
     ]
 
 
+def test_client_keeps_returns_page_size_within_ozon_limit() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    transport = RecordingTransport(
+        {
+            f"{base_url}/v3/posting/fbs/list": {
+                "result": {"postings": [], "has_next": False}
+            },
+            f"{base_url}/v2/posting/fbo/list": {"result": []},
+            f"{base_url}/v1/returns/list": {"returns": []},
+        }
+    )
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=transport,
+    )
+
+    snapshot = client.read_fulfillment_snapshot()
+
+    assert snapshot.fbs_postings == ()
+    assert snapshot.fbo_postings == ()
+    assert snapshot.returns == ()
+    returns_call = next(
+        call for call in transport.calls if call[0].endswith("/v1/returns/list")
+    )
+    assert returns_call[2] is not None
+    assert returns_call[2]["limit"] == 500
+
+
 def test_url_transport_retries_bounded_transient_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
