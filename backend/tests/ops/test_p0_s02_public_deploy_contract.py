@@ -47,6 +47,19 @@ def test_public_compose_reads_ai_image_key_from_a_root_owned_file() -> None:
     assert 'AI_IMAGE_TIMEOUT_SECONDS: "${AI_IMAGE_TIMEOUT_SECONDS:-300}"' in source
 
 
+def test_public_compose_preserves_ai_image_key_mount_when_a_service_overrides_volumes() -> None:
+    source = COMPOSE_PATH.read_text(encoding="utf-8")
+    bootstrap_ops_admin = source.split("  bootstrap-ops-admin:", maxsplit=1)[1].split(
+        "  backend-preview:",
+        maxsplit=1,
+    )[0]
+
+    assert (
+        "/etc/guangxu-erp/ai-image-api-key:/run/provider-secrets/ai_image_api_key:ro"
+        in bootstrap_ops_admin
+    )
+
+
 def test_public_preflight_requires_ai_image_key_only_when_enabled() -> None:
     source = SCRIPT_PATH.read_text(encoding="utf-8")
 

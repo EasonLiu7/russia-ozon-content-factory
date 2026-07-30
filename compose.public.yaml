@@ -199,6 +199,7 @@ services:
     volumes:
       - runtime-secrets:/run/runtime:ro
       - /etc/guangxu-erp/ops-account-password:/run/bootstrap/ops_account_password:ro
+      - /etc/guangxu-erp/ai-image-api-key:/run/provider-secrets/ai_image_api_key:ro
     depends_on:
       bootstrap-owner:
         condition: service_completed_successfully
