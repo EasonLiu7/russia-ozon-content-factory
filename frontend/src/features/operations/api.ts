@@ -204,3 +204,31 @@ export const requestOzonInsightsSync = () =>
       headers: { "Idempotency-Key": createOperationIdempotencyKey() },
     },
   );
+
+export type OperationsDashboard = {
+  generated_at: string;
+  metrics: {
+    products: number;
+    orders: number;
+    returns: number;
+    failed_syncs: number;
+    low_stock: number;
+    platform_net_result: string;
+  };
+  freshness: Array<{
+    resource_type: string;
+    watermark_at: string | null;
+    updated_at: string;
+    status: "FRESH" | "STALE";
+  }>;
+  alerts: Array<{
+    code: string;
+    severity: "HIGH" | "MEDIUM" | "LOW";
+    title: string;
+    count: number;
+    recommended_action: string;
+  }>;
+};
+
+export const getOperationsDashboard = (signal?: AbortSignal) =>
+  apiClient.request<OperationsDashboard>("/api/v1/operations/dashboard", { signal });

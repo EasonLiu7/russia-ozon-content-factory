@@ -105,6 +105,11 @@ const InsightObservationPage = lazy(async () => {
   return { default: module.InsightObservationPage };
 });
 
+const OperationsDashboardPage = lazy(async () => {
+  const module = await import("@/features/operations/OperationsDashboardPage");
+  return { default: module.OperationsDashboardPage };
+});
+
 const OrganizationSettingsPage = lazy(async () => {
   const module = await import(
     "@/features/organization/OrganizationSettingsPage"
@@ -247,6 +252,18 @@ function ErpRouteTree() {
             </OrganizationProvider>
           }
         >
+          <Route
+            element={<RequireCapability navigationItemId="workbench-006" />}
+          >
+            <Route
+              path="dashboard"
+              element={
+                <LazyRoute label="正在加载经营总览…">
+                  <OperationsDashboardPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
           <Route
             element={
               <RequireCapability navigationItemId="owned-product-import" />

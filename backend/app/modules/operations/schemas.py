@@ -148,3 +148,34 @@ class InsightSummaryResponse(BaseModel):
     availability: dict[str, str]
     observations: list[InsightObservationResponse]
     latest_observed_at: datetime | None
+
+
+class OperationsMetricResponse(BaseModel):
+    products: int
+    orders: int
+    returns: int
+    failed_syncs: int
+    low_stock: int
+    platform_net_result: Decimal
+
+
+class DataFreshnessResponse(BaseModel):
+    resource_type: str
+    watermark_at: datetime | None
+    updated_at: datetime
+    status: str
+
+
+class OperationsAlertResponse(BaseModel):
+    code: str
+    severity: str
+    title: str
+    count: int
+    recommended_action: str
+
+
+class OperationsDashboardResponse(BaseModel):
+    generated_at: datetime
+    metrics: OperationsMetricResponse
+    freshness: list[DataFreshnessResponse]
+    alerts: list[OperationsAlertResponse]

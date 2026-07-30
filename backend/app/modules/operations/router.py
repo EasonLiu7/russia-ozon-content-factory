@@ -17,6 +17,7 @@ from app.modules.operations.models import (
     PlatformReturnCase,
     PlatformWarehouse,
 )
+from app.modules.operations.dashboard import build_operations_dashboard
 from app.modules.operations.schemas import (
     CommerceInventoryResponse,
     CommerceObservationResponse,
@@ -29,6 +30,7 @@ from app.modules.operations.schemas import (
     FinanceTransactionResponse,
     InsightObservationResponse,
     InsightSummaryResponse,
+    OperationsDashboardResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
@@ -39,6 +41,22 @@ from app.modules.tenancy.service import TenantContext
 from app.modules.tenancy.session_scope import activate_tenant_session
 
 operations_router = APIRouter()
+
+
+@operations_router.get("/dashboard", response_model=OperationsDashboardResponse)
+def get_operations_dashboard(
+    request: Request,
+    context: Annotated[TenantContext, Depends(require_tenant_capability("product:read"))],
+) -> OperationsDashboardResponse:
+    with request.app.state.container.session_factory() as session:
+        activate_tenant_session(session, context.organization_id)
+        return OperationsDashboardResponse.model_validate(
+            build_operations_dashboard(
+                session,
+                organization_id=context.organization_id,
+                business_space_id=context.business_space_id,
+            )
+        )
 
 
 @operations_router.get(
