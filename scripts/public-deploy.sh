@@ -4,6 +4,7 @@ set -euo pipefail
 readonly APP_ROOT="/opt/guangxu-erp/public"
 readonly ENV_FILE="/etc/guangxu-erp/public.env"
 readonly OPS_PASSWORD_FILE="/etc/guangxu-erp/ops-account-password"
+readonly AI_IMAGE_KEY_FILE="/etc/guangxu-erp/ai-image-api-key"
 readonly COMPOSE_FILE="compose.public.yaml"
 readonly PROJECT_NAME="guangxu-erp-p0-s02"
 
@@ -52,6 +53,13 @@ load_runtime_environment() {
     exit 1
   }
   run chmod 600 "${OPS_PASSWORD_FILE}"
+  if [[ "${AI_IMAGE_ENABLED:-false}" == "true" ]]; then
+    [[ -s "${AI_IMAGE_KEY_FILE}" ]] || {
+      printf 'AI image API key file is missing or empty: %s\n' "${AI_IMAGE_KEY_FILE}" >&2
+      exit 1
+    }
+    run chmod 600 "${AI_IMAGE_KEY_FILE}"
+  fi
 }
 
 validate_sha() {

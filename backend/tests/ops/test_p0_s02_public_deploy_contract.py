@@ -5,6 +5,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_PATH = PROJECT_ROOT / "scripts" / "public-deploy.sh"
+COMPOSE_PATH = PROJECT_ROOT / "compose.public.yaml"
 
 
 def test_public_deploy_is_sha_pinned_and_preflighted() -> None:
@@ -33,6 +34,26 @@ def test_public_deploy_requires_secrets_outside_the_repository() -> None:
     assert "PREVIEW_PASSWORD_HASH" in source
     assert "chmod 600" in source
     assert "--dry-run" in source
+
+
+def test_public_compose_reads_ai_image_key_from_a_root_owned_file() -> None:
+    source = COMPOSE_PATH.read_text(encoding="utf-8")
+
+    assert "/etc/guangxu-erp/ai-image-api-key:/run/provider-secrets/ai_image_api_key:ro" in source
+    assert 'export AI_IMAGE_API_KEY="$$(cat /run/provider-secrets/ai_image_api_key)"' in source
+    assert "AI_IMAGE_API_KEY:" not in source
+    assert 'AI_IMAGE_ENABLED: "${AI_IMAGE_ENABLED:-false}"' in source
+    assert 'AI_IMAGE_BASE_URL: "${AI_IMAGE_BASE_URL:-https://zl.yyapi.cloud/v1}"' in source
+    assert 'AI_IMAGE_TIMEOUT_SECONDS: "${AI_IMAGE_TIMEOUT_SECONDS:-300}"' in source
+
+
+def test_public_preflight_requires_ai_image_key_only_when_enabled() -> None:
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+
+    assert 'readonly AI_IMAGE_KEY_FILE="/etc/guangxu-erp/ai-image-api-key"' in source
+    assert 'if [[ "${AI_IMAGE_ENABLED:-false}" == "true" ]]; then' in source
+    assert '[[ -s "${AI_IMAGE_KEY_FILE}" ]]' in source
+    assert 'run chmod 600 "${AI_IMAGE_KEY_FILE}"' in source
 
 
 def test_public_deploy_preserves_the_caller_pinned_sha_over_runtime_env() -> None:
