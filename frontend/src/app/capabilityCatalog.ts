@@ -9,6 +9,9 @@ export type ProductBoundaryPolicy = { crossSurfaceIsolation: string; internalSta
 export type ErpProductModel = { schemaVersion: string; containers: readonly ErpContainer[]; domains: readonly ErpDomain[]; roles: readonly string[]; businessFlow: readonly string[]; fulfillmentModes: readonly string[]; productBoundaries: readonly string[]; boundaryPolicy: ProductBoundaryPolicy; corrections: readonly Correction[]; entries: readonly CapabilityCatalogEntry[] };
 
 const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
+  "workbench-006": "/dashboard",
+  "workbench-007": "/dashboard",
+  "workbench-008": "/dashboard",
   "owned-product-import": "/imports",
   "source-hub-016": "/sourcing/intake",
   "source-hub-020": "/sourcing/adapter",

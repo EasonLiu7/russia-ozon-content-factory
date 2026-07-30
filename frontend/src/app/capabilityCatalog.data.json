@@ -473,8 +473,8 @@
       "groupId": "workbench-02",
       "groupLabel": "经营与健康",
       "label": "经营总览",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/workbench-006",
+      "status": "AVAILABLE",
+      "route": "/dashboard",
       "positioning": "当前组织与业务空间的经营入口，数据服务于决策。",
       "roles": [
         "老板",
@@ -511,8 +511,8 @@
       "groupId": "workbench-02",
       "groupLabel": "经营与健康",
       "label": "统一异常中心",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/workbench-007",
+      "status": "AVAILABLE",
+      "route": "/dashboard",
       "positioning": "跨业务域、可分派、可恢复的异常案件库。",
       "roles": [
         "负责人",
@@ -549,8 +549,8 @@
       "groupId": "workbench-02",
       "groupLabel": "经营与健康",
       "label": "连接与终端状态",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/workbench-008",
+      "status": "AVAILABLE",
+      "route": "/dashboard",
       "positioning": "展示平台 API、店铺授权、插件和客户执行终端健康。",
       "roles": [
         "管理员",
