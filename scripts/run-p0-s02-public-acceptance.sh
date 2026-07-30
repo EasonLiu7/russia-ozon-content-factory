@@ -42,6 +42,10 @@ for url in "${beta_url}" "${preview_url}" "${app_url}" "${ops_url}"; do
   }
 done
 
+curl() {
+  command curl --retry 15 --retry-connrefused --retry-delay 1 "$@"
+}
+
 status_code() {
   curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$1"
 }
@@ -123,7 +127,7 @@ PY
     --cookie "${ops_cookie_jar}" \
     "${ops_url}/api/v1/auth/me" |
     python3 -c \
-      'import json,sys; p=json.load(sys.stdin); assert "ops:access" in p["global_capabilities"]'
+      'import json,sys; p=json.load(sys.stdin); assert "ops:access" in p["capabilities"]'
   curl --fail --silent --show-error \
     --cookie "${ops_cookie_jar}" \
     "${ops_url}/ops" >/dev/null
