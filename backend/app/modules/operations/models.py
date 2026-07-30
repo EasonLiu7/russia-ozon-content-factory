@@ -636,3 +636,104 @@ class PlatformPromotion(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+class PlatformOrder(Base):
+    __tablename__ = "platform_orders"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_posting_number",
+            name="uq_platform_orders_posting",
+        ),
+        Index(
+            "ix_platform_orders_scope_status",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "status",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_posting_number: Mapped[str] = mapped_column(String(180), nullable=False)
+    external_order_id: Mapped[str | None] = mapped_column(String(180))
+    fulfillment_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(80), nullable=False)
+    substatus: Mapped[str | None] = mapped_column(String(100))
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500))
+    in_process_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shipment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    products_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    financial_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+
+class PlatformReturnCase(Base):
+    __tablename__ = "platform_return_cases"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id",
+            "store_id",
+            "platform_code",
+            "external_return_id",
+            name="uq_platform_return_cases_external_id",
+        ),
+        Index(
+            "ix_platform_return_cases_scope_status",
+            "organization_id",
+            "business_space_id",
+            "store_id",
+            "status",
+            "observed_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_return_id: Mapped[str] = mapped_column(String(180), nullable=False)
+    external_posting_number: Mapped[str | None] = mapped_column(String(180))
+    status: Mapped[str] = mapped_column(String(100), nullable=False)
+    return_reason: Mapped[str | None] = mapped_column(String(500))
+    return_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    currency_code: Mapped[str | None] = mapped_column(String(3))
+    details_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )

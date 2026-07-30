@@ -46,7 +46,7 @@ def test_current_migration_revision_is_registered() -> None:
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_current_head() == "0021_commerce_observation"
+    assert script.get_current_head() == "0022_fulfillment_observation"
 
 
 def test_role_enum_persists_lowercase_business_values() -> None:
