@@ -48,6 +48,10 @@ def test_worker_declares_and_consumes_all_declared_queues() -> None:
     )
 
     assert set(celery_app.amqp.queues.keys()) == {"imports", "ai-images"}
+    assert celery_app.amqp.queues["imports"].exchange.name == "imports"
+    assert celery_app.amqp.queues["imports"].routing_key == "imports"
+    assert celery_app.amqp.queues["ai-images"].exchange.name == "ai-images"
+    assert celery_app.amqp.queues["ai-images"].routing_key == "ai-images"
     assert compose["services"]["worker"]["command"] == [
         "uv",
         "run",

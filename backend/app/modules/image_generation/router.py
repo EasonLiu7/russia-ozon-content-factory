@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request
 
+from app.celery_app import celery_app
 from app.modules.accounts.router import ApiError
 from app.modules.image_generation.schemas import (
     CreateImageJobBatchRequest,
@@ -19,7 +20,6 @@ from app.modules.image_generation.service import (
     ImageGenerationService,
     ImageJobError,
 )
-from app.modules.image_generation.tasks import run_image_generation_job
 from app.modules.tenancy.dependencies import (
     require_tenant_capability,
     require_tenant_context,
@@ -283,13 +283,15 @@ def start_image_job(
             message="AI 图片供应商尚未完成安全配置",
         )
     try:
-        run_image_generation_job.apply_async(
-            args=(
+        celery_app.send_task(
+            "image_generation.run_job",
+            args=[
                 str(context.organization_id),
                 str(context.account_id),
                 str(job_id),
-            ),
+            ],
             task_id=f"image-generation:{job_id}",
+            queue="ai-images",
         )
     except Exception as error:
         raise ApiError(

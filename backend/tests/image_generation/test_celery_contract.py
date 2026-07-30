@@ -8,3 +8,6 @@ def test_ai_image_tasks_use_an_isolated_queue_and_are_explicitly_included() -> N
         "imports",
         "ai-images",
     }
+    image_queue = celery_app.amqp.queues["ai-images"]
+    assert image_queue.exchange.name == "ai-images"
+    assert image_queue.routing_key == "ai-images"

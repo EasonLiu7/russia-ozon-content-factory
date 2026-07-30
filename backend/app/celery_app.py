@@ -1,5 +1,5 @@
 from celery import Celery  # type: ignore[import-untyped]
-from kombu import Queue  # type: ignore[import-untyped]
+from kombu import Exchange, Queue  # type: ignore[import-untyped]
 
 from app.core.config import get_settings
 from app.model_registry import register_models
@@ -25,7 +25,10 @@ celery_app.conf.update(
     task_soft_time_limit=settings.import_task_soft_time_limit_seconds,
     task_time_limit=settings.import_task_time_limit_seconds,
     task_default_queue="imports",
-    task_queues=(Queue("imports"), Queue("ai-images")),
+    task_queues=(
+        Queue("imports", Exchange("imports"), routing_key="imports"),
+        Queue("ai-images", Exchange("ai-images"), routing_key="ai-images"),
+    ),
     task_routes={
         "imports.run_job": {"queue": "imports"},
         "imports.dispatch_outbox": {"queue": "imports"},
