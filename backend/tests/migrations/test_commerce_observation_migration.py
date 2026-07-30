@@ -10,7 +10,7 @@ def test_commerce_observation_is_reversible_current_head() -> None:
         "migrations/versions/0021_commerce_observation.py"
     ).read_text(encoding="utf-8")
 
-    assert script.get_current_head() == "0022_fulfillment_observation"
+    assert script.get_current_head() == "0023_finance_observation"
     assert 'down_revision: str | None = "0020_platform_catalog"' in source
     for table_name in (
         "platform_product_prices",

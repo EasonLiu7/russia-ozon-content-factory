@@ -66,6 +66,13 @@ class OzonFulfillmentSnapshot:
     returns: tuple[dict[str, object], ...]
 
 
+@dataclass(frozen=True, slots=True)
+class OzonFinanceSnapshot:
+    transactions: tuple[dict[str, object], ...]
+    cash_flows: tuple[dict[str, object], ...]
+    cash_flow_details: tuple[dict[str, object], ...]
+
+
 class JsonTransport(Protocol):
     def post_json(
         self,
@@ -360,6 +367,74 @@ class OzonReadOnlyClient:
             fbo_postings=fbo,
             returns=returns,
         )
+
+    def read_finance_snapshot(self, *, days: int = 30) -> OzonFinanceSnapshot:
+        if days < 1 or days > 366:
+            raise ValueError("days must be between 1 and 366")
+        until = datetime.now(UTC)
+        since = until - timedelta(days=days)
+        date_filter = {
+            "from": since.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "to": until.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        }
+        transactions = self._read_finance_pages(
+            "/v3/finance/transaction/list",
+            {
+                "filter": {
+                    "date": date_filter,
+                    "operation_type": [],
+                    "posting_number": "",
+                    "transaction_type": "all",
+                }
+            },
+            item_key="operations",
+        )
+        cash_flow_response = self._post(
+            "/v1/finance/cash-flow-statement/list",
+            {"date": date_filter, "page": 1, "page_size": 1000},
+        )
+        cash_flow_result = cash_flow_response.get("result")
+        if not isinstance(cash_flow_result, Mapping):
+            raise OzonReadError("OZON_FINANCE_RESPONSE_INVALID")
+        cash_flows_value = cash_flow_result.get("cash_flows")
+        details_value = cash_flow_result.get("details")
+        if not isinstance(cash_flows_value, list) or not isinstance(details_value, list):
+            raise OzonReadError("OZON_FINANCE_RESPONSE_INVALID")
+        return OzonFinanceSnapshot(
+            transactions=transactions,
+            cash_flows=tuple(
+                dict(item) for item in cash_flows_value if isinstance(item, Mapping)
+            ),
+            cash_flow_details=tuple(
+                dict(item) for item in details_value if isinstance(item, Mapping)
+            ),
+        )
+
+    def _read_finance_pages(
+        self,
+        path: str,
+        payload: dict[str, object],
+        *,
+        item_key: str,
+    ) -> tuple[dict[str, object], ...]:
+        items: list[dict[str, object]] = []
+        page = 1
+        while True:
+            response = self._post(
+                path, {**payload, "page": page, "page_size": 1000}
+            )
+            result = response.get("result")
+            if not isinstance(result, Mapping):
+                raise OzonReadError("OZON_FINANCE_RESPONSE_INVALID")
+            values = result.get(item_key)
+            if not isinstance(values, list):
+                raise OzonReadError("OZON_FINANCE_RESPONSE_INVALID")
+            items.extend(dict(item) for item in values if isinstance(item, Mapping))
+            page_count = _integer_value(result.get("page_count")) or 0
+            if page >= page_count or not values:
+                break
+            page += 1
+        return tuple(items)
 
     def _read_offset_postings(
         self,

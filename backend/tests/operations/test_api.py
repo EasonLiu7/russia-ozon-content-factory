@@ -197,3 +197,18 @@ def test_fulfillment_sync_api_fails_closed_when_provider_is_disabled(
 
     assert response.status_code == 409
     assert response.json()["code"] == "OZON_READ_DISABLED"
+
+
+def test_finance_api_distinguishes_platform_net_from_final_profit(
+    operations_api_client: TestClient,
+) -> None:
+    response = operations_api_client.get("/api/v1/operations/finance")
+    assert response.status_code == 200
+    assert response.json() == {
+        "transactions": [],
+        "gross_sales": "0",
+        "commission_total": "0",
+        "platform_net_result": "0",
+        "transaction_count": 0,
+        "latest_observed_at": None,
+    }

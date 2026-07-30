@@ -142,3 +142,37 @@ export const requestOzonFulfillmentSync = () =>
       headers: { "Idempotency-Key": createOperationIdempotencyKey() },
     },
   );
+
+export type FinanceTransaction = {
+  external_operation_id: string;
+  external_posting_number: string | null;
+  operation_type: string;
+  operation_name: string | null;
+  transaction_type: string | null;
+  accruals_for_sale: string;
+  sale_commission: string;
+  amount: string;
+  operation_at: string | null;
+  observed_at: string;
+};
+
+export type FinanceSummary = {
+  transactions: FinanceTransaction[];
+  gross_sales: string;
+  commission_total: string;
+  platform_net_result: string;
+  transaction_count: number;
+  latest_observed_at: string | null;
+};
+
+export const getFinanceSummary = (signal?: AbortSignal) =>
+  apiClient.request<FinanceSummary>("/api/v1/operations/finance", { signal });
+
+export const requestOzonFinanceSync = () =>
+  apiClient.request<{ status: "QUEUED"; external_write: false }>(
+    "/api/v1/operations/ozon/finance-sync",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": createOperationIdempotencyKey() },
+    },
+  );

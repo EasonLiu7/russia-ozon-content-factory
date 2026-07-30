@@ -42,6 +42,7 @@ def test_celery_limits_and_routes_all_background_tasks() -> None:
         "operations.sync_ozon_catalog": {"queue": "platform-sync"},
         "operations.sync_ozon_commerce": {"queue": "platform-sync"},
         "operations.sync_ozon_fulfillment": {"queue": "platform-sync"},
+        "operations.sync_ozon_finance": {"queue": "platform-sync"},
     }
 
 

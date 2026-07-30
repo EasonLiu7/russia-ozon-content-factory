@@ -4972,8 +4972,8 @@
       "groupId": "finance-settlement-02",
       "groupLabel": "经营财务",
       "label": "订单利润",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/finance-settlement-130",
+      "status": "AVAILABLE",
+      "route": "/finance",
       "positioning": "按真实收入、平台费、采购、物流、广告、退款和汇损核算订单利润。",
       "roles": [
         "财务",
@@ -5008,8 +5008,8 @@
       "groupId": "finance-settlement-02",
       "groupLabel": "经营财务",
       "label": "平台结算与回款",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/finance-settlement-131",
+      "status": "AVAILABLE",
+      "route": "/finance",
       "positioning": "核对平台结算单、应收、回款、扣费和差异。",
       "roles": [
         "财务"
@@ -5044,8 +5044,8 @@
       "groupId": "finance-settlement-02",
       "groupLabel": "经营财务",
       "label": "费用中心",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/finance-settlement-132",
+      "status": "AVAILABLE",
+      "route": "/finance",
       "positioning": "管理平台、物流、仓储、广告、服务和手工费用。",
       "roles": [
         "财务"

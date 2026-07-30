@@ -737,3 +737,83 @@ class PlatformReturnCase(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+
+class PlatformFinanceTransaction(Base):
+    __tablename__ = "platform_finance_transactions"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id", "store_id", "platform_code",
+            "external_operation_id", name="uq_platform_finance_transactions_operation",
+        ),
+        Index(
+            "ix_platform_finance_transactions_scope_time",
+            "organization_id", "business_space_id", "store_id", "operation_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_operation_id: Mapped[str] = mapped_column(String(180), nullable=False)
+    external_posting_number: Mapped[str | None] = mapped_column(String(180))
+    operation_type: Mapped[str] = mapped_column(String(160), nullable=False)
+    operation_name: Mapped[str | None] = mapped_column(String(300))
+    transaction_type: Mapped[str | None] = mapped_column(String(80))
+    accruals_for_sale: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    sale_commission: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    services_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    items_json: Mapped[list[dict[str, object]]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=list
+    )
+    operation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class PlatformCashFlow(Base):
+    __tablename__ = "platform_cash_flows"
+    __table_args__ = (
+        *_store_scope_constraints(__tablename__),
+        UniqueConstraint(
+            "organization_id", "store_id", "platform_code",
+            "period_key", name="uq_platform_cash_flows_period",
+        ),
+        Index(
+            "ix_platform_cash_flows_scope_period",
+            "organization_id", "business_space_id", "store_id", "period_key",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    store_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    period_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    currency_code: Mapped[str | None] = mapped_column(String(3))
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    closing_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    income: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    expense: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    details_json: Mapped[dict[str, object]] = mapped_column(
+        _JSON_DOCUMENT, nullable=False, default=dict
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
