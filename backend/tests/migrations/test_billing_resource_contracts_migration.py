@@ -11,7 +11,7 @@ REVISION = "0010_billing_resource_contracts"
 def test_evidence_ledger_is_current_head_after_billing_contracts() -> None:
     assert (
         ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        == "0021_commerce_observation"
+        == "0022_fulfillment_observation"
     )
 
 

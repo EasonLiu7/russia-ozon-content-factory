@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 import json
 import time
 from typing import Any, Protocol
@@ -56,6 +57,13 @@ class OzonCommerceSnapshot:
     stocks: tuple[dict[str, object], ...]
     warehouses: tuple[dict[str, object], ...]
     promotions: tuple[dict[str, object], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OzonFulfillmentSnapshot:
+    fbs_postings: tuple[dict[str, object], ...]
+    fbo_postings: tuple[dict[str, object], ...]
+    returns: tuple[dict[str, object], ...]
 
 
 class JsonTransport(Protocol):
@@ -301,6 +309,90 @@ class OzonReadOnlyClient:
             warehouses=warehouses,
             promotions=promotions,
         )
+
+    def read_fulfillment_snapshot(
+        self, *, days: int = 30
+    ) -> OzonFulfillmentSnapshot:
+        if days < 1 or days > 366:
+            raise ValueError("days must be between 1 and 366")
+        until = datetime.now(UTC)
+        since = until - timedelta(days=days)
+        date_filter = {
+            "since": since.isoformat().replace("+00:00", "Z"),
+            "to": until.isoformat().replace("+00:00", "Z"),
+        }
+        fbs = self._read_offset_postings(
+            "/v3/posting/fbs/list",
+            {
+                "dir": "DESC",
+                "filter": date_filter,
+                "with": {
+                    "analytics_data": True,
+                    "barcodes": True,
+                    "financial_data": True,
+                    "translit": True,
+                },
+            },
+            nested_result=True,
+        )
+        fbo = self._read_offset_postings(
+            "/v2/posting/fbo/list",
+            {
+                "dir": "DESC",
+                "filter": date_filter,
+                "translit": True,
+                "with": {"analytics_data": True, "financial_data": True},
+            },
+            nested_result=False,
+        )
+        returns_response = self._post(
+            "/v1/returns/list",
+            {"filter": date_filter, "limit": 1000},
+        )
+        returns_value = returns_response.get("returns")
+        if not isinstance(returns_value, list):
+            raise OzonReadError("OZON_RETURNS_RESPONSE_INVALID")
+        returns = tuple(
+            dict(item) for item in returns_value if isinstance(item, Mapping)
+        )
+        return OzonFulfillmentSnapshot(
+            fbs_postings=fbs,
+            fbo_postings=fbo,
+            returns=returns,
+        )
+
+    def _read_offset_postings(
+        self,
+        path: str,
+        payload: dict[str, object],
+        *,
+        nested_result: bool,
+    ) -> tuple[dict[str, object], ...]:
+        items: list[dict[str, object]] = []
+        offset = 0
+        while True:
+            response = self._post(
+                path, {**payload, "limit": 1000, "offset": offset}
+            )
+            result = response.get("result")
+            if nested_result:
+                if not isinstance(result, Mapping):
+                    raise OzonReadError("OZON_POSTINGS_RESPONSE_INVALID")
+                page = result.get("postings")
+                has_next = bool(result.get("has_next"))
+            else:
+                page = result
+                has_next = isinstance(page, list) and len(page) == 1000
+            if not isinstance(page, list):
+                raise OzonReadError("OZON_POSTINGS_RESPONSE_INVALID")
+            normalized = [
+                dict(item) for item in page if isinstance(item, Mapping)
+            ]
+            items.extend(normalized)
+            if not has_next or not normalized:
+                break
+            offset += len(normalized)
+        return tuple(items)
 
     def _read_cursor_items(
         self,

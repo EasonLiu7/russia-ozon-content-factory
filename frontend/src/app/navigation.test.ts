@@ -39,13 +39,13 @@ describe("ERP navigation", () => {
     expect(new Set(items.map((item) => item.id)).size).toBe(164);
     expect(
       items.filter(({ availability }) => availability === "AVAILABLE"),
-    ).toHaveLength(20);
+    ).toHaveLength(23);
     expect(
       items.filter(({ availability }) => availability === "CONTEXTUAL"),
     ).toHaveLength(3);
     expect(
       items.filter(({ availability }) => availability === "PLANNED"),
-    ).toHaveLength(141);
+    ).toHaveLength(138);
     expect(new Set(ERP_NAVIGATION_GROUPS.map((group) => group.domainId)).size).toBe(
       16,
     );

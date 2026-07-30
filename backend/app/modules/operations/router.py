@@ -10,6 +10,8 @@ from app.modules.operations.models import (
     PlatformProduct,
     PlatformProductPrice,
     PlatformPromotion,
+    PlatformOrder,
+    PlatformReturnCase,
     PlatformWarehouse,
 )
 from app.modules.operations.schemas import (
@@ -18,9 +20,12 @@ from app.modules.operations.schemas import (
     CommercePriceResponse,
     CommercePromotionResponse,
     CommerceWarehouseResponse,
+    FulfillmentObservationResponse,
+    FulfillmentOrderResponse,
     PlatformProductListResponse,
     PlatformProductResponse,
     QueuedSyncResponse,
+    ReturnCaseResponse,
 )
 from app.modules.tenancy.dependencies import require_tenant_capability
 from app.modules.tenancy.service import TenantContext
@@ -295,6 +300,120 @@ def start_ozon_commerce_sync(
         ) from error
     return QueuedSyncResponse(
         resource_type="OZON_COMMERCE",
+        status="QUEUED",
+        idempotency_key=normalized_key,
+        external_write=False,
+    )
+
+
+@operations_router.get(
+    "/fulfillment",
+    response_model=FulfillmentObservationResponse,
+)
+def get_fulfillment_observation(
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("product:read"))
+    ],
+) -> FulfillmentObservationResponse:
+    with request.app.state.container.session_factory() as session:
+        activate_tenant_session(session, context.organization_id)
+        orders = session.scalars(
+            select(PlatformOrder)
+            .where(
+                PlatformOrder.organization_id == context.organization_id,
+                PlatformOrder.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformOrder.observed_at.desc())
+            .limit(1000)
+        ).all()
+        returns = session.scalars(
+            select(PlatformReturnCase)
+            .where(
+                PlatformReturnCase.organization_id == context.organization_id,
+                PlatformReturnCase.business_space_id == context.business_space_id,
+            )
+            .order_by(PlatformReturnCase.observed_at.desc())
+            .limit(1000)
+        ).all()
+        return FulfillmentObservationResponse(
+            orders=[
+                FulfillmentOrderResponse(
+                    external_posting_number=item.external_posting_number,
+                    external_order_id=item.external_order_id,
+                    fulfillment_mode=item.fulfillment_mode,
+                    status=item.status,
+                    substatus=item.substatus,
+                    cancellation_reason=item.cancellation_reason,
+                    in_process_at=item.in_process_at,
+                    shipment_at=item.shipment_at,
+                    delivered_at=item.delivered_at,
+                    products=item.products_json,
+                    observed_at=item.observed_at,
+                )
+                for item in orders
+            ],
+            returns=[
+                ReturnCaseResponse(
+                    external_return_id=item.external_return_id,
+                    external_posting_number=item.external_posting_number,
+                    status=item.status,
+                    return_reason=item.return_reason,
+                    return_date=item.return_date,
+                    refund_amount=item.refund_amount,
+                    currency_code=item.currency_code,
+                    observed_at=item.observed_at,
+                )
+                for item in returns
+            ],
+        )
+
+
+@operations_router.post(
+    "/ozon/fulfillment-sync",
+    response_model=QueuedSyncResponse,
+    status_code=202,
+)
+def start_ozon_fulfillment_sync(
+    request: Request,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("import:create"))
+    ],
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+) -> QueuedSyncResponse:
+    settings = request.app.state.settings
+    if not settings.ozon_read_enabled:
+        raise ApiError(
+            status_code=409,
+            code="OZON_READ_DISABLED",
+            message="Ozon 只读连接尚未启用",
+        )
+    normalized_key = idempotency_key.strip()
+    try:
+        celery_app.send_task(
+            "operations.sync_ozon_fulfillment",
+            args=[
+                str(context.organization_id),
+                str(context.business_space_id),
+                str(context.account_id),
+                normalized_key,
+            ],
+            task_id=(
+                f"operations:ozon-fulfillment:"
+                f"{context.organization_id}:{normalized_key}"
+            ),
+            queue="platform-sync",
+        )
+    except Exception as error:
+        raise ApiError(
+            status_code=503,
+            code="PLATFORM_SYNC_QUEUE_UNAVAILABLE",
+            message="平台同步队列暂时不可用",
+        ) from error
+    return QueuedSyncResponse(
+        resource_type="OZON_FULFILLMENT",
         status="QUEUED",
         idempotency_key=normalized_key,
         external_write=False,

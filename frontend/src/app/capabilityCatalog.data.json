@@ -2955,8 +2955,8 @@
       "groupId": "orders-after-sales-01",
       "groupLabel": "销售订单",
       "label": "订单中心",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/orders-after-sales-074",
+      "status": "AVAILABLE",
+      "route": "/orders",
       "positioning": "统一接收多平台订单并保留平台原始状态与内部状态。",
       "roles": [
         "订单运营"
@@ -3281,8 +3281,8 @@
       "groupId": "orders-after-sales-03",
       "groupLabel": "售后与工单",
       "label": "退货与退款",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/orders-after-sales-083",
+      "status": "AVAILABLE",
+      "route": "/orders",
       "positioning": "处理平台售后请求及其商品、库存和财务影响。",
       "roles": [
         "客服",
@@ -3391,8 +3391,8 @@
       "groupId": "logistics-fulfillment-01",
       "groupLabel": "履约控制",
       "label": "履约工作台",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/logistics-fulfillment-086",
+      "status": "AVAILABLE",
+      "route": "/orders",
       "positioning": "按订单和履约模式展示待采购、待配货、待发运、在途和异常。",
       "roles": [
         "订单",

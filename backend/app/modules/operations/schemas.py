@@ -80,3 +80,33 @@ class CommerceObservationResponse(BaseModel):
     inventory: list[CommerceInventoryResponse]
     warehouses: list[CommerceWarehouseResponse]
     promotions: list[CommercePromotionResponse]
+
+
+class FulfillmentOrderResponse(BaseModel):
+    external_posting_number: str
+    external_order_id: str | None
+    fulfillment_mode: str
+    status: str
+    substatus: str | None
+    cancellation_reason: str | None
+    in_process_at: datetime | None
+    shipment_at: datetime | None
+    delivered_at: datetime | None
+    products: list[dict[str, object]]
+    observed_at: datetime
+
+
+class ReturnCaseResponse(BaseModel):
+    external_return_id: str
+    external_posting_number: str | None
+    status: str
+    return_reason: str | None
+    return_date: datetime | None
+    refund_amount: Decimal | None
+    currency_code: str | None
+    observed_at: datetime
+
+
+class FulfillmentObservationResponse(BaseModel):
+    orders: list[FulfillmentOrderResponse]
+    returns: list[ReturnCaseResponse]

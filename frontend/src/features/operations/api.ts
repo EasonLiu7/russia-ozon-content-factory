@@ -98,3 +98,47 @@ export const requestOzonCommerceSync = () =>
       headers: { "Idempotency-Key": createOperationIdempotencyKey() },
     },
   );
+
+export type FulfillmentOrder = {
+  external_posting_number: string;
+  external_order_id: string | null;
+  fulfillment_mode: string;
+  status: string;
+  substatus: string | null;
+  cancellation_reason: string | null;
+  in_process_at: string | null;
+  shipment_at: string | null;
+  delivered_at: string | null;
+  products: Array<Record<string, unknown>>;
+  observed_at: string;
+};
+
+export type ReturnCase = {
+  external_return_id: string;
+  external_posting_number: string | null;
+  status: string;
+  return_reason: string | null;
+  return_date: string | null;
+  refund_amount: string | null;
+  currency_code: string | null;
+  observed_at: string;
+};
+
+export type FulfillmentObservation = {
+  orders: FulfillmentOrder[];
+  returns: ReturnCase[];
+};
+
+export const getFulfillmentObservation = (signal?: AbortSignal) =>
+  apiClient.request<FulfillmentObservation>("/api/v1/operations/fulfillment", {
+    signal,
+  });
+
+export const requestOzonFulfillmentSync = () =>
+  apiClient.request<{ status: "QUEUED"; external_write: false }>(
+    "/api/v1/operations/ozon/fulfillment-sync",
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": createOperationIdempotencyKey() },
+    },
+  );
