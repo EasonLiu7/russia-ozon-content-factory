@@ -10,7 +10,7 @@ def test_platform_catalog_is_the_current_reversible_head() -> None:
         "migrations/versions/0020_platform_catalog.py"
     ).read_text(encoding="utf-8")
 
-    assert script.get_current_head() == "0026_merchandising_master_data"
+    assert script.get_current_head() == "0027_product_production_jobs"
     assert 'down_revision: str | None = "0019_operations_sync_foundation"' in source
     for table_name in ("platform_products", "platform_product_variants"):
         assert f'op.create_table(\n        "{table_name}"' in source

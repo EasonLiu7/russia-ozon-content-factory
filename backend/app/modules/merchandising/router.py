@@ -7,23 +7,23 @@ from decimal import Decimal, ROUND_UP
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Header, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.router import ApiError, get_database_session
-from app.modules.catalog.models import CaptureSnapshot, SnapshotSku, SourceProduct
+from app.modules.catalog.models import Asset, CaptureSnapshot, SnapshotSku, SourceProduct
 from app.modules.catalog.types import SnapshotStatus
 from app.modules.content.models import ContentPackage
 from app.modules.image_generation.models import ImageAssetPackage
 from app.modules.merchandising.models import (
     ListingReadyPackage, MasterProduct, MasterVariant, PlatformMapping,
-    PricingQuote, ProductRevision, ProductSource,
+    PricingQuote, ProductProductionJob, ProductProductionJobItem, ProductRevision, ProductSource,
 )
 from app.modules.merchandising.schemas import (
     Claim1688Snapshot, ListingPackageCreate, ListingPackageReview,
     MerchandisingDryRunCreate, PlatformMappingUpsert, PricingQuoteCreate,
-    ProductCreate, ProductUpdate, Refresh1688Source, SelfOwnedBatchCreate,
+    ProductCreate, ProductProductionJobCreate, ProductUpdate, Refresh1688Source, SelfOwnedBatchCreate,
     SourceCreate, VariantInput,
 )
 from app.modules.publication.ozon_provider import OzonReadError, OzonReadOnlyClient
@@ -123,6 +123,155 @@ def _pricing_gate_passed(quote: PricingQuote) -> bool:
     return isinstance(gate, dict) and bool(gate.get("passed"))
 
 
+def _variant_summary(variants: list[MasterVariant]) -> str:
+    values: list[str] = []
+    for variant in variants:
+        for key, value in variant.option_values_json.items():
+            if key == "source_sku_id":
+                continue
+            if key == "source_attributes" and isinstance(value, list):
+                for attribute in value:
+                    if isinstance(attribute, dict) and attribute.get("value") is not None:
+                        values.append(str(attribute["value"]))
+                continue
+            if isinstance(value, (str, int, float)):
+                values.append(str(value))
+    unique = list(dict.fromkeys(value for value in values if value.strip()))
+    return " / ".join(unique[:3]) or f"{len(variants)} 个 SKU"
+
+
+def _source_thumbnail(session: Session, sources: list[ProductSource]) -> str | None:
+    primary = next((item for item in sources if item.is_primary), None)
+    if primary is None:
+        return None
+    snapshot_id = primary.source_snapshot_json.get("accepted_snapshot_id")
+    if not snapshot_id:
+        return None
+    try:
+        parsed_snapshot_id = UUID(str(snapshot_id))
+    except ValueError:
+        return None
+    asset = session.scalar(
+        select(Asset)
+        .where(
+            Asset.snapshot_id == parsed_snapshot_id,
+            Asset.kind.in_(("product_image", "sku_image")),
+            Asset.source_url_canonical.is_not(None),
+        )
+        .order_by(Asset.kind, Asset.created_at, Asset.id)
+    )
+    return asset.source_url_canonical if asset is not None else None
+
+
+def _production_summary(
+    session: Session,
+    product: MasterProduct,
+    variants: list[MasterVariant],
+    sources: list[ProductSource],
+    mappings: list[PlatformMapping],
+    packages: list[ListingReadyPackage],
+    quotes: list[PricingQuote],
+) -> dict[str, object]:
+    primary = next((item for item in sources if item.is_primary), None)
+    mapping = next((item for item in mappings if item.platform == "OZON"), None)
+    required = (
+        list(mapping.attributes_json.get("required_attribute_ids", []))
+        if mapping is not None
+        else []
+    )
+    attribute_values = (
+        mapping.attributes_json.get("values", {}) if mapping is not None else {}
+    )
+    if not isinstance(attribute_values, dict):
+        attribute_values = {}
+    missing_attributes = [
+        str(attribute_id)
+        for attribute_id in required
+        if str(attribute_id) not in attribute_values
+    ]
+    attribute_completion = 0
+    if mapping is not None:
+        attribute_completion = (
+            100
+            if not required
+            else round(((len(required) - len(missing_attributes)) / len(required)) * 100)
+        )
+
+    latest_quote = quotes[0] if quotes else None
+    latest_package = max(packages, key=lambda item: item.created_at) if packages else None
+    blockers: list[str] = []
+    if primary is None:
+        blockers.append("PRIMARY_SOURCE_REQUIRED")
+    elif mapping is None:
+        blockers.append("PLATFORM_MAPPING_REQUIRED")
+    elif missing_attributes:
+        blockers.append("REQUIRED_ATTRIBUTES_MISSING")
+    elif latest_quote is None:
+        blockers.append("PRICING_QUOTE_REQUIRED")
+    elif not _pricing_gate_passed(latest_quote):
+        blockers.append("LOW_MARGIN_BLOCKED")
+    elif latest_package is not None and latest_package.status == "STALE":
+        blockers.append("LISTING_PACKAGE_STALE")
+
+    if primary is None:
+        stage, stage_label, action_code, action_label = (
+            "SOURCE", "货源确认", "BIND_PRIMARY_SOURCE", "绑定主货源"
+        )
+    elif mapping is None or missing_attributes:
+        stage, stage_label, action_code, action_label = (
+            "MAPPING", "类目与属性", "EDIT_PLATFORM_MAPPING", "完善类目与属性"
+        )
+    elif latest_quote is None or not _pricing_gate_passed(latest_quote):
+        stage, stage_label, action_code, action_label = (
+            "PRICING", "定价与利润", "RUN_PRICING", "完成利润试算"
+        )
+    elif latest_package is None or latest_package.status in {"BLOCKED", "STALE"}:
+        stage, stage_label, action_code, action_label = (
+            "CONTENT", "内容与图片", "PREPARE_LISTING_PACKAGE", "完善内容与图片"
+        )
+    elif latest_package.status in {"PENDING_REVIEW", "APPROVED"}:
+        stage, stage_label, action_code, action_label = (
+            "REVIEW", "审核与冻结", "REVIEW_LISTING_PACKAGE", "审核并冻结商品包"
+        )
+    else:
+        stage, stage_label, action_code, action_label = (
+            "DRY_RUN", "刊登预检", "RUN_DRY_RUN", "运行 Ozon Dry-run"
+        )
+
+    thumbnail_url = _source_thumbnail(session, sources)
+    latest_margin_rate = None
+    if latest_quote is not None:
+        margin = latest_quote.calculation_json.get("margin_rate")
+        if margin is not None:
+            latest_margin_rate = str(margin)
+    return {
+        "identity": {
+            "thumbnail_url": thumbnail_url,
+            "image_state": "AVAILABLE" if thumbnail_url else "MISSING",
+            "source_title": (
+                str(primary.source_snapshot_json.get("source_title"))
+                if primary is not None and primary.source_snapshot_json.get("source_title")
+                else product.name
+            ),
+            "source_platform": primary.source_type if primary is not None else None,
+            "supplier_name": primary.supplier_name if primary is not None else None,
+            "variant_summary": _variant_summary(variants),
+        },
+        "stage": stage,
+        "stage_label": stage_label,
+        "blockers": blockers,
+        "next_action": {"code": action_code, "label": action_label},
+        "metrics": {
+            "sku_count": len(variants),
+            "source_count": len(sources),
+            "backup_source_count": len([item for item in sources if not item.is_primary]),
+            "attribute_completion": attribute_completion,
+            "latest_margin_rate": latest_margin_rate,
+        },
+        "assignee": str(product.assignee_account_id) if product.assignee_account_id else None,
+    }
+
+
 def _ozon_client(request: Request) -> OzonReadOnlyClient:
     settings = request.app.state.settings
     return OzonReadOnlyClient(
@@ -198,7 +347,166 @@ def _product_view(session: Session, product: MasterProduct) -> dict[str, object]
             "mapped_platforms": [m.platform for m in mappings],
             "listing_ready": any(p.status in {"READY", "FROZEN"} for p in packages),
         },
+        "production_summary": _production_summary(
+            session, product, variants, sources, mappings, packages, quotes
+        ),
     }
+
+
+def _production_job_view(session: Session, job: ProductProductionJob) -> dict[str, object]:
+    def iso_utc(value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return normalized.isoformat().replace("+00:00", "Z")
+
+    items = list(
+        session.scalars(
+            select(ProductProductionJobItem)
+            .where(ProductProductionJobItem.job_id == job.id)
+            .order_by(ProductProductionJobItem.sequence)
+        )
+    )
+    return {
+        "id": str(job.id),
+        "action": job.action,
+        "status": job.status,
+        "summary": {
+            "total": job.requested_count,
+            "succeeded": job.succeeded_count,
+            "failed": job.failed_count,
+        },
+        "items": [
+            {
+                "product_id": str(item.requested_product_id),
+                "status": item.status,
+                "code": item.code,
+                "message": item.message,
+                "output": item.output_json,
+            }
+            for item in items
+        ],
+        "created_at": iso_utc(job.created_at),
+        "completed_at": iso_utc(job.completed_at),
+    }
+
+
+@merchandising_router.post("/production/jobs", status_code=status.HTTP_201_CREATED)
+def create_production_job(
+    payload: ProductProductionJobCreate,
+    context: WriteContext,
+    session: Db,
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ],
+) -> dict[str, object]:
+    request_document = payload.model_dump(mode="json")
+    request_digest = hashlib.sha256(
+        json.dumps(request_document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    existing = session.scalar(
+        select(ProductProductionJob).where(
+            ProductProductionJob.organization_id == context.organization_id,
+            ProductProductionJob.business_space_id == context.business_space_id,
+            ProductProductionJob.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is not None:
+        if existing.request_digest != request_digest:
+            raise ApiError(
+                status_code=409,
+                code="IDEMPOTENCY_KEY_REUSED",
+                message="幂等键已用于不同的批量任务请求",
+            )
+        return _production_job_view(session, existing)
+
+    job = ProductProductionJob(
+        organization_id=context.organization_id,
+        business_space_id=context.business_space_id,
+        action=payload.action,
+        status="RUNNING",
+        idempotency_key=idempotency_key,
+        request_digest=request_digest,
+        parameters_json=payload.parameters,
+        requested_count=len(payload.product_ids),
+        actor_account_id=context.account_id,
+    )
+    session.add(job)
+    session.flush()
+
+    succeeded = 0
+    failed = 0
+    for sequence, product_id in enumerate(payload.product_ids, start=1):
+        product = session.scalar(
+            select(MasterProduct).where(
+                MasterProduct.id == product_id,
+                MasterProduct.organization_id == context.organization_id,
+                MasterProduct.business_space_id == context.business_space_id,
+            )
+        )
+        item_status = "FAILED"
+        code = "PRODUCT_NOT_FOUND"
+        message = "商品不存在或不属于当前业务空间"
+        output: dict[str, object] = {}
+        if product is not None and payload.action == "ASSIGN_OWNER":
+            raw_assignee = payload.parameters.get("assignee_account_id")
+            if raw_assignee == "CURRENT":
+                assignee_id = context.account_id
+            else:
+                try:
+                    assignee_id = UUID(str(raw_assignee))
+                except (TypeError, ValueError):
+                    assignee_id = None
+            if assignee_id is None:
+                item_status = "NOT_EXECUTABLE"
+                code = "ASSIGNEE_REQUIRED"
+                message = "必须提供有效的负责人账号 ID"
+            else:
+                if assignee_id != context.account_id:
+                    item_status = "NOT_EXECUTABLE"
+                    code = "ASSIGNEE_NOT_IN_SCOPE"
+                    message = "负责人不属于当前已验证的组织成员范围"
+                else:
+                    product.assignee_account_id = assignee_id
+                    product.row_version += 1
+                    _revision(
+                        session,
+                        context,
+                        product,
+                        "PRODUCTION_OWNER_ASSIGNED",
+                        {"assignee_account_id": str(assignee_id), "job_id": str(job.id)},
+                    )
+                    item_status = "SUCCEEDED"
+                    code = "OWNER_ASSIGNED"
+                    message = "负责人已分配"
+                    output = {"assignee_account_id": str(assignee_id), "row_version": product.row_version}
+        elif product is not None:
+            item_status = "NOT_EXECUTABLE"
+            code = "EXECUTOR_NOT_AVAILABLE"
+            message = "该批量动作的真实执行器尚未接入，任务未执行"
+
+        if item_status == "SUCCEEDED":
+            succeeded += 1
+        else:
+            failed += 1
+        session.add(
+            ProductProductionJobItem(
+                job_id=job.id,
+                sequence=sequence,
+                requested_product_id=product_id,
+                status=item_status,
+                code=code,
+                message=message,
+                output_json=output,
+            )
+        )
+
+    job.succeeded_count = succeeded
+    job.failed_count = failed
+    job.status = "COMPLETED" if failed == 0 else "COMPLETED_WITH_ERRORS"
+    job.completed_at = datetime.now(UTC)
+    session.flush()
+    return _production_job_view(session, job)
 
 
 @merchandising_router.post("/products", status_code=status.HTTP_201_CREATED)

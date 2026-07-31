@@ -34,6 +34,11 @@ const product = {
   pricing_quotes: [{ id: "q1", variant_id: "v1", platform: "OZON", currency: "RUB", recommended_price: "699.00", calculation: { evaluated_sale_price: "699", margin_rate: "0.18", minimum_margin_rate: "0.10" }, gate: { passed: true, blockers: [] }, created_at: "2026-07-31T00:00:00Z" }],
   revisions: [{ id: "r1", revision_type: "PRICING_QUOTED", snapshot: {} }],
   readiness: { has_primary_source: true, mapped_platforms: ["OZON"], listing_ready: true },
+  production_summary: {
+    identity: { thumbnail_url: "https://example.test/main.jpg", image_state: "AVAILABLE" as const, source_title: "1688 旅行收纳袋", source_platform: "1688", supplier_name: "测试供应商", variant_summary: "蓝色" },
+    stage: "DRY_RUN" as const, stage_label: "刊登预检", blockers: [], next_action: { code: "RUN_DRY_RUN", label: "运行 Ozon Dry-run" },
+    metrics: { sku_count: 1, source_count: 1, backup_source_count: 0, attribute_completion: 100, latest_margin_rate: "0.18" }, assignee: null,
+  },
 };
 const listingPackage = { id: "pkg1", product_id: "p1", platform: "OZON", status: "FROZEN", validation: { blockers: [] }, payload: { title: "Дорожные сумки", description: "Описание", bullet_points: ["Легкий"], image_urls: ["https://example.test/a.jpg"], variants: [{}], category_id: "170", type_id: "171" }, dependency_snapshot: { product_id: "p1" }, digest: "a".repeat(64), frozen_at: "2026-07-31T00:00:00Z", created_at: "2026-07-31T00:00:00Z", external_write: false as const };
 

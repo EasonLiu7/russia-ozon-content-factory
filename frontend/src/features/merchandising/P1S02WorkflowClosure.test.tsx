@@ -47,6 +47,11 @@ const product = {
   sources: [{ id: "source-1", source_type: "1688", external_id: "1688-1", url: null, supplier_name: "供应商", is_primary: true, purchase_price: "18", currency: "CNY", source_snapshot: {}, priority: 1, catalog_product_id: "catalog-1" }],
   platform_mappings: [], pricing_quotes: [], revisions: [],
   readiness: { has_primary_source: true, mapped_platforms: [], listing_ready: false },
+  production_summary: {
+    identity: { thumbnail_url: null, image_state: "MISSING" as const, source_title: "旅行收纳袋", source_platform: "1688", supplier_name: "供应商", variant_summary: "1 个 SKU" },
+    stage: "MAPPING" as const, stage_label: "类目与属性", blockers: ["PLATFORM_MAPPING_REQUIRED"], next_action: { code: "EDIT_PLATFORM_MAPPING", label: "完善类目与属性" },
+    metrics: { sku_count: 1, source_count: 1, backup_source_count: 0, attribute_completion: 0, latest_margin_rate: null }, assignee: null,
+  },
 };
 
 beforeEach(() => {

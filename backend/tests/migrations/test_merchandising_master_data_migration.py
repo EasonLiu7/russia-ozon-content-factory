@@ -10,7 +10,7 @@ def test_merchandising_migration_is_current_reversible_head() -> None:
     ).read_text(encoding="utf-8")
     assert (
         ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
-        == "0026_merchandising_master_data"
+        == "0027_product_production_jobs"
     )
     for table in (
         "master_products",

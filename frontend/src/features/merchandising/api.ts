@@ -63,6 +63,28 @@ export type MasterProduct = {
     mapped_platforms: string[];
     listing_ready: boolean;
   };
+  production_summary: {
+    identity: {
+      thumbnail_url: string | null;
+      image_state: "AVAILABLE" | "MISSING";
+      source_title: string;
+      source_platform: string | null;
+      supplier_name: string | null;
+      variant_summary: string;
+    };
+    stage: "SOURCE" | "MAPPING" | "CONTENT" | "PRICING" | "REVIEW" | "DRY_RUN";
+    stage_label: string;
+    blockers: string[];
+    next_action: { code: string; label: string };
+    metrics: {
+      sku_count: number;
+      source_count: number;
+      backup_source_count: number;
+      attribute_completion: number;
+      latest_margin_rate: string | null;
+    };
+    assignee: string | null;
+  };
 };
 
 export type ListingPackage = {
@@ -265,4 +287,39 @@ export const runListingDryRun = (packageId: string, storeReference: string) =>
   }>(`/api/v1/merchandising/listing-packages/${packageId}/ozon-dry-run`, {
     method: "POST",
     json: { store_reference: storeReference },
+  });
+
+export type ProductionJobAction =
+  | "ASSIGN_OWNER"
+  | "RECOMMEND_CATEGORY"
+  | "GENERATE_CONTENT"
+  | "RUN_PRICING"
+  | "SUBMIT_REVIEW"
+  | "RUN_DRY_RUN";
+
+export type ProductionJobResult = {
+  id: string;
+  action: ProductionJobAction;
+  status: "COMPLETED" | "COMPLETED_WITH_ERRORS";
+  summary: { total: number; succeeded: number; failed: number };
+  items: Array<{
+    product_id: string;
+    status: "SUCCEEDED" | "FAILED" | "NOT_EXECUTABLE";
+    code: string;
+    message: string;
+    output: Record<string, unknown>;
+  }>;
+  created_at: string;
+  completed_at: string;
+};
+
+export const createProductionJob = (
+  action: ProductionJobAction,
+  productIds: string[],
+  parameters: Record<string, unknown> = {},
+) =>
+  apiClient.request<ProductionJobResult>("/api/v1/merchandising/production/jobs", {
+    method: "POST",
+    headers: { "Idempotency-Key": crypto.randomUUID() },
+    json: { action, product_ids: productIds, parameters },
   });

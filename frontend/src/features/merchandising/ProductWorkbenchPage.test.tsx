@@ -93,6 +93,28 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
         mapped_platforms: ["OZON"],
         listing_ready: true,
       },
+      production_summary: {
+        identity: {
+          thumbnail_url: "https://example.test/main.jpg",
+          image_state: "AVAILABLE",
+          source_title: "1688 旅行收纳袋",
+          source_platform: "1688",
+          supplier_name: "供应商",
+          variant_summary: "蓝色",
+        },
+        stage: "DRY_RUN",
+        stage_label: "刊登预检",
+        blockers: [],
+        next_action: { code: "RUN_DRY_RUN", label: "运行 Ozon Dry-run" },
+        metrics: {
+          sku_count: 1,
+          source_count: 1,
+          backup_source_count: 0,
+          attribute_completion: 100,
+          latest_margin_rate: null,
+        },
+        assignee: null,
+      },
     }],
   });
   const queryClient = new QueryClient({
@@ -112,18 +134,60 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   );
 
   expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
-  expect(screen.getByText("GX-001-BLUE")).toBeInTheDocument();
-  expect(screen.getByText("已冻结待刊登包")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "进入全链路" }));
+  expect(screen.getAllByText(/GX-001 · 1 SKU/).length).toBeGreaterThan(0);
+  expect(screen.getByText("刊登就绪")).toBeInTheDocument();
+  expect(screen.getByText("商品生产进度")).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "1. 主备货源" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "2. Ozon 类目属性" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "3. 利润定价" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "4. 俄语内容与 AI 图片" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "5. 审核、冻结与 dry-run" })).toBeInTheDocument();
-  expect(screen.getByText(/1688 · 供应商/)).toBeInTheDocument();
+  expect(screen.getAllByText(/1688 · 供应商/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "创建标准商品" }));
   expect(screen.getByText("认领真实 1688 快照")).toBeInTheDocument();
   expect(screen.getByText("自有供应链建档")).toBeInTheDocument();
+}, 15_000);
+
+it("以可辨识商品队列和同页作业面板承载日常生产而不是步骤跳转", async () => {
+  vi.mocked(listMasterProducts).mockResolvedValue({
+    total: 1,
+    items: [{
+      id: "p-commercial",
+      product_code: "GX-COMMERCIAL-001",
+      name: "加厚旅行收纳袋",
+      brand: null,
+      default_language: "zh-CN",
+      status: "DRAFT",
+      row_version: 1,
+      variants: [{ id: "v1", sku_code: "GX-COMMERCIAL-001-BLUE", option_values: { 颜色: "蓝色" }, barcode: null, status: "ACTIVE" }],
+      sources: [{ id: "s1", source_type: "1688", external_id: "offer-1", url: null, supplier_name: "义乌收纳用品厂", is_primary: true, purchase_price: "18.50", currency: "CNY", source_snapshot: { differences: [] }, priority: 1 }],
+      platform_mappings: [], pricing_quotes: [], revisions: [],
+      readiness: { has_primary_source: true, mapped_platforms: [], listing_ready: false },
+      production_summary: {
+        identity: { thumbnail_url: "https://example.test/bag.jpg", image_state: "AVAILABLE", source_title: "1688 大容量旅行收纳袋", source_platform: "1688", supplier_name: "义乌收纳用品厂", variant_summary: "蓝色" },
+        stage: "MAPPING", stage_label: "类目与属性", blockers: ["PLATFORM_MAPPING_REQUIRED"], next_action: { code: "EDIT_PLATFORM_MAPPING", label: "完善类目与属性" },
+        metrics: { sku_count: 1, source_count: 1, backup_source_count: 0, attribute_completion: 0, latest_margin_rate: null }, assignee: null,
+      },
+    }],
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/o/guangxu/w/ozon/products/master"]}>
+        <Routes>
+          <Route path="/o/:organizationSlug/w/:businessSpaceSlug/products/master" element={<ProductWorkbenchPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect((await screen.findAllByRole("img", { name: "加厚旅行收纳袋主图" })).length).toBeGreaterThan(0);
+  expect(screen.getAllByText("1688 大容量旅行收纳袋").length).toBeGreaterThan(0);
+  expect(screen.getByRole("tab", { name: "全部商品 1" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "待补属性 1" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "完善类目与属性" })).toBeInTheDocument();
+  expect(screen.getByText("商品生产进度")).toBeInTheDocument();
+  expect(screen.queryByText("P1-S02 商品生产闭环")).not.toBeInTheDocument();
 }, 15_000);
 
 it("商品认领入口直接展示标准化建档语义而不是总工作台标题", async () => {

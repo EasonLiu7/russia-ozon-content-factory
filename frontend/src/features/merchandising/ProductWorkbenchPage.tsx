@@ -34,6 +34,7 @@ import { useState } from "react";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 
+import { CommercialProductWorkbench } from "./CommercialProductWorkbench";
 import {
   claim1688Product,
   createSelfOwnedBatch,
@@ -114,6 +115,64 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
     }
   };
   const intakeFocused = focus === "intake";
+  if (!intakeFocused) {
+    return (
+      <>
+        <CommercialProductWorkbench
+          products={items}
+          loading={products.isLoading}
+          total={products.data?.total ?? 0}
+          onCreate={() => setIntakeOpen(true)}
+          onChanged={async (productId) => {
+            const result = await queryClient.fetchQuery({
+              queryKey: ["merchandising", "master-products"],
+              queryFn: ({ signal }) => listMasterProducts(signal),
+            });
+            return result.items.find((item) => item.id === productId) ?? null;
+          }}
+        />
+        <Modal
+          title="创建标准商品"
+          open={intakeOpen}
+          onCancel={() => setIntakeOpen(false)}
+          onOk={submitIntake}
+          okText="创建"
+          confirmLoading={claim.isPending || selfOwned.isPending}
+          width={620}
+        >
+          <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+            <Segmented<IntakeMode>
+              block
+              value={intakeMode}
+              onChange={setIntakeMode}
+              options={[
+                { label: "认领真实 1688 快照", value: "1688", icon: <ScanSearch size={16} /> },
+                { label: "自有供应链建档", value: "SELF_OWNED", icon: <Factory size={16} /> },
+              ]}
+            />
+            <Form form={form} layout="vertical">
+              {intakeMode === "1688" ? (
+                <>
+                  <Form.Item name="source_product_id" label="1688 来源商品 ID" rules={[{ required: true }]}><Input /></Form.Item>
+                  <Form.Item name="snapshot_id" label="已确认快照 ID" rules={[{ required: true }]}><Input /></Form.Item>
+                </>
+              ) : (
+                <>
+                  <Form.Item name="purchase_price" label="采购价（CNY）" rules={[{ required: true }]}><InputNumber stringMode min="0" style={{ width: "100%" }} /></Form.Item>
+                  <Form.Item name="weight_g" label="实际重量（g）" rules={[{ required: true }]}><InputNumber stringMode min="1" style={{ width: "100%" }} /></Form.Item>
+                  <Form.Item name="supplier_name" label="供应商"><Input /></Form.Item>
+                  <Form.Item name="sku_code" label="首个 SKU 编码" rules={[{ required: true }]}><Input /></Form.Item>
+                </>
+              )}
+              <Form.Item name="product_code" label="标准商品编码" rules={[{ required: true }]}><Input /></Form.Item>
+              <Form.Item name="name" label="标准商品名称" rules={[{ required: true }]}><Input /></Form.Item>
+              <Form.Item name="brand" label="品牌"><Input /></Form.Item>
+            </Form>
+          </Space>
+        </Modal>
+      </>
+    );
+  }
   return (
     <main style={{ padding: "24px clamp(18px, 3vw, 44px)", width: "100%" }}>
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>

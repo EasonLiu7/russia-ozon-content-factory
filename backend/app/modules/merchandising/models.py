@@ -28,6 +28,7 @@ class MasterProduct(Base):
     default_language: Mapped[str] = mapped_column(String(16), default="zh-CN", nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="DRAFT", nullable=False)
     row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    assignee_account_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"))
     created_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
@@ -135,4 +136,43 @@ class ListingReadyPackage(Base):
     digest: Mapped[str] = mapped_column(String(64), nullable=False)
     frozen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ProductProductionJob(Base):
+    __tablename__ = "product_production_jobs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "business_space_id", "idempotency_key", name="uq_product_production_jobs_idempotency"),
+        Index("ix_product_production_jobs_scope_created", "organization_id", "business_space_id", "created_at"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    parameters_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, default=dict, nullable=False)
+    requested_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    succeeded_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    actor_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProductProductionJobItem(Base):
+    __tablename__ = "product_production_job_items"
+    __table_args__ = (
+        UniqueConstraint("job_id", "sequence", name="uq_product_production_job_items_sequence"),
+        Index("ix_product_production_job_items_job", "job_id"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    job_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("product_production_jobs.id"), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    requested_product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    code: Mapped[str] = mapped_column(String(80), nullable=False)
+    message: Mapped[str] = mapped_column(String(500), nullable=False)
+    output_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

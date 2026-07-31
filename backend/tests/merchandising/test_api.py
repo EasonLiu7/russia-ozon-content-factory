@@ -83,6 +83,61 @@ def post(client: TestClient, path: str, payload: dict[str, object]):
     return client.post(path, json=payload, headers={"Origin": ORIGIN})
 
 
+def test_product_list_exposes_commercial_production_summary(client: TestClient) -> None:
+    created = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [
+                {
+                    "product_code": "GX-COMMERCIAL-001",
+                    "name": "商用工作台测试商品",
+                    "purchase_price": "19.90",
+                    "weight_g": "380",
+                    "supplier_name": "光序自有供应商",
+                    "variants": [
+                        {
+                            "sku_code": "GX-COMMERCIAL-001-BLUE",
+                            "option_values": {"颜色": "蓝色", "尺寸": "M"},
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+    assert created.status_code == 201
+
+    response = client.get("/api/v1/merchandising/products")
+
+    assert response.status_code == 200
+    product = response.json()["items"][0]
+    assert product["production_summary"] == {
+        "identity": {
+            "thumbnail_url": None,
+            "image_state": "MISSING",
+            "source_title": "商用工作台测试商品",
+            "source_platform": "SELF_OWNED",
+            "supplier_name": "光序自有供应商",
+            "variant_summary": "蓝色 / M",
+        },
+        "stage": "MAPPING",
+        "stage_label": "类目与属性",
+        "blockers": ["PLATFORM_MAPPING_REQUIRED"],
+        "next_action": {
+            "code": "EDIT_PLATFORM_MAPPING",
+            "label": "完善类目与属性",
+        },
+        "metrics": {
+            "sku_count": 1,
+            "source_count": 1,
+            "backup_source_count": 0,
+            "attribute_completion": 0,
+            "latest_margin_rate": None,
+        },
+        "assignee": None,
+    }
+
+
 def test_complete_product_to_listing_package_workflow(client: TestClient) -> None:
     created = post(
         client,

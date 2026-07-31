@@ -119,3 +119,12 @@ class ListingPackageReview(BaseModel):
 class MerchandisingDryRunCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     store_reference: str = Field(min_length=1, max_length=120)
+
+
+class ProductProductionJobCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(
+        pattern="^(ASSIGN_OWNER|RECOMMEND_CATEGORY|GENERATE_CONTENT|RUN_PRICING|SUBMIT_REVIEW|RUN_DRY_RUN)$"
+    )
+    product_ids: list[UUID] = Field(min_length=1, max_length=500)
+    parameters: dict[str, object] = Field(default_factory=dict)
