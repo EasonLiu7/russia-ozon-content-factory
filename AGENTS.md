@@ -114,6 +114,13 @@ P0-S03 及后续普通里程碑不再单独创建或等待：
 - 双方通过 OpenAPI、错误码、脱敏夹具和短分支协作，不在 VPS 维护第二份源码。
 - 不启用子代理或并行 reviewer，除非用户明确要求。
 
+### 全栈协作者任务真源
+
+- `docs/collaboration/05-全栈协作者开发总任务书.md` 是协作者交接入口，`06-协作者PRD公共实现规范.md` 是所有协作者 PRD 的共同实现约束。
+- `docs/collaboration/workstreams/` 中每份 PRD 对应一个唯一官网入口；没有领取 PRD，不得仅凭导航名称自行扩展业务。
+- `docs/collaboration/collaboration-workstreams.json` 只记录协作交付状态；产品真实实施状态仍以 `frontend/src/app/capabilityCatalog.data.json` 为准，两者不得相互冒充。
+- 协作者可在领取 PRD 内纵向实现页面、API、持久化、权限和测试，但不得自行确认 `CI_PASSED`、`TECH_VERIFIED`、`PRODUCT_ACCEPTED`、`MERGED` 或 `DEPLOYED`。
+
 ## 完成汇报
 
 每个里程碑上线后只报告：
