@@ -199,6 +199,20 @@ def claim_1688_snapshot(
             code="CONFIRMED_1688_SNAPSHOT_NOT_FOUND",
             message="未找到当前组织可认领的已确认 1688 商品快照",
         )
+    existing_source = session.scalar(
+        select(ProductSource).where(
+            ProductSource.organization_id == context.organization_id,
+            ProductSource.business_space_id == context.business_space_id,
+            ProductSource.source_type == "1688",
+            ProductSource.external_id == source_product.supplier_product_id,
+        )
+    )
+    if existing_source is not None:
+        raise ApiError(
+            status_code=409,
+            code="SOURCE_ALREADY_CLAIMED",
+            message="该 1688 货源已被认领为标准商品",
+        )
     observed = _snapshot_skus(session, snapshot.id)
     if not observed:
         raise ApiError(

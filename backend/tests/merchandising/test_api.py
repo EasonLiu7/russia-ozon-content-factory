@@ -324,6 +324,18 @@ def test_p1_s02_real_lifecycle_gates_and_zero_write(
     assert product["sources"][0]["source_snapshot"]["accepted_snapshot_id"] == str(
         snapshot_id
     )
+    duplicate_claim = post(
+        client,
+        "/api/v1/merchandising/products/claim-1688",
+        {
+            "source_product_id": str(source_id),
+            "snapshot_id": str(snapshot_id),
+            "product_code": "GX-REAL-1688-DUPLICATE",
+            "name": "重复认领不应产生 500",
+        },
+    )
+    assert duplicate_claim.status_code == 409
+    assert duplicate_claim.json()["code"] == "SOURCE_ALREADY_CLAIMED"
 
     batch = post(
         client,

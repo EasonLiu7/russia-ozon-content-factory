@@ -42,6 +42,7 @@ def main() -> None:
     require(provider["external_write"] is False, "OZON_WRITE_FLAG_UNSAFE")
 
     product_id = arguments.product_id
+    run_key = f"real-e2e-{product_id}"
     facts = (
         ("product_name", "Дорожная сумка-органайзер", "travel-organizer-bag"),
         ("material", "Полиэстер", "polyester"),
@@ -64,7 +65,7 @@ def main() -> None:
                 "confidence": 1,
                 "high_risk": False,
             },
-            idempotency_key=f"p0-s05-real-e2e-fact-{index}",
+            idempotency_key=f"{run_key}-fact-{index}",
             expected_status=201,
         )
         if fact["status"] == "PENDING":
@@ -81,14 +82,14 @@ def main() -> None:
     fact_package = client.request(
         "POST",
         f"/api/v1/products/{product_id}/fact-packages",
-        idempotency_key="p0-s05-real-e2e-fact-package",
+        idempotency_key=f"{run_key}-fact-package",
         expected_status=201,
     )
     content_draft = client.request(
         "POST",
         f"/api/v1/products/{product_id}/content-drafts",
         {"fact_package_id": fact_package["id"]},
-        idempotency_key="p0-s05-real-e2e-content-draft",
+        idempotency_key=f"{run_key}-content-draft",
         expected_status=201,
     )
     quality = client.request(
@@ -108,7 +109,7 @@ def main() -> None:
     content_package = client.request(
         "POST",
         f"/api/v1/content-drafts/{content_draft['id']}/packages",
-        idempotency_key="p0-s05-real-e2e-content-package",
+        idempotency_key=f"{run_key}-content-package",
         expected_status=201,
     )
 
@@ -127,7 +128,7 @@ def main() -> None:
         "POST",
         f"/api/v1/products/{product_id}/publication-dry-runs",
         target,
-        idempotency_key="p0-s05-real-e2e-ozon-before-image",
+        idempotency_key=f"{run_key}-ozon-before-image",
         expected_status=201,
     )
     require(
@@ -156,7 +157,7 @@ def main() -> None:
             "quality": "medium",
             "output_format": "png",
         },
-        idempotency_key="p0-s05-real-e2e-image-job",
+        idempotency_key=f"{run_key}-image-job",
         expected_status=201,
     )
     if image_job["status"] in {"PLANNED", "QUEUED"}:
@@ -186,7 +187,7 @@ def main() -> None:
     image_package = client.request(
         "POST",
         f"/api/v1/image-assets/{asset['id']}/packages",
-        idempotency_key="p0-s05-real-e2e-image-package",
+        idempotency_key=f"{run_key}-image-package",
         expected_status=201,
     )
 
@@ -195,7 +196,7 @@ def main() -> None:
         "POST",
         f"/api/v1/products/{product_id}/publication-dry-runs",
         target,
-        idempotency_key="p0-s05-real-e2e-ozon-ready",
+        idempotency_key=f"{run_key}-ozon-ready",
         expected_status=201,
     )
     require(final_dry_run["status"] == "READY", "OZON_DRY_RUN_NOT_READY")

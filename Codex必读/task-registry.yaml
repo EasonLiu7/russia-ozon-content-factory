@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 86,
+  "revision": 87,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
   "current_main_task_id": "P1-S02-T06",
@@ -1306,14 +1306,15 @@
       "parent_id": "P1-S02",
       "plan_path": "docs/product/P1-S02-T06-阶段验收缺口修复与真实闭环.md",
       "acceptance_path": "docs/product/P1-S02-T06-阶段验收缺口修复与真实闭环.md",
-      "status": "已实施待验证",
-      "status_updated_at": "2026-07-31T02:12:00Z",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-31T03:01:24Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-31T01:45:00Z", "evidence": "gap-audit:P1-S02 previously exposed only a read-only shell"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-31T01:45:01Z", "evidence": "user:required all P1-S02 end-to-end workflows to be validated"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-31T01:45:02Z", "evidence": "user:explicitly authorized uninterrupted completion while away"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-31T01:45:03Z", "evidence": "branch:codex/p1-s02; Ozon production writes remain disabled"},
-        {"from": "实施中", "to": "已实施待验证", "at": "2026-07-31T02:12:00Z", "evidence": "code:real source claim, source diffs, Ozon attributes, pricing gates, review freeze stale dry-run and full UI"}
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-07-31T02:12:00Z", "evidence": "code:real source claim, source diffs, Ozon attributes, pricing gates, review freeze stale dry-run and full UI"},
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-31T03:01:24Z", "evidence": "tests:1018 backend and 295 frontend; live:real 1688 claim, self-owned, Ozon category contract, pricing, review freeze stale, zero-write dry-run and paid AI image"}
       ]
     }
   ]
