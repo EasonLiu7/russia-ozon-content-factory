@@ -45,7 +45,7 @@ export function CapabilityStatusPage({
         能力地图
       </div>
       <h1>{capability.label}</h1>
-      <span className="gx-status-badge">规划中</span>
+      <span className="gx-status-badge">未实现</span>
       <p>
         <strong>只读 · 当前无业务写入</strong>
       </p>
@@ -63,8 +63,12 @@ export function CapabilityStatusPage({
           <dd>{capability.groupLabel}</dd>
         </div>
         <div>
-          <dt>状态</dt>
-          <dd>规划中</dd>
+          <dt>入口 ID</dt>
+          <dd>{capability.id}</dd>
+        </div>
+        <div>
+          <dt>真实实施状态</dt>
+          <dd>未实现 · 当前只有产品定义，不具备业务能力</dd>
         </div>
         <div>
           <dt>业务定位</dt>
@@ -77,9 +81,25 @@ export function CapabilityStatusPage({
           </dd>
         </div>
         <div>
-          <dt>输入业务对象</dt>
+          <dt>核心业务对象</dt>
+          <dd>{capability.primaryBusinessObject}</dd>
+        </div>
+        <div>
+          <dt>全部业务对象</dt>
           <dd>
             <StringList values={capability.businessObjects} />
+          </dd>
+        </div>
+        <div>
+          <dt>页面必须具备的结构</dt>
+          <dd>
+            <StringList values={capability.pageStructure} />
+          </dd>
+        </div>
+        <div>
+          <dt>升级为“已实现”的完成标准</dt>
+          <dd>
+            <StringList values={capability.completionCriteria} />
           </dd>
         </div>
         <div>

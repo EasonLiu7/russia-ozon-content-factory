@@ -67,7 +67,13 @@ describe("光序 ERP 能力目录", () => {
           capability.futureCapabilities.length > 0 &&
           capability.targetStage.length > 0 &&
           capability.availableFoundation.length > 0 &&
-          capability.missingCapabilities.length > 0,
+          capability.missingCapabilities.length > 0 &&
+          capability.primaryBusinessObject.length > 0 &&
+          capability.pageStructure.length === 4 &&
+          capability.completionCriteria.length >= 6 &&
+          ["IMPLEMENTED", "PARTIAL", "NOT_IMPLEMENTED"].includes(
+            capability.implementationStatus,
+          ),
       ),
     ).toBe(true);
     expect(
@@ -111,6 +117,14 @@ describe("光序 ERP 能力目录", () => {
       route: "/workspace/capabilities/not-imports",
     };
     expect(() => parseCapabilityCatalog(wrongRoute)).toThrow(/AVAILABLE/);
+
+    const fakeImplemented = structuredClone(ERP_PRODUCT_MODEL) as unknown as { entries: CapabilityCatalogEntry[] };
+    const plannedIndex = fakeImplemented.entries.findIndex(({ status }) => status === "PLANNED");
+    fakeImplemented.entries[plannedIndex] = {
+      ...fakeImplemented.entries[plannedIndex],
+      implementationStatus: "IMPLEMENTED",
+    };
+    expect(() => parseCapabilityCatalog(fakeImplemented)).toThrow(/IMPLEMENTED/);
   });
 
   it("使状态和路由反映真实可达性", () => {
@@ -124,9 +138,9 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(43);
+    expect(available).toHaveLength(38);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(118);
+    expect(planned).toHaveLength(123);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -134,10 +148,8 @@ describe("光序 ERP 能力目录", () => {
       { id: "workbench-007", route: "/dashboard" },
       { id: "workbench-008", route: "/dashboard" },
       { id: "source-hub-016", route: "/sourcing/intake" },
-      { id: "source-hub-017", route: "/sourcing/rules" },
       { id: "source-hub-020", route: "/sourcing/adapter" },
       { id: "source-hub-021", route: "/sourcing/rules" },
-      { id: "source-hub-022", route: "/sourcing/rules" },
       { id: "source-collection-tasks", route: "/sourcing/tasks" },
       { id: "owned-product-import", route: "/imports" },
       { id: "product-hub-032", route: "/products/master" },
@@ -147,10 +159,7 @@ describe("光序 ERP 能力目录", () => {
       { id: "product-hub-040", route: "/products/quality" },
       { id: "content-ai-042", route: "/content/drafts" },
       { id: "content-ai-044", route: "/content/images" },
-      { id: "content-ai-047", route: "/content/drafts" },
       { id: "content-ai-048", route: "/content/review" },
-      { id: "content-ai-050", route: "/content/review" },
-      { id: "content-ai-051", route: "/content/review" },
       { id: "pricing-profit-059", route: "/pricing/simulator" },
       { id: "pricing-profit-060", route: "/pricing/gates" },
       {
@@ -248,7 +257,7 @@ describe("光序 ERP 能力目录", () => {
   });
 
   it("从完整产品模型派生岗位、履约、边界与全部纠偏", () => {
-    expect(ERP_PRODUCT_MODEL.schemaVersion).toBe("1.0");
+    expect(ERP_PRODUCT_MODEL.schemaVersion).toBe("2.0");
     expect(ERP_PRODUCT_MODEL.roles).toHaveLength(14);
     expect(ERP_PRODUCT_MODEL.businessFlow).toHaveLength(11);
     expect(ERP_PRODUCT_MODEL.fulfillmentModes).toHaveLength(3);
@@ -316,6 +325,30 @@ describe("光序 ERP 能力目录", () => {
     const terminals = CAPABILITY_CATALOG.filter(({ label }) => label === "执行终端");
     expect(terminals).toHaveLength(2);
     expect(new Set(terminals.map(({ id }) => id)).size).toBe(2);
+  });
+
+  it("把路由可达性与真实实施状态分离并保守清除虚假完成", () => {
+    const directlyReachable = CAPABILITY_CATALOG.filter(
+      ({ status }) => status === "AVAILABLE",
+    );
+    const contextReachable = CAPABILITY_CATALOG.filter(
+      ({ status }) => status === "CONTEXTUAL",
+    );
+    const unimplemented = CAPABILITY_CATALOG.filter(
+      ({ implementationStatus }) => implementationStatus === "NOT_IMPLEMENTED",
+    );
+
+    expect(
+      [...directlyReachable, ...contextReachable].every(
+        ({ implementationStatus }) => implementationStatus === "PARTIAL",
+      ),
+    ).toBe(true);
+    expect(unimplemented).toHaveLength(123);
+    expect(
+      CAPABILITY_CATALOG.filter(
+        ({ implementationStatus }) => implementationStatus === "IMPLEMENTED",
+      ),
+    ).toHaveLength(0);
   });
 
   it("P1-S02 已实现能力必须从官网正式入口到达而不是继续显示规划中", () => {

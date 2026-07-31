@@ -18,6 +18,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
+import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 import { ApiError } from "@/shared/api/errors";
 
 import { createSourceIntakeTask, listSourceIntakeTasks } from "./api";
@@ -42,7 +43,21 @@ const itemStatus = {
   FAILED: "无法识别",
 } as const;
 
+type SourceWorkspaceMode = "INTAKE" | "TASKS" | "ADAPTER";
+
 export function SourceIntakePage() {
+  return <SourceWorkspace mode="INTAKE" />;
+}
+
+export function SourceTaskPage() {
+  return <SourceWorkspace mode="TASKS" />;
+}
+
+export function SourceAdapterPage() {
+  return <SourceWorkspace mode="ADAPTER" />;
+}
+
+function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
   const client = useQueryClient();
   const [rawLinks, setRawLinks] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -116,11 +131,20 @@ export function SourceIntakePage() {
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
         <div>
           <Text type="secondary">选品与货源 / 货源中心</Text>
-          <Title level={2} style={{ margin: "6px 0" }}>货源采集</Title>
+          <Title level={2} style={{ margin: "6px 0" }}>
+            {mode === "INTAKE" ? "单个 / 多链接采集" : mode === "TASKS" ? "采集任务" : "插件与来源链接导入"}
+          </Title>
           <Paragraph type="secondary">
-            手动提交单个、多个或批量 1688 商品链接，形成可追踪的采集任务。
+            {mode === "INTAKE"
+              ? "手动提交单个、多个或批量 1688 商品链接，先形成来源候选与可追踪快照，不直接覆盖标准商品。"
+              : mode === "TASKS"
+                ? "按任务查看采集、去重、接纳和失败结果；每条来源链接都保留处理状态与快照去向。"
+                : "把用户电脑上的授权采集器作为执行终端交接任务；云端不接收 Cookie、浏览器 Profile 或登录会话。"}
           </Paragraph>
         </div>
+        <CapabilityImplementationNotice
+          capabilityId={mode === "INTAKE" ? "source-hub-016" : mode === "TASKS" ? "source-collection-tasks" : "source-hub-020"}
+        />
         <Alert
           showIcon
           type="info"
@@ -128,7 +152,7 @@ export function SourceIntakePage() {
           description="登录态、验证码和平台风控由用户电脑上的授权采集器处理；Cookie、浏览器 Profile、Token 与原始会话不会上传到云端。"
         />
         {feedback ? <Alert closable showIcon message={feedback} onClose={() => setFeedback(null)} /> : null}
-        <Card title="创建链接采集任务">
+        {mode === "INTAKE" ? <Card title="创建链接采集任务">
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
             <Input.TextArea
               aria-label="1688 商品链接"
@@ -153,13 +177,37 @@ export function SourceIntakePage() {
               <Link to="../imports">管理自有供应链商品导入</Link>
             </Space>
           </Space>
-        </Card>
+        </Card> : null}
         <Row gutter={16}>
           <Col xs={24} md={8}><Card><Statistic title="采集任务" value={tasks.length} /></Card></Col>
           <Col xs={24} md={8}><Card><Statistic title="等待采集" value={tasks.filter((x) => x.status === "WAITING_EXECUTOR").length} /></Card></Col>
           <Col xs={24} md={8}><Card><Statistic title="已接纳快照" value={tasks.reduce((sum, x) => sum + x.accepted_count, 0)} /></Card></Col>
         </Row>
-        <Card title="采集任务中心">
+        {mode === "ADAPTER" ? (
+          <Card title="执行终端交接状态">
+            <Alert
+              showIcon
+              type="warning"
+              message="当前为部分实现"
+              description="任务交接与结果接纳已具备；执行终端注册、心跳、版本、授权范围、限速和人工接管控制台尚未完成，因此不会显示为已实现。"
+            />
+            <Table
+              style={{ marginTop: 16 }}
+              rowKey="id"
+              loading={query.isLoading}
+              dataSource={tasks.filter((task) => task.status === "WAITING_EXECUTOR" || task.mode === "ADAPTER")}
+              pagination={{ pageSize: 20 }}
+              columns={[
+                { title: "待交接任务", dataIndex: "id", render: (value: string) => value.slice(0, 8) },
+                { title: "任务模式", dataIndex: "mode", render: (value) => value === "ADAPTER" ? "本地采集器" : "链接采集" },
+                { title: "来源链接", dataIndex: "total_count" },
+                { title: "当前状态", dataIndex: "status", render: (value: SourceIntakeTask["status"]) => <Tag color={taskStatus[value].color}>{taskStatus[value].label}</Tag> },
+                { title: "执行终端", render: () => <Tag color="warning">等待终端注册能力</Tag> },
+              ]}
+            />
+          </Card>
+        ) : null}
+        {mode === "TASKS" ? <Card title="采集任务中心">
           {query.isError ? <Alert type="error" showIcon message={safeError(query.error)} /> : null}
           {!query.isLoading && tasks.length === 0 ? (
             <Empty description="还没有货源采集任务" />
@@ -177,7 +225,12 @@ export function SourceIntakePage() {
               }}
             />
           )}
-        </Card>
+        </Card> : null}
+        {mode === "INTAKE" ? (
+          <Card title="最近创建的采集任务" extra={<Link to="../tasks">查看全部任务</Link>}>
+            <Table columns={columns} dataSource={tasks.slice(0, 5)} loading={query.isLoading} pagination={false} rowKey="id" />
+          </Card>
+        ) : null}
       </Space>
     </main>
   );

@@ -16,6 +16,7 @@ import {
 } from "antd";
 import { useState } from "react";
 
+import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 import { ApiError } from "@/shared/api/errors";
 import {
   freezeContentDraft,
@@ -87,6 +88,7 @@ export function ContentReviewPage() {
             质量门禁先检查事实阻塞、必填内容和高风险声明，再由运营人员明确批准或驳回。
           </Paragraph>
         </div>
+        <CapabilityImplementationNotice capabilityId="content-ai-048" />
         <Alert
           showIcon
           type="info"

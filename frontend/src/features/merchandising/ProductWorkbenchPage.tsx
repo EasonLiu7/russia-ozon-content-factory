@@ -32,6 +32,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
+
 import {
   claim1688Product,
   createSelfOwnedBatch,
@@ -130,6 +132,8 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
             {intakeFocused ? "认领或创建商品" : "创建标准商品"}
           </Button>
         </Flex>
+
+        <CapabilityImplementationNotice capabilityId={intakeFocused ? "product-hub-033" : "product-hub-032"} />
 
         {intakeFocused ? (
           <Alert

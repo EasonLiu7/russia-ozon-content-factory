@@ -17,6 +17,7 @@ import {
 } from "antd";
 import { useEffect, useState } from "react";
 
+import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 import {
   createImageBatch,
   freezeImageAsset,
@@ -132,6 +133,7 @@ export function ImageStudioPage() {
             从冻结内容包创建可计价任务，完成生成、自动质检、人工审核与不可变版本冻结。
           </Typography.Paragraph>
         </div>
+        <CapabilityImplementationNotice capabilityId="content-ai-044" />
         <Alert
           showIcon
           type={provider.data?.external_calls_allowed ? "success" : "warning"}

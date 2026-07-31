@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, Descriptions, Empty, Form, Input, List, Space, Tag, Typography } from "antd";
 import { useEffect, useState } from "react";
 
+import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 import { ApiError } from "@/shared/api/errors";
 import { generateContentDraft, listContentDrafts } from "./api";
 
@@ -44,6 +45,7 @@ export function ContentStudioPage() {
           <Title level={2} style={{ margin: "6px 0" }}>俄语内容工作台</Title>
           <Paragraph type="secondary">基于已确认并冻结的商品事实生成可追溯草稿，不从模型猜测缺失事实。</Paragraph>
         </div>
+        <CapabilityImplementationNotice capabilityId="content-ai-042" />
         <Alert
           showIcon
           type="warning"

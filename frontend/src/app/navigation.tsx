@@ -46,11 +46,32 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import {
-  CAPABILITY_CATALOG,
-  type CapabilityCatalogEntry,
-  type CapabilityStatus,
+import type {
+  CapabilityImplementationStatus,
+  CapabilityStatus,
 } from "./capabilityCatalog";
+import rawNavigation from "./capabilityNavigation.data.json";
+
+type NavigationCatalogEntry = {
+  id: string;
+  containerId: string;
+  containerLabel: string;
+  domainId: string;
+  domainLabel: string;
+  groupId: string;
+  groupLabel: string;
+  label: string;
+  status: CapabilityStatus;
+  implementationStatus: CapabilityImplementationStatus;
+  primaryBusinessObject: string;
+  route: string | null;
+  targetStage: string;
+};
+
+const NAVIGATION_CATALOG = rawNavigation.entries as NavigationCatalogEntry[];
+export const NAVIGATION_CONTAINERS = rawNavigation.containers;
+export const NAVIGATION_DOMAINS = rawNavigation.domains;
+export const NAVIGATION_CAPABILITIES = NAVIGATION_CATALOG;
 
 export type NavigationAvailability = CapabilityStatus;
 
@@ -65,6 +86,7 @@ export type NavigationItem = {
   label: string;
   icon: LucideIcon;
   availability: NavigationAvailability;
+  implementationStatus: CapabilityImplementationStatus;
   route?: string;
   requiredCapabilities: readonly string[];
   futureStage: string;
@@ -185,8 +207,8 @@ const FALLBACK_ENTRY_ICONS: readonly LucideIcon[] = [
   Wrench,
 ];
 
-function iconForEntry(entry: CapabilityCatalogEntry): LucideIcon {
-  const catalogIndex = CAPABILITY_CATALOG.findIndex(
+function iconForEntry(entry: NavigationCatalogEntry): LucideIcon {
+  const catalogIndex = NAVIGATION_CATALOG.findIndex(
     (candidate) => candidate.id === entry.id,
   );
   const semanticRule = ENTRY_ICON_RULES.find(({ pattern }) =>
@@ -267,7 +289,7 @@ const NAVIGATION_ACCESS: Readonly<
   },
 };
 
-function catalogRoute(entry: CapabilityCatalogEntry): string | undefined {
+function catalogRoute(entry: NavigationCatalogEntry): string | undefined {
   if (entry.status === "AVAILABLE" && entry.route) {
     return `/workspace${entry.route}`;
   }
@@ -277,7 +299,7 @@ function catalogRoute(entry: CapabilityCatalogEntry): string | undefined {
   return undefined;
 }
 
-function toNavigationItem(entry: CapabilityCatalogEntry): NavigationItem {
+function toNavigationItem(entry: NavigationCatalogEntry): NavigationItem {
   const access = NAVIGATION_ACCESS[entry.id] ?? {
     requiredCapabilities: [],
   };
@@ -292,6 +314,7 @@ function toNavigationItem(entry: CapabilityCatalogEntry): NavigationItem {
     label: entry.label,
     icon: iconForEntry(entry),
     availability: entry.status,
+    implementationStatus: entry.implementationStatus,
     route: catalogRoute(entry),
     requiredCapabilities: access.requiredCapabilities,
     futureStage: entry.targetStage,
@@ -301,7 +324,7 @@ function toNavigationItem(entry: CapabilityCatalogEntry): NavigationItem {
 
 export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   ...new Map(
-    CAPABILITY_CATALOG.map((entry) => [
+    NAVIGATION_CATALOG.map((entry) => [
       entry.groupId,
       {
         id: entry.groupId,
@@ -310,7 +333,7 @@ export const ERP_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         containerLabel: entry.containerLabel,
         domainId: entry.domainId,
         domainLabel: entry.domainLabel,
-        items: CAPABILITY_CATALOG.filter(
+        items: NAVIGATION_CATALOG.filter(
           (candidate) => candidate.groupId === entry.groupId,
         ).map(toNavigationItem),
       },

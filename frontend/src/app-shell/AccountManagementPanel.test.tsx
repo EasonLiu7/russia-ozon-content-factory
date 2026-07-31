@@ -15,8 +15,8 @@ const sections: readonly AccountManagementSection[] = [
       {
         id: "account-profile",
         label: "个人资料",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
     ],
   },
@@ -28,8 +28,8 @@ const sections: readonly AccountManagementSection[] = [
         id: "system-ecosystem-142",
         label: "成员与邀请",
         route: "/o/acme/w/global/settings/organization",
-        state: "AVAILABLE",
-        stateLabel: "已上线",
+        state: "PARTIAL",
+        stateLabel: "部分实现",
       },
       {
         id: "system-ecosystem-143",
@@ -47,8 +47,8 @@ const sections: readonly AccountManagementSection[] = [
         id: "system-ecosystem-150",
         label: "账单与发票",
         route: "/o/acme/w/global/capabilities/system-ecosystem-150",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
     ],
   },
@@ -85,7 +85,7 @@ describe("AccountManagementPanel", () => {
     expect(
       within(panel).getByRole("heading", { name: "订阅与资源" }),
     ).toBeVisible();
-    expect(within(panel).getAllByText("规划")).toHaveLength(2);
+    expect(within(panel).getAllByText("未实现")).toHaveLength(2);
     expect(within(panel).getByText("无权限")).toBeVisible();
     expect(
       within(panel).getByRole("button", { name: "角色与权限，无权限" }),

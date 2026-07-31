@@ -15,8 +15,8 @@ const sections: readonly AccountManagementSection[] = [
       {
         id: "account-profile",
         label: "个人资料",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
     ],
   },

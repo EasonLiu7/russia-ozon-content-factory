@@ -15,7 +15,6 @@ import { logout } from "@/features/auth/api";
 import type { AuthenticatedUser } from "@/features/auth/types";
 import { PublicContentPage } from "@/features/public-site/PublicContentPage";
 import { PublicHomePage } from "@/features/public-site/PublicHomePage";
-import { CapabilityStatusPage } from "@/app-shell/CapabilityStatusPage";
 import { RequireOpsAccess } from "@/features/ops/RequireOpsAccess";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { readAppChannel } from "@/shared/buildInfo";
@@ -87,6 +86,21 @@ const FactWorkbenchPage = lazy(async () => {
 const SourceIntakePage = lazy(async () => {
   const module = await import("@/features/sourcing/SourceIntakePage");
   return { default: module.SourceIntakePage };
+});
+
+const CapabilityStatusPage = lazy(async () => {
+  const module = await import("@/app-shell/CapabilityStatusPage");
+  return { default: module.CapabilityStatusPage };
+});
+
+const SourceTaskPage = lazy(async () => {
+  const module = await import("@/features/sourcing/SourceIntakePage");
+  return { default: module.SourceTaskPage };
+});
+
+const SourceAdapterPage = lazy(async () => {
+  const module = await import("@/features/sourcing/SourceIntakePage");
+  return { default: module.SourceAdapterPage };
 });
 
 const SourceRulesPage = lazy(async () => {
@@ -405,19 +419,31 @@ function ErpRouteTree() {
                 </LazyRoute>
               }
             />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="source-collection-tasks" />
+            }
+          >
             <Route
               path="sourcing/tasks"
               element={
                 <LazyRoute label="正在加载采集任务…">
-                  <SourceIntakePage />
+                  <SourceTaskPage />
                 </LazyRoute>
               }
             />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="source-hub-020" />
+            }
+          >
             <Route
               path="sourcing/adapter"
               element={
                 <LazyRoute label="正在加载采集器交接…">
-                  <SourceIntakePage />
+                  <SourceAdapterPage />
                 </LazyRoute>
               }
             />
@@ -661,7 +687,7 @@ function ErpRouteTree() {
 
 function CapabilityStatusRoute() {
   const { capabilityId = "" } = useParams();
-  return <CapabilityStatusPage capabilityId={capabilityId} />;
+  return <LazyRoute label="正在加载能力定义…"><CapabilityStatusPage capabilityId={capabilityId} /></LazyRoute>;
 }
 
 function LegacyProductSkusRedirect() {

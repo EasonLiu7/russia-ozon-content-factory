@@ -11,11 +11,9 @@ import {
 } from "lucide-react";
 
 import {
-  CAPABILITY_CATALOG,
-  ERP_CONTAINERS,
-} from "@/app/capabilityCatalog";
-import {
   ERP_NAVIGATION_GROUPS,
+  NAVIGATION_CAPABILITIES,
+  NAVIGATION_CONTAINERS,
   getNavigationItemById,
   type NavigationGroup,
 } from "@/app/navigation";
@@ -44,7 +42,7 @@ const CONTAINER_ICONS: Readonly<Record<string, LucideIcon>> = {
 };
 
 export const DOMAIN_NAVIGATION: readonly DomainNavigationItem[] =
-  ERP_CONTAINERS.map((container) => ({
+  NAVIGATION_CONTAINERS.map((container) => ({
     groups: ERP_NAVIGATION_GROUPS.filter(
       (group) => group.containerId === container.id,
     ).map((group) => group.id),
@@ -87,7 +85,7 @@ export function domainForPath(pathname: string): DomainNavigationItem {
     return findDomain("system-ecosystem");
   }
 
-  const routedCapability = CAPABILITY_CATALOG.find(
+  const routedCapability = NAVIGATION_CAPABILITIES.find(
     (entry) =>
       entry.route !== undefined &&
       workspacePath === `/workspace${entry.route}`,

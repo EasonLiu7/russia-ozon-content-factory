@@ -20,7 +20,8 @@ describe("CapabilityStatusPage", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getAllByText("规划中")).toHaveLength(2);
+    expect(screen.getByText("未实现")).toBeInTheDocument();
+    expect(screen.getByText(/当前只有产品定义，不具备业务能力/)).toBeInTheDocument();
     expect(screen.getByText("只读 · 当前无业务写入")).toBeInTheDocument();
     expect(screen.getByText("订单与客服")).toBeInTheDocument();
     expect(screen.getAllByText("订单与售后")).toHaveLength(2);
@@ -28,7 +29,10 @@ describe("CapabilityStatusPage", () => {
     for (const label of [
       "业务定位",
       "适用岗位",
-      "输入业务对象",
+      "核心业务对象",
+      "全部业务对象",
+      "页面必须具备的结构",
+      "升级为“已实现”的完成标准",
       "功能上线后能够完成",
       "上游",
       "输出去向 / 业务对象",
@@ -72,7 +76,7 @@ describe("CapabilityStatusPage", () => {
       screen.getByRole("heading", { name: "能力未登记或不可作为规划页" }),
     ).toBeInTheDocument();
     expect(screen.getByText("只读 · 当前无业务写入")).toBeInTheDocument();
-    expect(screen.queryByText("规划中")).not.toBeInTheDocument();
+    expect(screen.queryByText("未实现")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
   });

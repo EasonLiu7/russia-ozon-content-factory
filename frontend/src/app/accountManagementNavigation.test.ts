@@ -21,8 +21,8 @@ describe("resolveAccountManagementSections", () => {
     ).toMatchObject({
       label: "成员与邀请",
       route: "/o/acme/w/global/settings/organization",
-      state: "AVAILABLE",
-      stateLabel: "已上线",
+      state: "PARTIAL",
+      stateLabel: "部分实现",
     });
     expect(
       sections
@@ -31,8 +31,8 @@ describe("resolveAccountManagementSections", () => {
     ).toMatchObject({
       label: "账单与发票",
       route: "/o/acme/w/global/capabilities/system-ecosystem-150",
-      state: "PLANNED",
-      stateLabel: "规划",
+      state: "NOT_IMPLEMENTED",
+      stateLabel: "未实现",
     });
   });
 
@@ -61,20 +61,20 @@ describe("resolveAccountManagementSections", () => {
       {
         id: "account-profile",
         label: "个人资料",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
       {
         id: "account-security",
         label: "账号安全",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
       {
         id: "account-notifications",
         label: "通知偏好",
-        state: "PLANNED",
-        stateLabel: "规划",
+        state: "NOT_IMPLEMENTED",
+        stateLabel: "未实现",
       },
     ]);
   });

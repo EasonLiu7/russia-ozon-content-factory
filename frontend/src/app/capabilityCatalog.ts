@@ -1,9 +1,10 @@
 import rawModel from "./capabilityCatalog.data.json";
 
 export type CapabilityStatus = "AVAILABLE" | "CONTEXTUAL" | "PLANNED";
+export type CapabilityImplementationStatus = "IMPLEMENTED" | "PARTIAL" | "NOT_IMPLEMENTED";
 export type ErpContainer = { id: string; label: string };
 export type ErpDomain = { id: string; label: string; containerId: string };
-export type CapabilityCatalogEntry = { id: string; containerId: string; containerLabel: string; domainId: string; domainLabel: string; groupId: string; groupLabel: string; label: string; status: CapabilityStatus; route: string | null; positioning: string; roles: readonly string[]; businessObjects: readonly string[]; futureCapabilities: readonly string[]; upstream: readonly string[]; downstream: readonly string[]; targetStage: string; availableFoundation: readonly string[]; missingCapabilities: readonly string[] };
+export type CapabilityCatalogEntry = { id: string; containerId: string; containerLabel: string; domainId: string; domainLabel: string; groupId: string; groupLabel: string; label: string; status: CapabilityStatus; implementationStatus: CapabilityImplementationStatus; route: string | null; positioning: string; roles: readonly string[]; businessObjects: readonly string[]; primaryBusinessObject: string; pageStructure: readonly string[]; completionCriteria: readonly string[]; futureCapabilities: readonly string[]; upstream: readonly string[]; downstream: readonly string[]; targetStage: string; availableFoundation: readonly string[]; missingCapabilities: readonly string[] };
 export type Correction = { current: string; recommended: string; reason: string };
 export type ProductBoundaryPolicy = { crossSurfaceIsolation: string; internalStaffDefaultAccess: string; supportAccess: string };
 export type ErpProductModel = { schemaVersion: string; containers: readonly ErpContainer[]; domains: readonly ErpDomain[]; roles: readonly string[]; businessFlow: readonly string[]; fulfillmentModes: readonly string[]; productBoundaries: readonly string[]; boundaryPolicy: ProductBoundaryPolicy; corrections: readonly Correction[]; entries: readonly CapabilityCatalogEntry[] };
@@ -21,15 +22,10 @@ const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "source-hub-016": "/sourcing/intake",
   "source-hub-020": "/sourcing/adapter",
   "source-collection-tasks": "/sourcing/tasks",
-  "source-hub-017": "/sourcing/rules",
   "source-hub-021": "/sourcing/rules",
-  "source-hub-022": "/sourcing/rules",
   "content-ai-042": "/content/drafts",
   "content-ai-044": "/content/images",
-  "content-ai-047": "/content/drafts",
   "content-ai-048": "/content/review",
-  "content-ai-050": "/content/review",
-  "content-ai-051": "/content/review",
   "pricing-profit-059": "/pricing/simulator",
   "pricing-profit-060": "/pricing/gates",
   "listing-online-products-061": "/publication/readiness",
@@ -77,7 +73,7 @@ const parseBoundaryPolicy = (value: unknown): ProductBoundaryPolicy => {
 export function parseCapabilityCatalog(value: unknown): ErpProductModel {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("能力目录必须是产品模型对象");
   const model = value as Record<string, unknown>;
-  if (model.schemaVersion !== "1.0") throw new Error("schemaVersion 非法");
+  if (model.schemaVersion !== "2.0") throw new Error("schemaVersion 非法");
   for (const field of ["containers", "domains", "roles", "businessFlow", "fulfillmentModes", "productBoundaries", "boundaryPolicy", "corrections", "entries"]) if (!(field in model)) throw new Error(`缺少 ${field}`);
   exactNonEmpty(model.roles, "roles", 14);
   exactNonEmpty(model.businessFlow, "businessFlow", 11);
@@ -89,13 +85,19 @@ export function parseCapabilityCatalog(value: unknown): ErpProductModel {
   if (new Set(containers.map(({ id }) => id)).size !== 9 || new Set(domains.map(({ id }) => id)).size !== 16) throw new Error("容器或领域 ID 必须唯一");
   const expected = [10,20,21,22,12,28,11,16,24], ids = new Set<string>(), groups = new Set<string>(), counts = new Map<string, number>();
   for (const entry of entries) {
-    for (const field of ["id","containerId","containerLabel","domainId","domainLabel","groupId","groupLabel","label","positioning","targetStage"]) if (typeof entry[field as keyof CapabilityCatalogEntry] !== "string" || !(entry[field as keyof CapabilityCatalogEntry] as string).trim()) throw new Error(`字段 ${field} 非法`);
+    for (const field of ["id","containerId","containerLabel","domainId","domainLabel","groupId","groupLabel","label","positioning","targetStage","primaryBusinessObject"]) if (typeof entry[field as keyof CapabilityCatalogEntry] !== "string" || !(entry[field as keyof CapabilityCatalogEntry] as string).trim()) throw new Error(`字段 ${field} 非法`);
     for (const field of ["roles","businessObjects","futureCapabilities","upstream","downstream","availableFoundation","missingCapabilities"] as const) nonEmpty(entry[field], field);
+    exactNonEmpty(entry.pageStructure, "pageStructure", 4);
+    nonEmpty(entry.completionCriteria, "completionCriteria");
+    if (entry.completionCriteria.length < 6) throw new Error("completionCriteria 至少包含 6 项");
+    if (!entry.businessObjects.includes(entry.primaryBusinessObject)) throw new Error("primaryBusinessObject 必须属于 businessObjects");
     if (ids.has(entry.id)) throw new Error("ID 必须唯一"); ids.add(entry.id);
     if (/^终局能力 \d+$/.test(entry.label) || entry.roles.includes("对应业务岗位") || entry.businessObjects.includes("对应业务对象")) throw new Error("禁止占位数据");
     const container = containers.find(({ id }) => id === entry.containerId), domain = domains.find(({ id }) => id === entry.domainId);
     if (!container || !domain || domain.containerId !== container.id || container.label !== entry.containerLabel || domain.label !== entry.domainLabel) throw new Error("容器或领域归属不一致");
     if (!["AVAILABLE","CONTEXTUAL","PLANNED"].includes(entry.status)) throw new Error("status 非法");
+    if (!["IMPLEMENTED","PARTIAL","NOT_IMPLEMENTED"].includes(entry.implementationStatus)) throw new Error("implementationStatus 非法");
+    if (entry.implementationStatus === "IMPLEMENTED" && entry.status === "PLANNED") throw new Error("未提供真实入口的能力不得标记 IMPLEMENTED");
     if (entry.status === "AVAILABLE" && AVAILABLE_ROUTE_CONTRACT[entry.id] !== entry.route) throw new Error("AVAILABLE 路由非法");
     if (entry.status === "CONTEXTUAL" && entry.route !== null) throw new Error("CONTEXTUAL 路由非法");
     if (entry.status === "PLANNED" && (typeof entry.route !== "string" || !entry.route.startsWith("/workspace/capabilities/"))) throw new Error("PLANNED 路由非法");

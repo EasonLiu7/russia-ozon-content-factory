@@ -1371,11 +1371,11 @@
     font-weight: 700;
   }
 
-  .gx-account-management__entry small[data-state="AVAILABLE"] {
+  .gx-account-management__entry small[data-state="PARTIAL"] {
     color: #16876f;
   }
 
-  .gx-account-management__entry small[data-state="PLANNED"] {
+  .gx-account-management__entry small[data-state="NOT_IMPLEMENTED"] {
     color: var(--gx-accent-secondary);
   }
 

@@ -27,9 +27,9 @@ import { cn } from "@/shared/lib/cn";
 import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
 import { resolveAccountManagementSections } from "./accountManagementNavigation";
-import { ERP_DOMAINS } from "./capabilityCatalog";
 import {
   filterOperationalNavigationGroups,
+  NAVIGATION_DOMAINS,
   resolveNavigationItems,
 } from "./navigation";
 import { APP_THEME } from "./theme";
@@ -94,7 +94,7 @@ export function AppShell({
   );
   const navigationDomains = useMemo(
     () =>
-      ERP_DOMAINS.filter(
+      NAVIGATION_DOMAINS.filter(
         (domain) => domain.containerId === activeDomain.id,
       ).map((domain) => ({
         ...domain,
@@ -222,12 +222,13 @@ export function AppShell({
                                   <span className="gx-nav-item__label">
                                     {navigationItem.label}
                                   </span>
-                                  {navigationItem.availability !==
-                                  "AVAILABLE" ? (
+                                  {navigationItem.implementationStatus !==
+                                  "IMPLEMENTED" ? (
                                     <span className="gx-nav-item__status">
-                                      {navigationItem.availability === "PLANNED"
-                                        ? "规划"
-                                        : "上下文"}
+                                      {navigationItem.implementationStatus ===
+                                      "NOT_IMPLEMENTED"
+                                        ? "未实现"
+                                        : "部分实现"}
                                     </span>
                                   ) : null}
                                 </NavLink>

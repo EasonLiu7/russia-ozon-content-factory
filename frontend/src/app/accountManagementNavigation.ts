@@ -4,8 +4,8 @@ import {
 } from "./navigation";
 
 export type AccountManagementEntryState =
-  | "AVAILABLE"
-  | "PLANNED"
+  | "PARTIAL"
+  | "NOT_IMPLEMENTED"
   | "UNAVAILABLE";
 
 export type AccountManagementEntry = {
@@ -13,7 +13,7 @@ export type AccountManagementEntry = {
   label: string;
   route?: string;
   state: AccountManagementEntryState;
-  stateLabel: "已上线" | "规划" | "无权限";
+  stateLabel: "部分实现" | "未实现" | "无权限";
 };
 
 export type AccountManagementSection = {
@@ -46,20 +46,20 @@ const ACCOUNT_ENTRIES: readonly AccountManagementEntry[] = [
   {
     id: "account-profile",
     label: "个人资料",
-    state: "PLANNED",
-    stateLabel: "规划",
+    state: "NOT_IMPLEMENTED",
+    stateLabel: "未实现",
   },
   {
     id: "account-security",
     label: "账号安全",
-    state: "PLANNED",
-    stateLabel: "规划",
+    state: "NOT_IMPLEMENTED",
+    stateLabel: "未实现",
   },
   {
     id: "account-notifications",
     label: "通知偏好",
-    state: "PLANNED",
-    stateLabel: "规划",
+    state: "NOT_IMPLEMENTED",
+    stateLabel: "未实现",
   },
 ];
 
@@ -75,21 +75,21 @@ function toManagementEntry(
       stateLabel: "无权限",
     };
   }
-  if (item.availability === "PLANNED") {
+  if (item.implementationStatus === "NOT_IMPLEMENTED") {
     return {
       id: item.id,
       label: item.label,
       route: item.route,
-      state: "PLANNED",
-      stateLabel: "规划",
+      state: "NOT_IMPLEMENTED",
+      stateLabel: "未实现",
     };
   }
   return {
     id: item.id,
     label: item.label,
     route: item.route,
-    state: "AVAILABLE",
-    stateLabel: "已上线",
+    state: "PARTIAL",
+    stateLabel: "部分实现",
   };
 }
 
