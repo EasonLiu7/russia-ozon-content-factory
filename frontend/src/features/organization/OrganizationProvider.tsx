@@ -8,7 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { useParams } from "react-router";
+import { Navigate, useLocation, useParams } from "react-router";
 
 import { sessionQueryKey } from "@/app/queryClient";
 import type { AuthenticatedUser } from "@/features/auth/types";
@@ -33,6 +33,7 @@ const OrganizationContext = createContext<OrganizationContextValue | null>(
 
 export function OrganizationProvider({ children }: PropsWithChildren) {
   const { organizationSlug = "", workspaceSlug = "" } = useParams();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const session = queryClient.getQueryData<AuthenticatedUser>(sessionQueryKey);
   const [readyKey, setReadyKey] = useState("");
@@ -70,6 +71,16 @@ export function OrganizationProvider({ children }: PropsWithChildren) {
   const contextKey = context
     ? `${context.organizationId}:${context.businessSpaceId}`
     : "";
+  const fallbackOrganization =
+    session?.organizations?.find(
+      (candidate) =>
+        candidate.id === session.default_organization_id &&
+        candidate.business_spaces.length > 0,
+    ) ??
+    session?.organizations?.find(
+      (candidate) => candidate.business_spaces.length > 0,
+    );
+  const fallbackWorkspace = fallbackOrganization?.business_spaces[0];
 
   useEffect(() => {
     let active = true;
@@ -95,6 +106,21 @@ export function OrganizationProvider({ children }: PropsWithChildren) {
   }, [context, contextKey, queryClient]);
 
   if (!context) {
+    if (fallbackOrganization && fallbackWorkspace) {
+      const suffix = location.pathname.replace(
+        /^\/o\/[^/]+\/w\/[^/]+/,
+        "",
+      );
+      const fallbackPath = `/o/${encodeURIComponent(
+        fallbackOrganization.slug,
+      )}/w/${encodeURIComponent(fallbackWorkspace.slug)}${suffix}`;
+      return (
+        <Navigate
+          replace
+          to={`${fallbackPath}${location.search}${location.hash}`}
+        />
+      );
+    }
     return <Alert type="error" showIcon title="组织或业务空间不存在" />;
   }
   if (readyKey !== contextKey) {

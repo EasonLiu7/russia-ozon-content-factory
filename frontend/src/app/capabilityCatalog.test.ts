@@ -299,7 +299,7 @@ describe("光序 ERP 能力目录", () => {
     expect(
       CAPABILITY_CATALOG.find(({ id }) => id === "product-hub-032"),
     ).toMatchObject({
-      label: "标准商品（SPU）",
+      label: "商品工作台",
       status: "AVAILABLE",
       route: "/products/master",
     });

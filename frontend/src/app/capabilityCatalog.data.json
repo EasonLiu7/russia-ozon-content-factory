@@ -1436,7 +1436,7 @@
       "domainLabel": "商品中心",
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
-      "label": "标准商品（SPU）",
+      "label": "商品工作台",
       "status": "AVAILABLE",
       "route": "/products/master",
       "positioning": "平台无关的企业商品事实主档。",
