@@ -1,4 +1,6 @@
 from decimal import Decimal
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -16,6 +18,32 @@ class ProductCreate(BaseModel):
     brand: str | None = Field(default=None, max_length=160)
     default_language: str = Field(default="zh-CN", max_length=16)
     variants: list[VariantInput] = Field(min_length=1, max_length=200)
+
+
+class SelfOwnedProductInput(ProductCreate):
+    purchase_price: Decimal = Field(ge=0)
+    currency: str = Field(default="CNY", min_length=3, max_length=8)
+    supplier_name: str | None = Field(default=None, max_length=240)
+    weight_g: Decimal | None = Field(default=None, gt=0)
+
+
+class SelfOwnedBatchCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    products: list[SelfOwnedProductInput] = Field(min_length=1, max_length=200)
+
+
+class Claim1688Snapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_product_id: UUID
+    snapshot_id: UUID
+    product_code: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=300)
+    brand: str | None = Field(default=None, max_length=160)
+
+
+class Refresh1688Source(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    snapshot_id: UUID
 
 
 class ProductUpdate(BaseModel):
@@ -36,6 +64,7 @@ class SourceCreate(BaseModel):
     purchase_price: Decimal | None = Field(default=None, ge=0)
     currency: str = Field(default="CNY", min_length=3, max_length=8)
     source_snapshot: dict[str, object] = Field(default_factory=dict)
+    priority: int = Field(default=100, ge=1, le=9999)
 
 
 class PlatformMappingUpsert(BaseModel):
@@ -46,6 +75,9 @@ class PlatformMappingUpsert(BaseModel):
     packaging: dict[str, object] = Field(default_factory=dict)
     compliance: dict[str, object] = Field(default_factory=dict)
     rule_version: str = Field(default="manual-v1", max_length=40)
+    required_attribute_ids: list[str] = Field(default_factory=list, max_length=500)
+    validate_with_ozon: bool = False
+    store_reference: str | None = Field(default=None, max_length=120)
 
 
 class PricingQuoteCreate(BaseModel):
@@ -56,6 +88,12 @@ class PricingQuoteCreate(BaseModel):
     platform_fee_rate: Decimal = Field(ge=0, lt=1)
     logistics_cost: Decimal = Field(ge=0)
     target_margin_rate: Decimal = Field(ge=0, lt=1)
+    sale_price: Decimal | None = Field(default=None, gt=0)
+    weight_g: Decimal = Field(gt=0)
+    domestic_shipping_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    packaging_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    other_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    minimum_margin_rate: Decimal = Field(default=Decimal("0.10"), ge=0, lt=1)
 
 
 class ListingPackageCreate(BaseModel):
@@ -65,3 +103,17 @@ class ListingPackageCreate(BaseModel):
     description: str = Field(max_length=10000)
     bullet_points: list[str] = Field(max_length=20)
     image_urls: list[str] = Field(max_length=100)
+    content_provider: str = Field(default="AI_ASSISTED", max_length=40)
+    content_failure_code: str | None = Field(default=None, max_length=120)
+    image_failure_code: str | None = Field(default=None, max_length=120)
+
+
+class ListingPackageReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str = Field(pattern="^(APPROVE|REJECT)$")
+    reason: str = Field(default="", max_length=2000)
+
+
+class MerchandisingDryRunCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    store_reference: str = Field(min_length=1, max_length=120)

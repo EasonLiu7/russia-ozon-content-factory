@@ -166,7 +166,10 @@ class ImageJobExecutor:
                 return self._provider.generate(request)
             except ImageGenerationError as error:
                 last_error = error
-                if error.code != "AI_IMAGE_PROVIDER_UNAVAILABLE":
+                if error.code not in {
+                    "AI_IMAGE_PROVIDER_UNAVAILABLE",
+                    "AI_IMAGE_PROVIDER_TIMEOUT",
+                }:
                     break
         code = last_error.code if last_error is not None else "AI_IMAGE_PROVIDER_UNAVAILABLE"
         raise ImageExecutionError(code)

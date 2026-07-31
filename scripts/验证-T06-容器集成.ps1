@@ -329,13 +329,13 @@ function Get-SshUploadRemoteCommand {
         -RunIdentifier $runId
     $remoteCommand = switch ($Label) {
         "upload-tracked-source" {
-            "umask 077; cat > '$remoteDirectory/source.tar'"
+            "umask 077; dd bs=1 skip=3 status=none > '$remoteDirectory/source.tar'"
         }
         "upload-temporary-environment" {
-            "umask 077; cat > '$remoteDirectory/.wp08.env'"
+            "umask 077; dd bs=1 skip=3 status=none > '$remoteDirectory/.wp08.env'"
         }
         "upload-isolated-compose" {
-            "umask 077; cat > '$remoteDirectory/.wp08-compose.yaml'"
+            "umask 077; dd bs=1 skip=3 status=none > '$remoteDirectory/.wp08-compose.yaml'"
         }
     }
     return $remoteCommand
@@ -734,6 +734,15 @@ $outputStream = [IO.File]::Open(
     [IO.FileShare]::None
 )
 try {
+    [byte[]]$transportPreamble = [byte[]]::new(3)
+    if (
+        $inputStream.Read($transportPreamble, 0, 3) -ne 3 -or
+        $transportPreamble[0] -ne 0xEF -or
+        $transportPreamble[1] -ne 0xBB -or
+        $transportPreamble[2] -ne 0xBF
+    ) {
+        throw "BINARY_STDIN_TRANSPORT_PREAMBLE_MISSING"
+    }
     $inputStream.CopyTo($outputStream)
 } finally {
     $outputStream.Dispose()
@@ -1145,7 +1154,11 @@ try {
         $probeSourceStream = $null
         try {
             [byte[]]$payload = 0..255
-            $remoteCommand = "umask 077; cat > '$remoteProbePath'"
+            $remoteCommand = (
+                "umask 077; payload=`$(basenc --base64); " +
+                "payload=`${payload#77u/}; printf %s `"`$payload`" | " +
+                "basenc --base64 -d > '$remoteProbePath'"
+            )
             $boundedCommand = New-BoundedStdinRemoteCommand `
                 -Command $remoteCommand `
                 -RemoteTimeoutSeconds 5
@@ -1272,7 +1285,7 @@ try {
                 "upload-isolated-compose" { ".wp08-compose.yaml" }
             }
             $expectedCommand = (
-                "umask 077; cat > '$remoteDirectory/$expectedTarget'"
+                "umask 077; dd bs=1 skip=3 status=none > '$remoteDirectory/$expectedTarget'"
             )
             $resolvedCommand = Get-SshUploadRemoteCommand -Label $uploadLabel
             if (

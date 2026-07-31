@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from io import BytesIO
 from typing import Any
+from urllib.error import HTTPError
 
 import pytest
 
@@ -9,6 +11,7 @@ from app.modules.image_generation.provider import (
     ImageGenerationError,
     ImageGenerationRequest,
     OpenAICompatibleImageProvider,
+    UrllibJsonTransport,
 )
 
 
@@ -151,3 +154,41 @@ def test_provider_sanitizes_transport_failures() -> None:
 
     assert error.value.code == "AI_IMAGE_PROVIDER_UNAVAILABLE"
     assert "test-secret-value" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_code"),
+    [
+        (402, "AI_IMAGE_BALANCE_INSUFFICIENT"),
+        (408, "AI_IMAGE_PROVIDER_TIMEOUT"),
+        (429, "AI_IMAGE_PROVIDER_RATE_LIMITED"),
+        (504, "AI_IMAGE_PROVIDER_TIMEOUT"),
+        (500, "AI_IMAGE_PROVIDER_UNAVAILABLE"),
+    ],
+)
+def test_http_failures_keep_recoverable_provider_reason(
+    monkeypatch: pytest.MonkeyPatch,
+    status_code: int,
+    expected_code: str,
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> object:
+        raise HTTPError(
+            "https://images.example.com/v1/images/generations",
+            status_code,
+            "synthetic",
+            hdrs=None,
+            fp=BytesIO(b"{}"),
+        )
+
+    monkeypatch.setattr("app.modules.image_generation.provider.urlopen", fail)
+
+    with pytest.raises(ImageGenerationError) as error:
+        UrllibJsonTransport().post_json(
+            url="https://images.example.com/v1/images/generations",
+            headers={"Authorization": "Bearer hidden"},
+            payload={"model": "gpt-image-2"},
+            timeout_seconds=1,
+        )
+
+    assert error.value.code == expected_code
+    assert "hidden" not in str(error.value)

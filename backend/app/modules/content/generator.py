@@ -24,6 +24,7 @@ _SPEC_LABELS = {
 
 
 def generate_russian_preview(payload: dict[str, object]) -> GeneratedPreview:
+    """Build a traceable Russian preview only from frozen, confirmed facts."""
     facts = payload.get("facts")
     values: dict[str, str] = {}
     if isinstance(facts, list):
@@ -34,7 +35,11 @@ def generate_russian_preview(payload: dict[str, object]) -> GeneratedPreview:
             value = fact.get("value")
             unit = fact.get("unit")
             if isinstance(key, str) and isinstance(value, str) and value.strip():
-                values[key] = f"{value.strip()} {unit}".strip() if isinstance(unit, str) else value.strip()
+                values[key] = (
+                    f"{value.strip()} {unit}".strip()
+                    if isinstance(unit, str)
+                    else value.strip()
+                )
     name = values.get("product_name", "")
     if not name:
         return GeneratedPreview(
@@ -48,9 +53,11 @@ def generate_russian_preview(payload: dict[str, object]) -> GeneratedPreview:
     material = values.get("material")
     title = f"{name} — {material}" if material else name
     specs = {key: value for key, value in values.items() if key in _SPEC_LABELS}
-    bullets = tuple(specs.values())
+    bullets = tuple(f"{_SPEC_LABELS[key]}: {value}" for key, value in specs.items())
     description_parts = [name]
-    description_parts.extend(f"{_SPEC_LABELS[key]}: {value}." for key, value in specs.items())
+    description_parts.extend(
+        f"{_SPEC_LABELS[key]}: {value}." for key, value in specs.items()
+    )
     return GeneratedPreview(
         provider_mode="TEMPLATE_PREVIEW",
         title=title[:200],
@@ -59,4 +66,3 @@ def generate_russian_preview(payload: dict[str, object]) -> GeneratedPreview:
         specifications=specs,
         blockers=(),
     )
-

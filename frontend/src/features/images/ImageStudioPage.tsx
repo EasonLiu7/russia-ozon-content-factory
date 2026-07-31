@@ -15,7 +15,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   createImageBatch,
@@ -52,6 +52,13 @@ export function ImageStudioPage() {
   const [productId, setProductId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [form] = Form.useForm<FormValue>();
+  useEffect(() => {
+    const initialProductId = new URLSearchParams(window.location.search).get("productId") ?? "";
+    if (initialProductId) {
+      setProductId(initialProductId);
+      form.setFieldValue("productId", initialProductId);
+    }
+  }, [form]);
   const provider = useQuery({
     queryKey: ["image-provider"],
     queryFn: ({ signal }) => getImageProviderStatus(signal),
@@ -204,6 +211,11 @@ export function ImageStudioPage() {
                   },
                   { title: "状态", dataIndex: "status", render: (value) => <Tag>{value}</Tag> },
                   {
+                    title: "失败原因",
+                    dataIndex: "failure_code",
+                    render: (value) => value || "—",
+                  },
+                  {
                     title: "操作",
                     render: (_, row) => (
                       <Button
@@ -211,7 +223,7 @@ export function ImageStudioPage() {
                         disabled={!provider.data?.external_calls_allowed || !["QUEUED", "FAILED"].includes(row.status)}
                         onClick={() => start.mutate(row.id)}
                       >
-                        执行
+                        {row.status === "FAILED" ? "恢复执行" : "执行"}
                       </Button>
                     ),
                   },

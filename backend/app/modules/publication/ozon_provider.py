@@ -240,6 +240,43 @@ class OzonReadOnlyClient:
             category_name=category_name.strip(),
         )
 
+    def category_attributes(
+        self,
+        *,
+        description_category_id: str,
+        type_id: str,
+    ) -> tuple[dict[str, object], ...]:
+        """Read the current Ozon attribute contract without performing a seller write."""
+        payload = self._post(
+            "/v1/description-category/attribute",
+            {
+                "description_category_id": int(description_category_id),
+                "type_id": int(type_id),
+                "language": "DEFAULT",
+            },
+        )
+        result = payload.get("result")
+        values = result if isinstance(result, list) else payload.get("attributes")
+        if not isinstance(values, list):
+            raise OzonReadError("OZON_CATEGORY_ATTRIBUTES_INVALID")
+        normalized: list[dict[str, object]] = []
+        for value in values:
+            if not isinstance(value, Mapping):
+                continue
+            attribute_id = value.get("id")
+            if not isinstance(attribute_id, (str, int)):
+                continue
+            normalized.append(
+                {
+                    "id": str(attribute_id),
+                    "name": _string_value(value.get("name")) or str(attribute_id),
+                    "is_required": bool(value.get("is_required") or value.get("required")),
+                    "is_collection": bool(value.get("is_collection")),
+                    "group_name": _string_value(value.get("group_name")),
+                }
+            )
+        return tuple(normalized)
+
     def read_catalog_page(self, *, cursor: str, limit: int = 100) -> OzonCatalogPage:
         if limit < 1 or limit > 1000:
             raise ValueError("limit must be between 1 and 1000")

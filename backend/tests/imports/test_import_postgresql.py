@@ -244,7 +244,7 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
     assert "[string]$RemoteDirectory" not in upload
     assert content.count("Invoke-SshUpload `") == 3
     for target in ("source.tar", ".wp08.env", ".wp08-compose.yaml"):
-        assert f"cat > '$remoteDirectory/{target}'" in content
+        assert f"dd bs=1 skip=3 status=none > '$remoteDirectory/{target}'" in content
 
 
 @controller_only

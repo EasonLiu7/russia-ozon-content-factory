@@ -14,7 +14,7 @@ def test_preview_uses_only_frozen_facts_and_marks_zero_cost_provider() -> None:
 
     assert result.provider_mode == "TEMPLATE_PREVIEW"
     assert result.title == "Дорожная сумка — Оксфорд"
-    assert "35 л" in result.bullets
+    assert "Объём: 35 л" in result.bullets
     assert result.specifications == {"material": "Оксфорд", "capacity": "35 л"}
 
 
@@ -24,4 +24,3 @@ def test_preview_fails_without_product_name_instead_of_inventing_one() -> None:
     )
     assert result.blockers == ("PRODUCT_NAME_REQUIRED",)
     assert result.title == ""
-

@@ -53,7 +53,19 @@ class UrllibJsonTransport:
         try:
             with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
                 decoded = json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
+        except HTTPError as error:
+            if error.code == 402:
+                code = "AI_IMAGE_BALANCE_INSUFFICIENT"
+            elif error.code in {408, 504}:
+                code = "AI_IMAGE_PROVIDER_TIMEOUT"
+            elif error.code == 429:
+                code = "AI_IMAGE_PROVIDER_RATE_LIMITED"
+            else:
+                code = "AI_IMAGE_PROVIDER_UNAVAILABLE"
+            raise ImageGenerationError(code) from error
+        except TimeoutError as error:
+            raise ImageGenerationError("AI_IMAGE_PROVIDER_TIMEOUT") from error
+        except (URLError, OSError, ValueError) as error:
             raise ImageGenerationError("AI_IMAGE_PROVIDER_UNAVAILABLE") from error
         if not isinstance(decoded, dict):
             raise ImageGenerationError("AI_IMAGE_RESPONSE_INVALID")

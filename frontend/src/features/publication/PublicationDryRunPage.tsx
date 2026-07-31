@@ -11,7 +11,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   createPublicationDryRun,
@@ -32,6 +32,14 @@ type FormValue = {
 
 export function PublicationDryRunPage() {
   const [productId, setProductId] = useState("");
+  const [form] = Form.useForm<FormValue>();
+  useEffect(() => {
+    const initialProductId = new URLSearchParams(window.location.search).get("productId") ?? "";
+    if (initialProductId) {
+      setProductId(initialProductId);
+      form.setFieldValue("productId", initialProductId);
+    }
+  }, [form]);
   const providerStatus = useQuery({
     queryKey: ["ozon-provider-status"],
     queryFn: ({ signal }) => getOzonProviderStatus(signal),
@@ -79,6 +87,7 @@ export function PublicationDryRunPage() {
         />
         <Card title="创建刊登预检">
           <Form<FormValue>
+            form={form}
             layout="vertical"
             onFinish={(value) => create.mutate(value)}
           >

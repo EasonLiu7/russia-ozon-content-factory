@@ -1,10 +1,12 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -15,6 +17,19 @@ from app.main import create_app
 from app.model_registry import register_models
 from app.modules.accounts.models import Account
 from app.modules.accounts.router import get_current_principal
+from app.modules.catalog.models import CaptureSnapshot, Sku, SnapshotSku, SourceProduct
+from app.modules.catalog.types import (
+    SkuIdentityKind,
+    SkuLifecycleStatus,
+    SnapshotStatus,
+)
+from app.modules.publication.ozon_provider import OzonTargetSnapshot
+from app.modules.tenancy.constants import (
+    INTERNAL_BUSINESS_SPACE_ID,
+    INTERNAL_ORGANIZATION_ID,
+)
+from app.modules.tenancy.dependencies import require_tenant_context
+from app.modules.tenancy.service import TenantContext
 from tests.tenancy.helpers import install_tenant_override
 
 ORIGIN = "http://127.0.0.1:5173"
@@ -55,6 +70,8 @@ def client(test_settings) -> Iterator[TestClient]:
     )
     app.dependency_overrides[get_current_principal] = lambda: principal
     install_tenant_override(app, lambda: principal)
+    app.state.test_session_factory = factory
+    app.state.test_principal = principal
     try:
         yield TestClient(app)
     finally:
@@ -126,6 +143,7 @@ def test_complete_product_to_listing_package_workflow(client: TestClient) -> Non
             "platform_fee_rate": "0.15",
             "logistics_cost": "90",
             "target_margin_rate": "0.25",
+            "weight_g": "350",
         },
     )
     assert quote.status_code == 201
@@ -145,10 +163,18 @@ def test_complete_product_to_listing_package_workflow(client: TestClient) -> Non
     )
     assert package.status_code == 201
     body = package.json()
-    assert body["status"] == "READY"
+    assert body["status"] == "PENDING_REVIEW"
     assert body["external_write"] is False
     assert len(body["digest"]) == 64
     assert body["validation"]["blockers"] == []
+
+    reviewed = post(
+        client,
+        f"/api/v1/merchandising/listing-packages/{body['id']}/review",
+        {"decision": "APPROVE", "reason": "字段和素材已人工复核"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "APPROVED"
 
     frozen = post(
         client,
@@ -203,3 +229,351 @@ def test_listing_package_blocks_when_dependencies_are_missing(client: TestClient
         "TITLE_REQUIRED",
         "IMAGE_REQUIRED",
     }
+
+
+def _seed_1688_snapshot(
+    client: TestClient,
+    *,
+    supplier_product_id: str,
+    price: str,
+    attribute_digest: str,
+) -> tuple[UUID, UUID]:
+    factory = client.app.state.test_session_factory
+    source_id = uuid4()
+    snapshot_id = uuid4()
+    sku_id = uuid4()
+    with factory.begin() as session:
+        session.add(
+            SourceProduct(
+                id=source_id,
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_platform="1688",
+                supplier_product_id=supplier_product_id,
+                canonical_product_url=(
+                    f"https://detail.1688.com/offer/{supplier_product_id}.html"
+                ),
+            )
+        )
+        session.add(
+            CaptureSnapshot(
+                id=snapshot_id,
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_product_id=source_id,
+                semantic_digest=attribute_digest,
+                manifest_json={"title_zh": "真实 1688 收纳袋"},
+                status=SnapshotStatus.CONFIRMED,
+                first_captured_at=datetime.now(UTC),
+                confirmed_at=datetime.now(UTC),
+            )
+        )
+        session.add(
+            Sku(
+                id=sku_id,
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_product_id=source_id,
+                supplier_sku_id="1688-SKU-BLUE",
+                identity_kind=SkuIdentityKind.SUPPLIER_ID,
+                identity_value="1688-SKU-BLUE",
+                lifecycle_status=SkuLifecycleStatus.ACTIVE,
+                last_seen_snapshot_id=snapshot_id,
+            )
+        )
+        session.add(
+            SnapshotSku(
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_product_id=source_id,
+                snapshot_id=snapshot_id,
+                sku_id=sku_id,
+                supplier_sku_id_observed="1688-SKU-BLUE",
+                supplier_sku_name_zh="蓝色",
+                attributes_json=[{"name": "颜色", "value": "蓝色"}],
+                attributes_digest=attribute_digest,
+                price_cny=Decimal(price),
+                minimum_order_quantity=Decimal("2"),
+            )
+        )
+    return source_id, snapshot_id
+
+
+def test_p1_s02_real_lifecycle_gates_and_zero_write(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_id, snapshot_id = _seed_1688_snapshot(
+        client,
+        supplier_product_id="987654321",
+        price="18.50",
+        attribute_digest="a" * 64,
+    )
+    claimed = post(
+        client,
+        "/api/v1/merchandising/products/claim-1688",
+        {
+            "source_product_id": str(source_id),
+            "snapshot_id": str(snapshot_id),
+            "product_code": "GX-REAL-1688",
+            "name": "真实来源收纳袋",
+        },
+    )
+    assert claimed.status_code == 201
+    product = claimed.json()
+    assert product["variants"][0]["sku_code"] == "1688-SKU-BLUE"
+    assert product["sources"][0]["source_snapshot"]["accepted_snapshot_id"] == str(
+        snapshot_id
+    )
+
+    batch = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [
+                {
+                    "product_code": "GX-SELF-001",
+                    "name": "自有供应链商品",
+                    "purchase_price": "12.80",
+                    "weight_g": "420",
+                    "variants": [
+                        {"sku_code": "GX-SELF-001-A", "option_values": {"规格": "A"}}
+                    ],
+                }
+            ]
+        },
+    )
+    assert batch.status_code == 201
+    assert batch.json()["total"] == 1
+    assert batch.json()["items"][0]["sources"][0]["source_type"] == "SELF_OWNED"
+
+    backup = post(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/sources",
+        {
+            "source_type": "1688",
+            "external_id": "backup-offer",
+            "is_primary": False,
+            "priority": 2,
+            "purchase_price": "19.20",
+        },
+    )
+    assert backup.status_code == 201
+    detail = client.get(f"/api/v1/merchandising/products/{product['id']}").json()
+    assert len(detail["sources"]) == 2
+    assert sum(1 for value in detail["sources"] if value["is_primary"]) == 1
+
+    blocked_mapping = client.put(
+        f"/api/v1/merchandising/products/{product['id']}/platform-mappings/OZON",
+        json={
+            "category_id": "17028922",
+            "type_id": "17028923",
+            "attributes": {"85": "Guangxu"},
+            "required_attribute_ids": ["85", "4191"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert blocked_mapping.status_code == 200
+    assert blocked_mapping.json()["readiness"]["ready"] is False
+    assert blocked_mapping.json()["readiness"]["missing_required_attribute_ids"] == [
+        "4191"
+    ]
+
+    ready_mapping = client.put(
+        f"/api/v1/merchandising/products/{product['id']}/platform-mappings/OZON",
+        json={
+            "category_id": "17028922",
+            "type_id": "17028923",
+            "attributes": {"85": "Guangxu", "4191": "旅行收纳"},
+            "required_attribute_ids": ["85", "4191"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert ready_mapping.json()["readiness"]["ready"] is True
+
+    variant_id = product["variants"][0]["id"]
+    low = post(
+        client,
+        f"/api/v1/merchandising/variants/{variant_id}/pricing-quotes",
+        {
+            "platform": "OZON",
+            "currency": "RUB",
+            "exchange_rate": "12",
+            "platform_fee_rate": "0.15",
+            "logistics_cost": "90",
+            "target_margin_rate": "0.25",
+            "minimum_margin_rate": "0.20",
+            "sale_price": "350",
+            "weight_g": "350",
+            "domestic_shipping_cost": "3",
+            "packaging_cost": "1.5",
+        },
+    )
+    assert low.status_code == 201
+    assert low.json()["gate"]["passed"] is False
+    assert low.json()["gate"]["blockers"] == ["LOW_MARGIN_BLOCKED"]
+
+    profitable = post(
+        client,
+        f"/api/v1/merchandising/variants/{variant_id}/pricing-quotes",
+        {
+            "platform": "OZON",
+            "currency": "RUB",
+            "exchange_rate": "12",
+            "platform_fee_rate": "0.15",
+            "logistics_cost": "90",
+            "target_margin_rate": "0.25",
+            "minimum_margin_rate": "0.20",
+            "sale_price": "900",
+            "weight_g": "350",
+            "domestic_shipping_cost": "3",
+            "packaging_cost": "1.5",
+        },
+    )
+    assert profitable.json()["gate"]["passed"] is True
+    assert profitable.json()["calculation"]["weight_g"] == "350"
+
+    package = post(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/listing-packages",
+        {
+            "platform": "OZON",
+            "title": "Органайзер для путешествий",
+            "description": "Прочный органайзер для хранения вещей.",
+            "bullet_points": ["Легкий", "Удобный"],
+            "image_urls": ["https://cdn.example.test/organizer.png"],
+            "content_provider": "AI_ASSISTED",
+        },
+    )
+    assert package.status_code == 201
+    assert package.json()["status"] == "PENDING_REVIEW"
+    reviewed = post(
+        client,
+        f"/api/v1/merchandising/listing-packages/{package.json()['id']}/review",
+        {"decision": "APPROVE", "reason": "人工核对俄语文案、属性、价格和图片"},
+    )
+    assert reviewed.json()["status"] == "APPROVED"
+    frozen = post(
+        client,
+        f"/api/v1/merchandising/listing-packages/{package.json()['id']}/freeze",
+        {},
+    )
+    assert frozen.json()["status"] == "FROZEN"
+
+    monkeypatch.setattr(
+        "app.modules.merchandising.router.OzonReadOnlyClient.validate_target",
+        lambda self, **kwargs: OzonTargetSnapshot(
+            store_reference=kwargs["store_reference"],
+            seller_id="4835499",
+            seller_name="test-seller",
+            warehouse_count=1,
+            description_category_id=kwargs["description_category_id"],
+            type_id=kwargs["type_id"],
+            category_name="Органайзеры",
+        ),
+    )
+    dry_run = post(
+        client,
+        f"/api/v1/merchandising/listing-packages/{package.json()['id']}/ozon-dry-run",
+        {"store_reference": "ozon-test"},
+    )
+    assert dry_run.status_code == 200
+    assert dry_run.json()["status"] == "READY"
+    assert dry_run.json()["external_write"] is False
+    assert dry_run.json()["write_endpoint_calls"] == 0
+    assert all(value["passed"] for value in dry_run.json()["field_results"])
+
+    factory = client.app.state.test_session_factory
+    changed_snapshot_id = uuid4()
+    with factory.begin() as session:
+        source_sku = session.scalar(
+            select(Sku).where(Sku.source_product_id == source_id)
+        )
+        assert source_sku is not None
+        session.add(
+            CaptureSnapshot(
+                id=changed_snapshot_id,
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_product_id=source_id,
+                semantic_digest="b" * 64,
+                manifest_json={"title_zh": "真实 1688 收纳袋价格变化"},
+                status=SnapshotStatus.CONFIRMED,
+                first_captured_at=datetime.now(UTC),
+                confirmed_at=datetime.now(UTC),
+            )
+        )
+        session.add(
+            SnapshotSku(
+                organization_id=INTERNAL_ORGANIZATION_ID,
+                account_id=ACCOUNT_ID,
+                source_product_id=source_id,
+                snapshot_id=changed_snapshot_id,
+                sku_id=source_sku.id,
+                supplier_sku_id_observed="1688-SKU-BLUE",
+                supplier_sku_name_zh="蓝色",
+                attributes_json=[{"name": "颜色", "value": "蓝色"}],
+                attributes_digest="b" * 64,
+                price_cny=Decimal("22.80"),
+                minimum_order_quantity=Decimal("2"),
+            )
+        )
+    primary_source_id = next(
+        value["id"] for value in product["sources"] if value["is_primary"]
+    )
+    refreshed = post(
+        client,
+        (
+            f"/api/v1/merchandising/products/{product['id']}/sources/"
+            f"{primary_source_id}/refresh"
+        ),
+        {"snapshot_id": str(changed_snapshot_id)},
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["master_overwritten"] is False
+    assert refreshed.json()["differences"][0]["change_type"] == "CHANGED"
+    packages = client.get("/api/v1/merchandising/listing-packages").json()["items"]
+    assert next(value for value in packages if value["id"] == package.json()["id"])[
+        "status"
+    ] == "STALE"
+    unchanged = client.get(
+        f"/api/v1/merchandising/products/{product['id']}"
+    ).json()
+    assert unchanged["name"] == product["name"]
+
+    conflict = client.patch(
+        f"/api/v1/merchandising/products/{product['id']}",
+        json={"expected_row_version": 999, "name": "并发覆盖"},
+        headers={"Origin": ORIGIN},
+    )
+    assert conflict.status_code == 409
+
+    client.app.dependency_overrides[require_tenant_context] = lambda: TenantContext(
+        account_id=ACCOUNT_ID,
+        organization_id=UUID("00000000-0000-0000-0000-000000009999"),
+        business_space_id=INTERNAL_BUSINESS_SPACE_ID,
+        capabilities=frozenset({"product:read", "sku:configure"}),
+    )
+    isolated = client.get(f"/api/v1/merchandising/products/{product['id']}")
+    assert isolated.status_code == 404
+
+    client.app.dependency_overrides[require_tenant_context] = lambda: TenantContext(
+        account_id=ACCOUNT_ID,
+        organization_id=INTERNAL_ORGANIZATION_ID,
+        business_space_id=INTERNAL_BUSINESS_SPACE_ID,
+        capabilities=frozenset({"product:read"}),
+    )
+    denied = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [
+                {
+                    "product_code": "DENIED",
+                    "name": "无权限写入",
+                    "purchase_price": "1",
+                    "variants": [{"sku_code": "DENIED-1", "option_values": {}}],
+                }
+            ]
+        },
+    )
+    assert denied.status_code == 403

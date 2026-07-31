@@ -1,11 +1,30 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router";
 
-import { listMasterProducts } from "./api";
+import {
+  claim1688Product,
+  createSelfOwnedBatch,
+  listListingPackages,
+  listMasterProducts,
+} from "./api";
 import { ProductWorkbenchPage } from "./ProductWorkbenchPage";
 
-vi.mock("./api", () => ({ listMasterProducts: vi.fn() }));
+vi.mock("./api", () => ({
+  listMasterProducts: vi.fn(),
+  claim1688Product: vi.fn(),
+  createSelfOwnedBatch: vi.fn(),
+  listListingPackages: vi.fn(),
+  addProductSource: vi.fn(),
+  refresh1688Source: vi.fn(),
+  mapOzonProduct: vi.fn(),
+  createPricingQuote: vi.fn(),
+  createListingPackage: vi.fn(),
+  reviewListingPackage: vi.fn(),
+  freezeListingPackage: vi.fn(),
+  runListingDryRun: vi.fn(),
+}));
 
 class ResizeObserverStub implements ResizeObserver {
   observe() {}
@@ -22,7 +41,13 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
-it("展示平台无关商品、SKU 与待刊登就绪状态", async () => {
+beforeEach(() => {
+  vi.mocked(claim1688Product).mockReset();
+  vi.mocked(createSelfOwnedBatch).mockReset();
+  vi.mocked(listListingPackages).mockResolvedValue({ items: [], total: 0 });
+});
+
+it("展示真实商品生命周期、主备货源与可操作建档入口", async () => {
   vi.mocked(listMasterProducts).mockResolvedValue({
     total: 1,
     items: [{
@@ -33,20 +58,61 @@ it("展示平台无关商品、SKU 与待刊登就绪状态", async () => {
       default_language: "zh-CN",
       status: "DRAFT",
       row_version: 1,
-      variants: [{ id: "v1", sku_code: "GX-001-BLUE", option_values: { 颜色: "蓝色" }, barcode: null, status: "ACTIVE" }],
-      sources: [{ id: "s1", source_type: "1688", external_id: "offer-1", url: null, supplier_name: "供应商", is_primary: true, purchase_price: "18.50", currency: "CNY", source_snapshot: {} }],
+      variants: [{
+        id: "v1",
+        sku_code: "GX-001-BLUE",
+        option_values: { 颜色: "蓝色" },
+        barcode: null,
+        status: "ACTIVE",
+      }],
+      sources: [{
+        id: "s1",
+        source_type: "1688",
+        external_id: "offer-1",
+        url: null,
+        supplier_name: "供应商",
+        is_primary: true,
+        purchase_price: "18.50",
+        currency: "CNY",
+        source_snapshot: { differences: [] },
+        priority: 1,
+      }],
       platform_mappings: [{ platform: "OZON", category_id: "170", type_id: "171" }],
       revisions: [],
-      readiness: { has_primary_source: true, mapped_platforms: ["OZON"], listing_ready: true },
+      readiness: {
+        has_primary_source: true,
+        mapped_platforms: ["OZON"],
+        listing_ready: true,
+      },
     }],
   });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={queryClient}><ProductWorkbenchPage /></QueryClientProvider>);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/o/guangxu/w/ozon/products/master"]}>
+        <Routes>
+          <Route
+            path="/o/:organizationSlug/w/:businessSpaceSlug/products/master"
+            element={<ProductWorkbenchPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 
   expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
   expect(screen.getByText("GX-001-BLUE")).toBeInTheDocument();
-  expect(screen.getAllByText("待刊登包已就绪")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "查看商品全链路" }));
-  expect(screen.getByText("货源与平台映射")).toBeInTheDocument();
+  expect(screen.getByText("已冻结待刊登包")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "进入全链路" }));
+  expect(screen.getByRole("tab", { name: "1. 主备货源" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "2. Ozon 类目属性" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "3. 利润定价" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "4. 俄语内容与 AI 图片" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "5. 审核、冻结与 dry-run" })).toBeInTheDocument();
   expect(screen.getByText(/1688 · 供应商/)).toBeInTheDocument();
-});
+  fireEvent.click(screen.getByRole("button", { name: "创建标准商品" }));
+  expect(screen.getByText("认领真实 1688 快照")).toBeInTheDocument();
+  expect(screen.getByText("自有供应链建档")).toBeInTheDocument();
+}, 15_000);

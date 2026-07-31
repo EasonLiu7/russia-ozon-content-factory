@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, Descriptions, Empty, Form, Input, List, Space, Tag, Typography } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiError } from "@/shared/api/errors";
 import { generateContentDraft, listContentDrafts } from "./api";
@@ -12,6 +12,13 @@ export function ContentStudioPage() {
   const [productId, setProductId] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [form] = Form.useForm<{ productId: string; factPackageId: string }>();
+  useEffect(() => {
+    const initialProductId = new URLSearchParams(window.location.search).get("productId") ?? "";
+    if (initialProductId) {
+      setProductId(initialProductId);
+      form.setFieldValue("productId", initialProductId);
+    }
+  }, [form]);
   const queryKey = ["content-drafts", productId] as const;
   const drafts = useQuery({
     enabled: Boolean(productId),

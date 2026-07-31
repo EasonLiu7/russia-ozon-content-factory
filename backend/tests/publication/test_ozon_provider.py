@@ -140,6 +140,45 @@ def test_client_rejects_unknown_store_reference_before_external_call() -> None:
     assert transport.calls == []
 
 
+def test_client_reads_required_category_attributes_without_write_call() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    transport = RecordingTransport(
+        {
+            f"{base_url}/v1/description-category/attribute": {
+                "result": [
+                    {"id": 85, "name": "Brand", "is_required": True},
+                    {"id": 4191, "name": "Product type", "is_required": True},
+                    {"id": 10096, "name": "Color", "is_required": False},
+                ]
+            }
+        }
+    )
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=transport,
+    )
+
+    attributes = client.category_attributes(
+        description_category_id="17028922",
+        type_id="17028923",
+    )
+
+    assert [value["id"] for value in attributes if value["is_required"]] == [
+        "85",
+        "4191",
+    ]
+    assert len(transport.calls) == 1
+    assert transport.calls[0][0].endswith("/v1/description-category/attribute")
+    assert transport.calls[0][2] == {
+        "description_category_id": 17028922,
+        "type_id": 17028923,
+        "language": "DEFAULT",
+    }
+
+
 def test_client_sanitizes_transport_errors() -> None:
     url = "https://api-seller.ozon.ru/v1/seller/info"
     client = OzonReadOnlyClient(
