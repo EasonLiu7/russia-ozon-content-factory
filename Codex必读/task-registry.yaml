@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 89,
+  "revision": 90,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
   "current_main_task_id": "P1-S02-T07",
@@ -1321,15 +1321,16 @@
       "id": "P1-S02-T07",
       "parent_id": "P1-S02",
       "plan_path": "docs/product/P1-S02-T07-产品真源与核心入口重构.md",
-      "acceptance_path": "docs/product/P1-S02-T07-产品真源与核心入口重构.md",
-      "status": "已实施待验证",
-      "status_updated_at": "2026-07-31T14:58:53Z",
+      "acceptance_path": "docs/acceptance/P1-S02-T07-官网商品生产闭环验证记录.md",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-07-31T15:12:42Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-07-31T11:46:03Z", "evidence": "user:required mature ERP capability truth and detailed entry definitions"},
         {"from": "草拟中", "to": "待批准", "at": "2026-07-31T11:46:04Z", "evidence": "assistant:presented complete 164-entry capability direction"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-31T11:46:05Z", "evidence": "user:approved five execution requirements"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-31T11:46:07Z", "evidence": "branch:codex/p1-s02; production writes remain disabled"},
-        {"from": "实施中", "to": "已实施待验证", "at": "2026-07-31T14:58:53Z", "evidence": "code:source library, seven-step workflow navigation, frozen fact/content/image package linkage, pricing gates, listing review and zero-write dry-run implemented"}
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-07-31T14:58:53Z", "evidence": "code:source library, seven-step workflow navigation, frozen fact/content/image package linkage, pricing gates, listing review and zero-write dry-run implemented"},
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-31T15:12:42Z", "evidence": "git:4af6dadedf1f00f903f620f140b6c8fb1eb50494; backend 1018 passed; frontend full, lint and build passed; PUBLIC_ACCEPTANCE_PASS; live P1-S02 acceptance passed with zero Ozon writes"}
       ]
     }
   ]
