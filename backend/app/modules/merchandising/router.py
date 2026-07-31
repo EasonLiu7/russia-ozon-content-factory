@@ -8,7 +8,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.router import ApiError, get_database_session
@@ -138,13 +138,49 @@ def _product_view(session: Session, product: MasterProduct) -> dict[str, object]
     sources = list(session.scalars(select(ProductSource).where(ProductSource.product_id == product.id)))
     mappings = list(session.scalars(select(PlatformMapping).where(PlatformMapping.product_id == product.id)))
     packages = list(session.scalars(select(ListingReadyPackage).where(ListingReadyPackage.product_id == product.id)))
+    quotes = (
+        list(
+            session.scalars(
+                select(PricingQuote)
+                .where(PricingQuote.variant_id.in_([variant.id for variant in variants]))
+                .order_by(PricingQuote.created_at.desc(), PricingQuote.id.desc())
+            )
+        )
+        if variants
+        else []
+    )
     return {
         "id": str(product.id), "product_code": product.product_code, "name": product.name,
         "brand": product.brand, "default_language": product.default_language,
         "status": product.status, "row_version": product.row_version,
         "variants": [{"id": str(v.id), "sku_code": v.sku_code, "option_values": v.option_values_json, "barcode": v.barcode, "status": v.status} for v in variants],
         "sources": [_source_view(s) for s in sources],
-        "platform_mappings": [{"platform": m.platform, "category_id": m.category_id, "type_id": m.type_id} for m in mappings],
+        "platform_mappings": [
+            {
+                "platform": m.platform,
+                "category_id": m.category_id,
+                "type_id": m.type_id,
+                "attributes": m.attributes_json,
+                "packaging": m.packaging_json,
+                "compliance": m.compliance_json,
+                "rule_version": m.rule_version,
+                "updated_at": m.updated_at.isoformat(),
+            }
+            for m in mappings
+        ],
+        "pricing_quotes": [
+            {
+                "id": str(quote.id),
+                "variant_id": str(quote.variant_id),
+                "platform": quote.platform,
+                "currency": quote.currency,
+                "recommended_price": str(quote.recommended_price),
+                "calculation": quote.calculation_json,
+                "gate": quote.calculation_json.get("gate", {}),
+                "created_at": quote.created_at.isoformat(),
+            }
+            for quote in quotes
+        ],
         "revisions": [{"id": str(r.id), "revision_type": r.revision_type, "snapshot": r.snapshot_json} for r in revisions],
         "readiness": {
             "has_primary_source": any(s.is_primary for s in sources),
@@ -353,6 +389,60 @@ def list_products(context: ReadContext, session: Db) -> dict[str, object]:
         MasterProduct.business_space_id == context.business_space_id,
     ).order_by(MasterProduct.updated_at.desc())))
     return {"items": [_product_view(session, item) for item in items], "total": len(items)}
+
+
+@merchandising_router.get("/products/intake-candidates")
+def list_intake_candidates(context: ReadContext, session: Db) -> dict[str, object]:
+    source_products = list(
+        session.scalars(
+            select(SourceProduct).where(
+                SourceProduct.account_id == context.account_id,
+                SourceProduct.organization_id == context.organization_id,
+            ).order_by(SourceProduct.updated_at.desc())
+        )
+    )
+    claimed_external_ids = set(
+        session.scalars(
+            select(ProductSource.external_id).where(
+                ProductSource.organization_id == context.organization_id,
+                ProductSource.business_space_id == context.business_space_id,
+                ProductSource.source_type == "1688",
+            )
+        )
+    )
+    items: list[dict[str, object]] = []
+    for source_product in source_products:
+        snapshot = session.scalar(
+            select(CaptureSnapshot).where(
+                CaptureSnapshot.account_id == context.account_id,
+                CaptureSnapshot.source_product_id == source_product.id,
+                CaptureSnapshot.status == SnapshotStatus.CONFIRMED,
+            ).order_by(CaptureSnapshot.confirmed_at.desc(), CaptureSnapshot.created_at.desc())
+        )
+        if snapshot is None:
+            continue
+        manifest = snapshot.manifest_json
+        title_value = manifest.get("title") or manifest.get("subject")
+        title = str(title_value) if title_value else f"1688 商品 {source_product.supplier_product_id}"
+        sku_count = session.scalar(
+            select(func.count()).select_from(SnapshotSku).where(
+                SnapshotSku.account_id == context.account_id,
+                SnapshotSku.snapshot_id == snapshot.id,
+            )
+        ) or 0
+        items.append(
+            {
+                "source_product_id": str(source_product.id),
+                "snapshot_id": str(snapshot.id),
+                "supplier_product_id": source_product.supplier_product_id,
+                "url": source_product.canonical_product_url,
+                "title": title,
+                "sku_count": sku_count,
+                "confirmed_at": snapshot.confirmed_at.isoformat() if snapshot.confirmed_at else None,
+                "claimed": source_product.supplier_product_id in claimed_external_ids,
+            }
+        )
+    return {"items": items, "total": len(items)}
 
 
 @merchandising_router.get("/products/{product_id}")
@@ -887,6 +977,10 @@ def list_listing_packages(context: ReadContext, session: Db) -> dict[str, object
                 "id": str(item.id), "product_id": str(item.product_id),
                 "platform": item.platform, "status": item.status,
                 "validation": item.validation_json, "digest": item.digest,
+                "payload": item.payload_json,
+                "dependency_snapshot": item.dependency_snapshot_json,
+                "frozen_at": item.frozen_at.isoformat() if item.frozen_at else None,
+                "created_at": item.created_at.isoformat(),
                 "external_write": False,
             }
             for item in items

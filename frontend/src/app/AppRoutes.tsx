@@ -50,9 +50,33 @@ const ProductWorkbenchPage = lazy(async () => {
   return { default: module.ProductWorkbenchPage };
 });
 
-const MerchandisingWorkflowPage = lazy(async () => {
-  const module = await import("@/features/merchandising/MerchandisingWorkflowPage");
-  return { default: module.MerchandisingWorkflowPage };
+const SourcePairingPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.SourcePairingPage };
+});
+const CategoryAttributePage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.CategoryAttributePage };
+});
+const ProductQualityPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.ProductQualityPage };
+});
+const ProfitSimulatorPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.ProfitSimulatorPage };
+});
+const ProfitGatePage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.ProfitGatePage };
+});
+const ListingReadinessPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.ListingReadinessPage };
+});
+const ListingDryRunPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingEntryPages");
+  return { default: module.ListingDryRunPage };
 });
 
 const FactWorkbenchPage = lazy(async () => {
@@ -339,19 +363,19 @@ function ErpRouteTree() {
           <Route element={<RequireCapability navigationItemId="product-hub-035" />}>
             <Route
               path="products/sources"
-              element={<LazyRoute label="正在加载货源配对…"><MerchandisingWorkflowPage mode="sources" /></LazyRoute>}
+              element={<LazyRoute label="正在加载货源配对…"><SourcePairingPage /></LazyRoute>}
             />
           </Route>
           <Route element={<RequireCapability navigationItemId="product-hub-036" />}>
             <Route
               path="products/mappings"
-              element={<LazyRoute label="正在加载类目与属性…"><MerchandisingWorkflowPage mode="mapping" /></LazyRoute>}
+              element={<LazyRoute label="正在加载类目与属性…"><CategoryAttributePage /></LazyRoute>}
             />
           </Route>
           <Route element={<RequireCapability navigationItemId="product-hub-040" />}>
             <Route
               path="products/quality"
-              element={<LazyRoute label="正在加载商品质检与生命周期…"><MerchandisingWorkflowPage mode="quality" /></LazyRoute>}
+              element={<LazyRoute label="正在加载商品质检与生命周期…"><ProductQualityPage /></LazyRoute>}
             />
           </Route>
           <Route
@@ -461,19 +485,19 @@ function ErpRouteTree() {
           <Route element={<RequireCapability navigationItemId="pricing-profit-059" />}>
             <Route
               path="pricing/simulator"
-              element={<LazyRoute label="正在加载利润模拟…"><MerchandisingWorkflowPage mode="pricing-simulator" /></LazyRoute>}
+              element={<LazyRoute label="正在加载利润模拟…"><ProfitSimulatorPage /></LazyRoute>}
             />
           </Route>
           <Route element={<RequireCapability navigationItemId="pricing-profit-060" />}>
             <Route
               path="pricing/gates"
-              element={<LazyRoute label="正在加载价格与利润门禁…"><MerchandisingWorkflowPage mode="pricing-gates" /></LazyRoute>}
+              element={<LazyRoute label="正在加载价格与利润门禁…"><ProfitGatePage /></LazyRoute>}
             />
           </Route>
           <Route element={<RequireCapability navigationItemId="listing-online-products-061" />}>
             <Route
               path="publication/readiness"
-              element={<LazyRoute label="正在加载刊登准备池…"><MerchandisingWorkflowPage mode="readiness" /></LazyRoute>}
+              element={<LazyRoute label="正在加载刊登准备池…"><ListingReadinessPage /></LazyRoute>}
             />
           </Route>
           <Route
@@ -499,7 +523,7 @@ function ErpRouteTree() {
               path="publication/dry-run"
               element={
                 <LazyRoute label="正在加载刊登预检…">
-                  <MerchandisingWorkflowPage mode="dry-run" />
+                  <ListingDryRunPage />
                 </LazyRoute>
               }
             />

@@ -1314,7 +1314,7 @@
         {"from": "待批准", "to": "已批准待实施", "at": "2026-07-31T01:45:02Z", "evidence": "user:explicitly authorized uninterrupted completion while away"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-07-31T01:45:03Z", "evidence": "branch:codex/p1-s02; Ozon production writes remain disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-07-31T02:12:00Z", "evidence": "code:real source claim, source diffs, Ozon attributes, pricing gates, review freeze stale dry-run and full UI"},
-        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-31T03:01:24Z", "evidence": "tests:1018 backend and 295 frontend; live:real 1688 claim, self-owned, Ozon category contract, pricing, review freeze stale, zero-write dry-run and paid AI image"}
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-07-31T03:01:24Z", "evidence": "corrected 2026-07-31: backend 1018 passed; nine P1-S02 entry tests, lint and production build passed; eight routes now expose distinct intake, source, mapping, quality, pricing, gate, package review and zero-write dry-run workbenches instead of one shared table/drawer"}
       ]
     }
   ]

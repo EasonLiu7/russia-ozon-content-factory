@@ -189,6 +189,10 @@ def test_complete_product_to_listing_package_workflow(client: TestClient) -> Non
     assert detail.status_code == 200
     assert detail.json()["readiness"]["listing_ready"] is True
     assert len(detail.json()["revisions"]) >= 4
+    assert detail.json()["platform_mappings"][0]["attributes"]["values"] == {"85": "Guangxu"}
+    assert detail.json()["platform_mappings"][0]["packaging"]["weight_g"] == 350
+    assert detail.json()["pricing_quotes"][0]["gate"]["passed"] is True
+    assert detail.json()["pricing_quotes"][0]["variant_id"] == variant_id
 
     conflict = client.patch(
         f"/api/v1/merchandising/products/{product['id']}",
@@ -229,6 +233,13 @@ def test_listing_package_blocks_when_dependencies_are_missing(client: TestClient
         "TITLE_REQUIRED",
         "IMAGE_REQUIRED",
     }
+    packages = client.get("/api/v1/merchandising/listing-packages")
+    assert packages.status_code == 200
+    package_view = packages.json()["items"][0]
+    assert package_view["payload"]["title"] == ""
+    assert package_view["dependency_snapshot"]["product_id"] == product["id"]
+    assert package_view["frozen_at"] is None
+    assert package_view["created_at"]
 
 
 def _seed_1688_snapshot(
@@ -308,6 +319,11 @@ def test_p1_s02_real_lifecycle_gates_and_zero_write(
         price="18.50",
         attribute_digest="a" * 64,
     )
+    candidates = client.get("/api/v1/merchandising/products/intake-candidates")
+    assert candidates.status_code == 200
+    assert candidates.json()["items"][0]["source_product_id"] == str(source_id)
+    assert candidates.json()["items"][0]["snapshot_id"] == str(snapshot_id)
+    assert candidates.json()["items"][0]["claimed"] is False
     claimed = post(
         client,
         "/api/v1/merchandising/products/claim-1688",
@@ -324,6 +340,8 @@ def test_p1_s02_real_lifecycle_gates_and_zero_write(
     assert product["sources"][0]["source_snapshot"]["accepted_snapshot_id"] == str(
         snapshot_id
     )
+    candidates = client.get("/api/v1/merchandising/products/intake-candidates")
+    assert candidates.json()["items"][0]["claimed"] is True
     duplicate_claim = post(
         client,
         "/api/v1/merchandising/products/claim-1688",

@@ -7,12 +7,14 @@ import {
   claim1688Product,
   createSelfOwnedBatch,
   listListingPackages,
+  listIntakeCandidates,
   listMasterProducts,
 } from "./api";
 import { ProductWorkbenchPage } from "./ProductWorkbenchPage";
 
 vi.mock("./api", () => ({
   listMasterProducts: vi.fn(),
+  listIntakeCandidates: vi.fn(),
   claim1688Product: vi.fn(),
   createSelfOwnedBatch: vi.fn(),
   listListingPackages: vi.fn(),
@@ -45,6 +47,7 @@ beforeEach(() => {
   vi.mocked(claim1688Product).mockReset();
   vi.mocked(createSelfOwnedBatch).mockReset();
   vi.mocked(listListingPackages).mockResolvedValue({ items: [], total: 0 });
+  vi.mocked(listIntakeCandidates).mockResolvedValue({ items: [], total: 0 });
 });
 
 it("展示真实商品生命周期、主备货源与可操作建档入口", async () => {
@@ -77,7 +80,13 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
         source_snapshot: { differences: [] },
         priority: 1,
       }],
-      platform_mappings: [{ platform: "OZON", category_id: "170", type_id: "171" }],
+      platform_mappings: [{
+        platform: "OZON", category_id: "170", type_id: "171",
+        attributes: { values: { "85": "光序" }, required_attribute_ids: ["85"] },
+        packaging: {}, compliance: {}, rule_version: "manual-v1",
+        updated_at: "2026-07-31T00:00:00Z",
+      }],
+      pricing_quotes: [],
       revisions: [],
       readiness: {
         has_primary_source: true,
@@ -119,6 +128,19 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
 
 it("商品认领入口直接展示标准化建档语义而不是总工作台标题", async () => {
   vi.mocked(listMasterProducts).mockResolvedValue({ total: 0, items: [] });
+  vi.mocked(listIntakeCandidates).mockResolvedValue({
+    total: 1,
+    items: [{
+      source_product_id: "source-1",
+      snapshot_id: "snapshot-1234567890",
+      supplier_product_id: "1688-9988",
+      url: "https://detail.1688.com/offer/1688-9988.html",
+      title: "1688 旅行收纳袋候选",
+      sku_count: 4,
+      confirmed_at: "2026-07-31T00:00:00Z",
+      claimed: false,
+    }],
+  });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -133,4 +155,7 @@ it("商品认领入口直接展示标准化建档语义而不是总工作台标�
   expect(await screen.findByRole("heading", { name: "商品认领与标准化" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "认领或创建商品" })).toBeInTheDocument();
   expect(screen.queryByText("P1-S02 全链路工作区")).not.toBeInTheDocument();
+  expect(await screen.findByText("1688 旅行收纳袋候选")).toBeInTheDocument();
+  expect(screen.getByText("货号 1688-9988")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "认领并预览标准化" })).toBeEnabled();
 });

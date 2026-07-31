@@ -35,7 +35,9 @@ import { useState } from "react";
 import {
   claim1688Product,
   createSelfOwnedBatch,
+  listIntakeCandidates,
   listMasterProducts,
+  type IntakeCandidate,
   type MasterProduct,
 } from "./api";
 import { ProductLifecyclePanel } from "./ProductLifecyclePanel";
@@ -53,8 +55,14 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
     queryKey: ["merchandising", "master-products"],
     queryFn: ({ signal }) => listMasterProducts(signal),
   });
+  const candidates = useQuery({
+    queryKey: ["merchandising", "intake-candidates"],
+    queryFn: ({ signal }) => listIntakeCandidates(signal),
+    enabled: focus === "intake",
+  });
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["merchandising", "master-products"] });
+    await queryClient.invalidateQueries({ queryKey: ["merchandising", "intake-candidates"] });
     setIntakeOpen(false);
     form.resetFields();
   };
@@ -171,6 +179,29 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
             ]}
           />
         </Card>
+
+        {intakeFocused ? (
+          <Card
+            title="已确认 1688 来源候选池"
+            extra={<Button onClick={() => { setIntakeMode("SELF_OWNED"); form.resetFields(); setIntakeOpen(true); }}>批量录入自有供应链</Button>}
+            styles={{ body: { padding: 0 } }}
+          >
+            <Table<IntakeCandidate>
+              rowKey="snapshot_id"
+              loading={candidates.isLoading}
+              dataSource={candidates.data?.items ?? []}
+              scroll={{ x: 960 }}
+              locale={{ emptyText: <Empty description="采集中心尚无已确认的 1688 快照" /> }}
+              columns={[
+                { title: "1688 来源商品", width: 300, render: (_, item) => <><Typography.Text strong>{item.title}</Typography.Text><br /><Typography.Text type="secondary">货号 {item.supplier_product_id}</Typography.Text></> },
+                { title: "快照", width: 250, render: (_, item) => <><span>{item.snapshot_id.slice(0, 12)}…</span><br /><Typography.Text type="secondary">{item.confirmed_at ? new Date(item.confirmed_at).toLocaleString() : "已确认"}</Typography.Text></> },
+                { title: "来源 SKU", dataIndex: "sku_count", width: 110 },
+                { title: "认领状态", dataIndex: "claimed", width: 120, render: (claimed) => <Tag color={claimed ? "success" : "processing"}>{claimed ? "已认领" : "待认领"}</Tag> },
+                { title: "操作", fixed: "right", width: 160, render: (_, item) => <Button type="primary" size="small" disabled={item.claimed} onClick={() => { setIntakeMode("1688"); form.setFieldsValue({ source_product_id: item.source_product_id, snapshot_id: item.snapshot_id, name: item.title, product_code: `GX-${item.supplier_product_id}` }); setIntakeOpen(true); }}>认领并预览标准化</Button> },
+              ]}
+            />
+          </Card>
+        ) : null}
 
         <Card styles={{ body: { padding: 0 } }}>
           <Table<MasterProduct>

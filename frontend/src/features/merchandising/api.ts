@@ -31,7 +31,31 @@ export type MasterProduct = {
   row_version: number;
   variants: MasterVariant[];
   sources: ProductSource[];
-  platform_mappings: Array<{ platform: string; category_id: string; type_id: string | null }>;
+  platform_mappings: Array<{
+    platform: string;
+    category_id: string;
+    type_id: string | null;
+    attributes: {
+      values?: Record<string, unknown>;
+      required_attribute_ids?: string[];
+      contract?: Array<Record<string, unknown>>;
+      real_validation?: Record<string, unknown> | null;
+    };
+    packaging: Record<string, unknown>;
+    compliance: Record<string, unknown>;
+    rule_version: string;
+    updated_at: string;
+  }>;
+  pricing_quotes: Array<{
+    id: string;
+    variant_id: string;
+    platform: string;
+    currency: string;
+    recommended_price: string;
+    calculation: Record<string, unknown>;
+    gate: { passed?: boolean; blockers?: string[] };
+    created_at: string;
+  }>;
   revisions: Array<{ id: string; revision_type: string; snapshot: Record<string, unknown> }>;
   readiness: {
     has_primary_source: boolean;
@@ -46,13 +70,34 @@ export type ListingPackage = {
   platform: string;
   status: string;
   validation: Record<string, unknown>;
+  payload: Record<string, unknown>;
+  dependency_snapshot: Record<string, unknown>;
   digest: string;
+  frozen_at: string | null;
+  created_at: string;
   external_write: false;
 };
 
 export const listMasterProducts = (signal?: AbortSignal) =>
   apiClient.request<{ items: MasterProduct[]; total: number }>(
     "/api/v1/merchandising/products",
+    { signal },
+  );
+
+export type IntakeCandidate = {
+  source_product_id: string;
+  snapshot_id: string;
+  supplier_product_id: string;
+  url: string;
+  title: string;
+  sku_count: number;
+  confirmed_at: string | null;
+  claimed: boolean;
+};
+
+export const listIntakeCandidates = (signal?: AbortSignal) =>
+  apiClient.request<{ items: IntakeCandidate[]; total: number }>(
+    "/api/v1/merchandising/products/intake-candidates",
     { signal },
   );
 
