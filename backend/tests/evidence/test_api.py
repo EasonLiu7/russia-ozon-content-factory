@@ -124,6 +124,11 @@ def test_fact_api_supports_create_confirm_list_and_freeze(api_client: TestClient
     assert frozen.json()["version"] == 1
     assert frozen.json()["fact_count"] == 1
 
+    packages = api_client.get(f"/api/v1/products/{PRODUCT_ID}/fact-packages")
+    assert packages.status_code == 200
+    assert packages.json()[0]["id"] == frozen.json()["id"]
+    assert packages.json()[0]["fact_count"] == 1
+
 
 def test_fact_api_enforces_capabilities_and_hides_missing_product(
     api_client: TestClient,

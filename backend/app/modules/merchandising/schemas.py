@@ -106,6 +106,8 @@ class ListingPackageCreate(BaseModel):
     content_provider: str = Field(default="AI_ASSISTED", max_length=40)
     content_failure_code: str | None = Field(default=None, max_length=120)
     image_failure_code: str | None = Field(default=None, max_length=120)
+    content_package_id: UUID | None = None
+    image_package_ids: list[UUID] = Field(default_factory=list, max_length=100)
 
 
 class ListingPackageReview(BaseModel):

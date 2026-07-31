@@ -19,6 +19,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
+import { WorkflowNavigator } from "@/features/merchandising/WorkflowNavigator";
 import { ApiError } from "@/shared/api/errors";
 
 import { createSourceIntakeTask, listSourceIntakeTasks } from "./api";
@@ -97,6 +98,13 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
     { title: "总数", dataIndex: "total_count" },
     { title: "已接纳", dataIndex: "accepted_count" },
     { title: "异常/重复", dataIndex: "failed_count" },
+    {
+      title: "下一步",
+      key: "next",
+      render: (_, task) => task.accepted_count > 0
+        ? <Link to="../../products/intake">认领为标准商品</Link>
+        : <Text type="secondary">等待来源快照</Text>,
+    },
   ];
   const itemColumns: ColumnsType<SourceIntakeItem> = [
     {
@@ -145,6 +153,7 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
         <CapabilityImplementationNotice
           capabilityId={mode === "INTAKE" ? "source-hub-016" : mode === "TASKS" ? "source-collection-tasks" : "source-hub-020"}
         />
+        {mode === "INTAKE" ? <WorkflowNavigator current="SOURCING" /> : null}
         <Alert
           showIcon
           type="info"

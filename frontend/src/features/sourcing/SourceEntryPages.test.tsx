@@ -5,11 +5,17 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourceAdapterPage, SourceIntakePage, SourceTaskPage } from "./SourceIntakePage";
+import { SourceLibraryPage } from "./SourceLibraryPage";
 import * as api from "./api";
+import * as merchandisingApi from "@/features/merchandising/api";
 
 vi.mock("./api", async () => {
   const actual = await vi.importActual<typeof import("./api")>("./api");
   return { ...actual, listSourceIntakeTasks: vi.fn() };
+});
+vi.mock("@/features/merchandising/api", async () => {
+  const actual = await vi.importActual<typeof import("@/features/merchandising/api")>("@/features/merchandising/api");
+  return { ...actual, listIntakeCandidates: vi.fn() };
 });
 
 class ResizeObserverStub implements ResizeObserver {
@@ -35,6 +41,7 @@ function renderPage(page: ReactNode) {
 describe("货源采集入口", () => {
   beforeEach(() => {
     vi.mocked(api.listSourceIntakeTasks).mockResolvedValue({ tasks: [] });
+    vi.mocked(merchandisingApi.listIntakeCandidates).mockResolvedValue({ items: [], total: 0 });
   });
 
   it("把创建、任务和执行终端拆成三个业务语义不同的页面", async () => {
@@ -53,5 +60,26 @@ describe("货源采集入口", () => {
     expect(await screen.findByRole("heading", { name: "插件与来源链接导入" })).toBeVisible();
     expect(screen.getByText("执行终端交接状态")).toBeVisible();
     expect(screen.getByText("当前为部分实现")).toBeVisible();
+  });
+
+  it("货源商品库展示真实来源快照并引导进入标准商品", async () => {
+    vi.mocked(merchandisingApi.listIntakeCandidates).mockResolvedValue({
+      total: 1,
+      items: [{
+        source_product_id: "source-1",
+        snapshot_id: "snapshot-1",
+        supplier_product_id: "16880001",
+        url: "https://detail.1688.com/offer/16880001.html",
+        title: "真实货源商品",
+        sku_count: 3,
+        confirmed_at: "2026-07-31T00:00:00Z",
+        claimed: false,
+      }],
+    });
+    renderPage(<SourceLibraryPage />);
+    expect(await screen.findByRole("heading", { name: "货源商品库" })).toBeVisible();
+    expect(await screen.findByText("真实货源商品")).toBeVisible();
+    expect(screen.getByText("已确认不可变快照")).toBeVisible();
+    expect(screen.getByRole("link", { name: "认领并标准化" })).toBeVisible();
   });
 });

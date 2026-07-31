@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.modules.accounts.router import ApiError, get_database_session
 from app.modules.catalog.models import CaptureSnapshot, SnapshotSku, SourceProduct
 from app.modules.catalog.types import SnapshotStatus
+from app.modules.content.models import ContentPackage
+from app.modules.image_generation.models import ImageAssetPackage
 from app.modules.merchandising.models import (
     ListingReadyPackage, MasterProduct, MasterVariant, PlatformMapping,
     PricingQuote, ProductRevision, ProductSource,
@@ -149,10 +151,19 @@ def _product_view(session: Session, product: MasterProduct) -> dict[str, object]
         if variants
         else []
     )
+    primary_catalog_product_id = next(
+        (
+            str(source.source_snapshot_json.get("source_product_id"))
+            for source in sources
+            if source.is_primary and source.source_snapshot_json.get("source_product_id")
+        ),
+        None,
+    )
     return {
         "id": str(product.id), "product_code": product.product_code, "name": product.name,
         "brand": product.brand, "default_language": product.default_language,
         "status": product.status, "row_version": product.row_version,
+        "catalog_product_id": primary_catalog_product_id,
         "variants": [{"id": str(v.id), "sku_code": v.sku_code, "option_values": v.option_values_json, "barcode": v.barcode, "status": v.status} for v in variants],
         "sources": [_source_view(s) for s in sources],
         "platform_mappings": [
@@ -837,6 +848,67 @@ def create_listing_package(product_id: UUID, payload: ListingPackageCreate, cont
         passing = [value for value in candidates if _pricing_gate_passed(value)]
         quotes.append((passing or candidates)[-1])
     blockers: list[str] = []
+    catalog_product_id_raw = (
+        primary.source_snapshot_json.get("source_product_id") if primary else None
+    )
+    try:
+        catalog_product_id = (
+            UUID(str(catalog_product_id_raw)) if catalog_product_id_raw else None
+        )
+    except (TypeError, ValueError, AttributeError):
+        # Historical/manual source snapshots are not guaranteed to carry a UUID.
+        # Treat malformed linkage as an unavailable catalogue source so the
+        # readiness gate reports a blocker instead of returning a 500 response.
+        catalog_product_id = None
+    content_package = None
+    image_packages: list[ImageAssetPackage] = []
+    if payload.content_package_id is not None:
+        content_package = session.scalar(
+            select(ContentPackage).where(
+                ContentPackage.id == payload.content_package_id,
+                ContentPackage.account_id == context.account_id,
+            )
+        )
+        if (
+            content_package is None
+            or catalog_product_id is None
+            or content_package.source_product_id != catalog_product_id
+        ):
+            blockers.append("CONTENT_PACKAGE_MISMATCH")
+            content_package = None
+    if payload.image_package_ids:
+        image_packages = list(
+            session.scalars(
+                select(ImageAssetPackage).where(
+                    ImageAssetPackage.id.in_(payload.image_package_ids),
+                    ImageAssetPackage.account_id == context.account_id,
+                )
+            )
+        )
+        if (
+            len(image_packages) != len(set(payload.image_package_ids))
+            or catalog_product_id is None
+            or any(
+                package.source_product_id != catalog_product_id
+                for package in image_packages
+            )
+        ):
+            blockers.append("IMAGE_PACKAGE_MISMATCH")
+            image_packages = []
+    content_payload = content_package.payload_json if content_package else {}
+    resolved_title = str(content_payload.get("title") or payload.title)
+    resolved_description = str(content_payload.get("description") or payload.description)
+    content_bullets = content_payload.get("bullets")
+    resolved_bullets = (
+        [str(value) for value in content_bullets]
+        if isinstance(content_bullets, list)
+        else payload.bullet_points
+    )
+    resolved_image_urls = (
+        [f"guangxu-asset://{package.image_asset_id}" for package in image_packages]
+        if image_packages
+        else payload.image_urls
+    )
     if primary is None:
         blockers.append("PRIMARY_SOURCE_REQUIRED")
     if mapping is None:
@@ -861,11 +933,11 @@ def create_listing_package(product_id: UUID, payload: ListingPackageCreate, cont
         blockers.append("PRICING_QUOTE_REQUIRED")
     if any(not _pricing_gate_passed(quote) for quote in quotes):
         blockers.append("LOW_MARGIN_BLOCKED")
-    if not payload.title.strip():
+    if not resolved_title.strip():
         blockers.append("TITLE_REQUIRED")
-    if not payload.description.strip():
+    if not resolved_description.strip():
         blockers.append("DESCRIPTION_REQUIRED")
-    if not payload.image_urls:
+    if not resolved_image_urls:
         blockers.append("IMAGE_REQUIRED")
     if payload.content_failure_code:
         blockers.append(payload.content_failure_code)
@@ -876,11 +948,15 @@ def create_listing_package(product_id: UUID, payload: ListingPackageCreate, cont
         "source_id": str(primary.id) if primary else None,
         "mapping_id": str(mapping.id) if mapping else None,
         "pricing_quote_ids": sorted(str(q.id) for q in quotes),
+        "content_package_id": str(content_package.id) if content_package else None,
+        "content_package_digest": content_package.digest if content_package else None,
+        "image_package_ids": sorted(str(package.id) for package in image_packages),
+        "image_package_digests": sorted(package.digest for package in image_packages),
     }
     package_payload: dict[str, object] = {
         "product_code": product.product_code, "platform": payload.platform.upper(),
-        "title": payload.title, "description": payload.description,
-        "bullet_points": payload.bullet_points, "image_urls": payload.image_urls,
+        "title": resolved_title, "description": resolved_description,
+        "bullet_points": resolved_bullets, "image_urls": resolved_image_urls,
         "variants": [{"sku_code": v.sku_code, "option_values": v.option_values_json} for v in variants],
         "pricing": [{"variant_id": str(q.variant_id), "price": str(q.recommended_price), "currency": q.currency} for q in quotes],
         "category_id": mapping.category_id if mapping else None,

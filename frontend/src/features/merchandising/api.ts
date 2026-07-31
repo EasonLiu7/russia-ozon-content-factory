@@ -29,6 +29,7 @@ export type MasterProduct = {
   default_language: string;
   status: string;
   row_version: number;
+  catalog_product_id?: string | null;
   variants: MasterVariant[];
   sources: ProductSource[];
   platform_mappings: Array<{
@@ -218,6 +219,8 @@ export const createListingPackage = (
     content_provider: string;
     content_failure_code?: string;
     image_failure_code?: string;
+    content_package_id?: string;
+    image_package_ids?: string[];
   },
 ) =>
   apiClient.request<ListingPackage & { payload: Record<string, unknown> }>(

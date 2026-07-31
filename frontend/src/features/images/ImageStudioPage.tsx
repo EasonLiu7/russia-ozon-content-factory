@@ -16,8 +16,12 @@ import {
   Typography,
 } from "antd";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
+import { listContentPackages } from "@/features/content/api";
+import { listMasterProducts } from "@/features/merchandising/api";
+import { WorkflowNavigator } from "@/features/merchandising/WorkflowNavigator";
 import {
   createImageBatch,
   freezeImageAsset,
@@ -31,7 +35,7 @@ import {
 } from "./api";
 
 type FormValue = {
-  productId: string;
+  masterProductId: string;
   contentPackageId: string;
   imageTypes: string[];
   quantity: number;
@@ -50,16 +54,35 @@ const IMAGE_TYPES = [
 
 export function ImageStudioPage() {
   const queryClient = useQueryClient();
-  const [productId, setProductId] = useState("");
+  const [masterProductId, setMasterProductId] = useState("");
   const [feedback, setFeedback] = useState("");
   const [form] = Form.useForm<FormValue>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const products = useQuery({
+    queryKey: ["merchandising", "master-products"],
+    queryFn: ({ signal }) => listMasterProducts(signal),
+  });
+  const selectedProduct = products.data?.items.find((item) => item.id === masterProductId);
+  const productId = selectedProduct?.catalog_product_id ?? "";
+  const contentPackages = useQuery({
+    enabled: Boolean(productId),
+    queryKey: ["content-packages", productId],
+    queryFn: ({ signal }) => listContentPackages(productId, signal),
+  });
   useEffect(() => {
-    const initialProductId = new URLSearchParams(window.location.search).get("productId") ?? "";
-    if (initialProductId) {
-      setProductId(initialProductId);
-      form.setFieldValue("productId", initialProductId);
+    const requested = searchParams.get("productId") ?? "";
+    const initial = products.data?.items.find((item) => item.id === requested)?.id
+      ?? products.data?.items[0]?.id
+      ?? "";
+    if (initial && initial !== masterProductId) {
+      setMasterProductId(initial);
+      form.setFieldValue("masterProductId", initial);
     }
-  }, [form]);
+  }, [form, masterProductId, products.data?.items, searchParams]);
+  useEffect(() => {
+    const latest = contentPackages.data?.[0]?.id;
+    if (latest) form.setFieldValue("contentPackageId", latest);
+  }, [contentPackages.data, form]);
   const provider = useQuery({
     queryKey: ["image-provider"],
     queryFn: ({ signal }) => getImageProviderStatus(signal),
@@ -88,9 +111,12 @@ export function ImageStudioPage() {
   };
   const create = useMutation({
     mutationFn: (value: FormValue) =>
-      createImageBatch(value.productId, value.contentPackageId, value),
+      {
+        const sourceProductId = products.data?.items.find((item) => item.id === value.masterProductId)?.catalog_product_id;
+        if (!sourceProductId) throw new Error("该标准商品尚未关联可追溯货源商品");
+        return createImageBatch(sourceProductId, value.contentPackageId, value);
+      },
     onSuccess: async (result, value) => {
-      setProductId(value.productId);
       setFeedback(
         `已创建 ${result.jobs.length} 个待执行任务，预计成本 ¥${(
           result.estimated_cost_microunits / 1_000_000
@@ -134,6 +160,7 @@ export function ImageStudioPage() {
           </Typography.Paragraph>
         </div>
         <CapabilityImplementationNotice capabilityId="content-ai-044" />
+        <WorkflowNavigator current="CONTENT" />
         <Alert
           showIcon
           type={provider.data?.external_calls_allowed ? "success" : "warning"}
@@ -142,7 +169,11 @@ export function ImageStudioPage() {
               ? `模型 ${provider.data.model} 已启用`
               : "外部 AI 图片调用尚未启用"
           }
-          description="当前可安全创建任务和核对成本；提供真实 API Key 与兼容接口地址后才允许执行付费调用。"
+          description={
+            provider.data?.external_calls_allowed
+              ? "外部模型已启用；每次执行仍受预算校验、失败恢复和人工审核门禁控制。"
+              : "当前可安全创建任务和核对成本；提供真实 API Key 与兼容接口地址后才允许执行付费调用。"
+          }
         />
         {feedback ? <Alert closable message={feedback} onClose={() => setFeedback("")} /> : null}
         <Row gutter={[16, 16]}>
@@ -159,11 +190,19 @@ export function ImageStudioPage() {
                 }}
                 onFinish={(value) => create.mutate(value)}
               >
-                <Form.Item name="productId" label="商品 ID" rules={[{ required: true }]}>
-                  <Input />
+                <Form.Item name="masterProductId" label="标准商品" rules={[{ required: true }]}>
+                  <Select
+                    loading={products.isLoading}
+                    onChange={(value) => { setMasterProductId(value); form.setFieldValue("contentPackageId", undefined); const next = new URLSearchParams(searchParams); next.set("productId", value); setSearchParams(next, { replace: true }); }}
+                    options={(products.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.product_code} / ${item.name}` }))}
+                  />
                 </Form.Item>
-                <Form.Item name="contentPackageId" label="冻结内容包 ID" rules={[{ required: true }]}>
-                  <Input />
+                <Form.Item name="contentPackageId" label="冻结内容包" rules={[{ required: true }]}>
+                  <Select
+                    loading={contentPackages.isLoading}
+                    placeholder={productId ? "选择已审核冻结的俄语内容" : "该商品尚无可追溯内容对象"}
+                    options={(contentPackages.data ?? []).map((item) => ({ value: item.id, label: `内容版本 ${item.content_draft_version} · ${item.digest.slice(0, 10)}` }))}
+                  />
                 </Form.Item>
                 <Form.Item name="imageTypes" label="图片类型" rules={[{ required: true }]}>
                   <Checkbox.Group options={IMAGE_TYPES} />

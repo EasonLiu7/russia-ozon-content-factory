@@ -227,3 +227,25 @@ def freeze_fact_package(
     except EvidenceServiceError as error:
         _raise_api_error(error)
     return FactPackageResponse.from_view(view)
+
+
+@evidence_router.get(
+    "/products/{product_id}/fact-packages",
+    response_model=list[FactPackageResponse],
+)
+def list_fact_packages(
+    product_id: UUID,
+    context: Annotated[
+        TenantContext, Depends(require_tenant_capability("product:read"))
+    ],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+) -> list[FactPackageResponse]:
+    try:
+        return [
+            FactPackageResponse.from_view(view)
+            for view in service.list_packages(
+                account_id=context.account_id, product_id=product_id
+            )
+        ]
+    except EvidenceServiceError as error:
+        _raise_api_error(error)

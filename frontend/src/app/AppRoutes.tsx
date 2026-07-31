@@ -103,6 +103,11 @@ const SourceAdapterPage = lazy(async () => {
   return { default: module.SourceAdapterPage };
 });
 
+const SourceLibraryPage = lazy(async () => {
+  const module = await import("@/features/sourcing/SourceLibraryPage");
+  return { default: module.SourceLibraryPage };
+});
+
 const SourceRulesPage = lazy(async () => {
   const module = await import("@/features/sourcing/SourceRulesPage");
   return { default: module.SourceRulesPage };
@@ -512,6 +517,20 @@ function ErpRouteTree() {
             <Route
               path="pricing/simulator"
               element={<LazyRoute label="正在加载利润模拟…"><ProfitSimulatorPage /></LazyRoute>}
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="source-hub-024" />
+            }
+          >
+            <Route
+              path="sourcing/library"
+              element={
+                <LazyRoute label="正在加载货源商品库…">
+                  <SourceLibraryPage />
+                </LazyRoute>
+              }
             />
           </Route>
           <Route element={<RequireCapability navigationItemId="pricing-profit-060" />}>

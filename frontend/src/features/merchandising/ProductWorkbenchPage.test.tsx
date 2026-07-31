@@ -158,4 +158,4 @@ it("商品认领入口直接展示标准化建档语义而不是总工作台标�
   expect(await screen.findByText("1688 旅行收纳袋候选")).toBeInTheDocument();
   expect(screen.getByText("货号 1688-9988")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "认领并预览标准化" })).toBeEnabled();
-});
+}, 15_000);

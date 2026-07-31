@@ -150,6 +150,22 @@ def test_complete_product_to_listing_package_workflow(client: TestClient) -> Non
     assert float(quote.json()["recommended_price"]) > 0
     assert quote.json()["calculation"]["purchase_cost_cny"] == "18.50"
 
+    mismatched_version = post(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/listing-packages",
+        {
+            "platform": "OZON",
+            "title": "不会绕过版本校验",
+            "description": "不存在或不属于当前商品的冻结内容包必须被阻断。",
+            "bullet_points": [],
+            "image_urls": ["https://cdn.example.test/placeholder.jpg"],
+            "content_package_id": str(uuid4()),
+        },
+    )
+    assert mismatched_version.status_code == 201
+    assert mismatched_version.json()["status"] == "BLOCKED"
+    assert "CONTENT_PACKAGE_MISMATCH" in mismatched_version.json()["validation"]["blockers"]
+
     package = post(
         client,
         f"/api/v1/merchandising/products/{product['id']}/listing-packages",

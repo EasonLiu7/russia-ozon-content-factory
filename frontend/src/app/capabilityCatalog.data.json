@@ -1506,8 +1506,8 @@
       "groupId": "source-hub-03",
       "groupLabel": "货源资产",
       "label": "货源商品库",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/source-hub-024",
+      "status": "AVAILABLE",
+      "route": "/sourcing/library",
       "positioning": "保存各来源平台的原始商品和不可变快照。",
       "roles": [
         "货源运营",
@@ -1533,9 +1533,9 @@
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
       "missingCapabilities": [
-        "“1688 商品库”升级为多来源“货源商品库”，1688 是来源筛选。"
+        "已提供真实来源商品、快照状态和标准化去向；供应商档案、历史价格曲线、多来源筛选与批量治理仍待后续完善。"
       ],
-      "implementationStatus": "NOT_IMPLEMENTED",
+      "implementationStatus": "PARTIAL",
       "primaryBusinessObject": "SourceProduct",
       "pageStructure": [
         "范围与筛选：按组织、业务空间、货源中心上下文和权限筛选货源商品库。",

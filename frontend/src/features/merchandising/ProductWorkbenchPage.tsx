@@ -43,6 +43,7 @@ import {
   type MasterProduct,
 } from "./api";
 import { ProductLifecyclePanel } from "./ProductLifecyclePanel";
+import { WorkflowNavigator } from "./WorkflowNavigator";
 
 type IntakeMode = "1688" | "SELF_OWNED";
 type Props = { focus?: "overview" | "intake" };
@@ -134,6 +135,7 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
         </Flex>
 
         <CapabilityImplementationNotice capabilityId={intakeFocused ? "product-hub-033" : "product-hub-032"} />
+        <WorkflowNavigator current="PRODUCT" />
 
         {intakeFocused ? (
           <Alert

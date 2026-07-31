@@ -23,6 +23,7 @@ const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "source-hub-020": "/sourcing/adapter",
   "source-collection-tasks": "/sourcing/tasks",
   "source-hub-021": "/sourcing/rules",
+  "source-hub-024": "/sourcing/library",
   "content-ai-042": "/content/drafts",
   "content-ai-044": "/content/images",
   "content-ai-048": "/content/review",

@@ -138,9 +138,9 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(38);
+    expect(available).toHaveLength(39);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(123);
+    expect(planned).toHaveLength(122);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -151,6 +151,7 @@ describe("光序 ERP 能力目录", () => {
       { id: "source-hub-020", route: "/sourcing/adapter" },
       { id: "source-hub-021", route: "/sourcing/rules" },
       { id: "source-collection-tasks", route: "/sourcing/tasks" },
+      { id: "source-hub-024", route: "/sourcing/library" },
       { id: "owned-product-import", route: "/imports" },
       { id: "product-hub-032", route: "/products/master" },
       { id: "product-hub-033", route: "/products/intake" },
@@ -343,7 +344,7 @@ describe("光序 ERP 能力目录", () => {
         ({ implementationStatus }) => implementationStatus === "PARTIAL",
       ),
     ).toBe(true);
-    expect(unimplemented).toHaveLength(123);
+    expect(unimplemented).toHaveLength(122);
     expect(
       CAPABILITY_CATALOG.filter(
         ({ implementationStatus }) => implementationStatus === "IMPLEMENTED",

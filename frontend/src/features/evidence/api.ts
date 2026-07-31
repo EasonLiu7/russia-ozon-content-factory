@@ -86,3 +86,10 @@ export function freezeProductFactPackage(productId: string) {
     },
   );
 }
+
+export function listProductFactPackages(productId: string, signal?: AbortSignal) {
+  return apiClient.request<FactPackage[]>(
+    `${productPath(productId)}/fact-packages`,
+    { signal },
+  );
+}

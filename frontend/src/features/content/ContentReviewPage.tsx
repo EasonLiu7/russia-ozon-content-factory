@@ -9,14 +9,18 @@ import {
   Input,
   List,
   Modal,
+  Select,
   Space,
   Table,
   Tag,
   Typography,
 } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
+import { listMasterProducts } from "@/features/merchandising/api";
+import { WorkflowNavigator } from "@/features/merchandising/WorkflowNavigator";
 import { ApiError } from "@/shared/api/errors";
 import {
   freezeContentDraft,
@@ -33,7 +37,20 @@ const { Paragraph, Text, Title } = Typography;
 
 export function ContentReviewPage() {
   const client = useQueryClient();
-  const [productId, setProductId] = useState("");
+  const [masterProductId, setMasterProductId] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const products = useQuery({
+    queryKey: ["merchandising", "master-products"],
+    queryFn: ({ signal }) => listMasterProducts(signal),
+  });
+  const productId = products.data?.items.find((item) => item.id === masterProductId)?.catalog_product_id ?? "";
+  useEffect(() => {
+    const requested = searchParams.get("productId") ?? "";
+    const initial = products.data?.items.find((item) => item.id === requested)?.id
+      ?? products.data?.items[0]?.id
+      ?? "";
+    if (initial && initial !== masterProductId) setMasterProductId(initial);
+  }, [masterProductId, products.data?.items, searchParams]);
   const [selected, setSelected] = useState<ContentDraft | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [preview, setPreview] = useState<ExportPreview | null>(null);
@@ -89,6 +106,7 @@ export function ContentReviewPage() {
           </Paragraph>
         </div>
         <CapabilityImplementationNotice capabilityId="content-ai-048" />
+        <WorkflowNavigator current="CONTENT" />
         <Alert
           showIcon
           type="info"
@@ -96,22 +114,20 @@ export function ContentReviewPage() {
           description="本页不会连接或写入 Ozon。所有冻结包都带摘要，可在未来平台刊登阶段校验内容是否被修改。"
         />
         {feedback ? <Alert closable showIcon message={feedback} onClose={() => setFeedback(null)} /> : null}
-        <Card>
-          <Form
-            layout="inline"
-            onFinish={(value: { productId: string }) => {
-              setSelected(null);
-              setProductId(value.productId.trim());
-            }}
-          >
-            <Form.Item name="productId" label="商品 ID" rules={[{ required: true }]}>
-              <Input style={{ width: 360 }} />
-            </Form.Item>
-            <Button type="primary" htmlType="submit">加载内容版本</Button>
-          </Form>
+        <Card title="选择标准商品">
+          <Select
+            aria-label="标准商品"
+            style={{ width: "min(520px, 100%)" }}
+            loading={products.isLoading}
+            value={masterProductId || undefined}
+            placeholder="选择要审核的标准商品"
+            onChange={(value) => { setSelected(null); setMasterProductId(value); const next = new URLSearchParams(searchParams); next.set("productId", value); setSearchParams(next, { replace: true }); }}
+            options={(products.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.product_code} / ${item.name}` }))}
+          />
+          {masterProductId && !productId ? <Alert style={{ marginTop: 12 }} type="warning" showIcon message="该标准商品尚未建立可追溯内容对象" /> : null}
         </Card>
         <Card title="待审核内容版本">
-          {!productId ? <Empty description="输入商品 ID 后查看内容版本" /> : (
+          {!productId ? <Empty description="选择标准商品后查看内容版本" /> : (
             <Table
               rowKey="id"
               loading={drafts.isLoading}

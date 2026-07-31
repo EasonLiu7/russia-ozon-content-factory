@@ -397,6 +397,22 @@ class EvidenceService:
             session.flush()
             return _package_view(package)
 
+    def list_packages(
+        self, *, account_id: UUID, product_id: UUID
+    ) -> tuple[FactPackageView, ...]:
+        """Return frozen fact versions available to downstream content workflows."""
+        with self._session_factory() as session:
+            self._require_product(session, account_id=account_id, product_id=product_id)
+            packages = session.scalars(
+                select(FactPackage)
+                .where(
+                    FactPackage.account_id == account_id,
+                    FactPackage.source_product_id == product_id,
+                )
+                .order_by(FactPackage.version.desc(), FactPackage.created_at.desc())
+            ).all()
+            return tuple(_package_view(package) for package in packages)
+
     @staticmethod
     def _require_product(
         session: Session, *, account_id: UUID, product_id: UUID

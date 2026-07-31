@@ -33,6 +33,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
+import { listContentPackages } from "@/features/content/api";
+import { listImagePackages } from "@/features/images/api";
 
 import {
   addProductSource,
@@ -49,6 +51,7 @@ import {
   type MasterProduct,
   type ProductSource,
 } from "./api";
+import { WorkflowNavigator } from "./WorkflowNavigator";
 
 const blockerLabels: Record<string, string> = {
   PRIMARY_SOURCE_REQUIRED: "缺少主货源",
@@ -59,6 +62,8 @@ const blockerLabels: Record<string, string> = {
   TITLE_REQUIRED: "缺少俄语标题",
   DESCRIPTION_REQUIRED: "缺少俄语描述",
   IMAGE_REQUIRED: "缺少商品图片",
+  CONTENT_PACKAGE_MISMATCH: "内容版本不属于当前商品或当前组织",
+  IMAGE_PACKAGE_MISMATCH: "图片版本不属于当前商品或当前组织",
   PLATFORM_MAPPING_CHANGED: "平台属性已变化",
   PRICING_CHANGED: "成本或定价已变化",
 };
@@ -205,6 +210,7 @@ export function CategoryAttributePage() {
   return <Page>
     <PageHeader eyebrow="商品与内容 / 商品中心" title="类目与属性" description="维护标准商品到 Ozon 类目、商品类型和属性契约的映射。页面直接显示必填完成度与真实只读校验结果，缺失项会阻止生成可审核商品包。" />
     <CapabilityImplementationNotice capabilityId="product-hub-036" />
+    <WorkflowNavigator current="MAPPING" />
     <Card styles={{ body: { padding: 0 } }}><Table rowKey="id" loading={products.isLoading} dataSource={items} scroll={{ x: 1100 }} columns={[
       { title: "标准商品", width: 250, render: (_, item) => <><Typography.Text strong>{item.name}</Typography.Text><br /><Typography.Text type="secondary">{item.product_code}</Typography.Text></> },
       { title: "Ozon 类目 / 类型", width: 220, render: (_, item) => { const value = item.platform_mappings.find((entry) => entry.platform === "OZON"); return value ? <><span>{value.category_id}</span><br /><Typography.Text type="secondary">类型 {value.type_id ?? "缺失"}</Typography.Text></> : <Tag color="warning">尚未映射</Tag>; } },
@@ -269,6 +275,7 @@ export function ProfitSimulatorPage() {
   return <Page>
     <PageHeader eyebrow="刊登与店铺 / 定价与利润" title="利润模拟" description="这是单 SKU 成本试算器。采购价来自主货源，页面单独输入重量、汇率、平台费、物流和目标毛利，并返回完整成本拆解及门禁结论。" />
     <CapabilityImplementationNotice capabilityId="pricing-profit-059" />
+    <WorkflowNavigator current="PRICING" />
     <Flex gap={18} align="start" wrap>
       <Card title="试算条件" style={{ flex: "1 1 560px" }}><Form layout="vertical" initialValues={{ exchange_rate: "12.5", platform_fee_rate: "0.15", logistics_cost: "300", target_margin_rate: "0.20", minimum_margin_rate: "0.10", weight_g: "350", domestic_shipping_cost: "0", packaging_cost: "0", other_cost: "0" }} onFinish={(value) => quote.mutate(value)}>
         <Form.Item name="variant_id" label="标准 SKU" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={variants.map(({ product, variant }) => ({ value: variant.id, label: `${product.product_code} / ${variant.sku_code} / ${product.name}` }))} /></Form.Item>
@@ -289,6 +296,7 @@ export function ProfitGatePage() {
   return <Page>
     <PageHeader eyebrow="刊登与店铺 / 定价与利润" title="价格与利润门禁" description="这里展示每个 SKU 最新一次定价快照的门禁结论，而不是再次提供同一套试算表单。未通过项会明确显示毛利、阈值和阻断代码。" extra={<Button type="primary" onClick={() => navigate(`/o/${organizationSlug}/w/${businessSpaceSlug}/pricing/simulator`)}>新建利润试算</Button>} />
     <CapabilityImplementationNotice capabilityId="pricing-profit-060" />
+    <WorkflowNavigator current="PRICING" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="已定价 SKU" value={latest.length} /></Card><Card style={{ flex: 1 }}><Statistic title="通过门禁" value={latest.filter((row) => row.quote.gate.passed).length} /></Card><Card style={{ flex: 1 }}><Statistic title="低利润阻断" value={latest.filter((row) => !row.quote.gate.passed).length} /></Card></Flex>
     <Card styles={{ body: { padding: 0 } }}><Table rowKey={({ quote }) => quote.id} loading={products.isLoading} dataSource={latest} scroll={{ x: 1100 }} locale={{ emptyText: <Empty description="尚无定价快照，请先进入利润模拟" /> }} columns={[
       { title: "商品 / SKU", width: 280, render: (_, row) => <><Typography.Text strong>{row.product.name}</Typography.Text><br /><Typography.Text type="secondary">{row.variant?.sku_code ?? row.quote.variant_id}</Typography.Text></> },
@@ -308,13 +316,39 @@ export function ListingReadinessPage() {
   const refresh = useRefresh();
   const [createFor, setCreateFor] = useState<MasterProduct | null>(null);
   const [reviewing, setReviewing] = useState<ListingPackage | null>(null);
-  const create = useMutation({ mutationFn: (value: Record<string, string>) => { if (!createFor) throw new Error("未选择商品"); return createListingPackage(createFor.id, { platform: "OZON", title: value.title, description: value.description, bullet_points: lines(value.bullet_points), image_urls: lines(value.image_urls), content_provider: "AI_ASSISTED" }); }, onSuccess: async (result) => { message[result.status === "BLOCKED" ? "warning" : "success"](result.status === "BLOCKED" ? "商品包已保存，但仍被门禁阻断" : "商品包已进入人工审核"); setCreateFor(null); await refresh(); } });
+  const catalogProductId = createFor?.catalog_product_id ?? "";
+  const contentPackages = useQuery({ enabled: Boolean(catalogProductId), queryKey: ["content-packages", catalogProductId], queryFn: ({ signal }) => listContentPackages(catalogProductId, signal) });
+  const imagePackages = useQuery({ enabled: Boolean(catalogProductId), queryKey: ["image-packages", catalogProductId], queryFn: ({ signal }) => listImagePackages(catalogProductId, signal) });
+  const create = useMutation({
+    mutationFn: (value: Record<string, unknown>) => {
+      if (!createFor) throw new Error("未选择商品");
+      const contentPackage = contentPackages.data?.find((item) => item.id === String(value.content_package_id));
+      const content = contentPackage?.payload ?? {};
+      const selectedImageIds = Array.isArray(value.image_package_ids) ? value.image_package_ids.map(String) : [];
+      return createListingPackage(createFor.id, {
+        platform: "OZON",
+        title: String(content.title ?? value.title ?? ""),
+        description: String(content.description ?? value.description ?? ""),
+        bullet_points: Array.isArray(content.bullets) ? content.bullets.map(String) : lines(String(value.bullet_points ?? "")),
+        image_urls: selectedImageIds.map((id) => `guangxu-package://${id}`),
+        content_provider: contentPackage ? "FROZEN_CONTENT_PACKAGE" : "MANUAL",
+        content_package_id: contentPackage?.id,
+        image_package_ids: selectedImageIds,
+      });
+    },
+    onSuccess: async (result) => {
+      message[result.status === "BLOCKED" ? "warning" : "success"](result.status === "BLOCKED" ? "商品包已保存，但仍被门禁阻断" : "商品包已进入人工审核");
+      setCreateFor(null);
+      await refresh();
+    },
+  });
   const action = useMutation({ mutationFn: ({ item, decision }: { item: ListingPackage; decision: "APPROVE" | "REJECT" | "FREEZE" }) => decision === "FREEZE" ? freezeListingPackage(item.id) : reviewListingPackage(item.id, decision, decision === "REJECT" ? "人工审核驳回" : ""), onSuccess: async () => { setReviewing(null); await refresh(); } });
   const items = packages.data?.items ?? [];
   const productById = new Map((products.data?.items ?? []).map((item) => [item.id, item]));
   return <Page>
-    <PageHeader eyebrow="刊登与店铺 / 刊登作业" title="刊登准备池" description="这是待刊登商品包队列。审核、驳回、冻结和过期状态都针对不可变商品包版本，不直接修改标准商品，更不会写入 Ozon。" extra={<Button type="primary" onClick={() => setCreateFor(products.data?.items[0] ?? null)}>生成待刊登商品包</Button>} />
+    <PageHeader eyebrow="刊登与店铺 / 刊登作业" title="刊登准备池" description="这是待刊登商品包队列。审核、驳回、冻结和过期状态都针对不可变商品包版本，不直接修改标准商品，更不会写入 Ozon。" extra={<Button type="primary" disabled={!products.data?.items.length} onClick={() => setCreateFor(products.data?.items[0] ?? null)}>生成待刊登商品包</Button>} />
     <CapabilityImplementationNotice capabilityId="listing-online-products-061" />
+    <WorkflowNavigator current="READINESS" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="待人工审核" value={items.filter((item) => item.status === "PENDING_REVIEW").length} /></Card><Card style={{ flex: 1 }}><Statistic title="门禁阻断" value={items.filter((item) => item.status === "BLOCKED").length} /></Card><Card style={{ flex: 1 }}><Statistic title="已冻结" value={items.filter((item) => item.status === "FROZEN").length} prefix={<PackageCheck size={18} />} /></Card><Card style={{ flex: 1 }}><Statistic title="已过期" value={items.filter((item) => item.status === "STALE").length} /></Card></Flex>
     <Card styles={{ body: { padding: 0 } }}><Table rowKey="id" loading={packages.isLoading} dataSource={items} scroll={{ x: 1250 }} columns={[
       { title: "商品包", width: 300, render: (_, item) => <><Typography.Text strong>{textValue(item.payload.title)}</Typography.Text><br /><Typography.Text type="secondary">{productById.get(item.product_id)?.product_code ?? item.product_id} · {item.digest.slice(0, 10)}</Typography.Text></> },
@@ -324,7 +358,7 @@ export function ListingReadinessPage() {
       { title: "创建时间", width: 190, render: (_, item) => new Date(item.created_at).toLocaleString() },
       { title: "操作", fixed: "right", width: 230, render: (_, item) => <Space><Button size="small" onClick={() => setReviewing(item)}>查看</Button>{item.status === "PENDING_REVIEW" ? <Button size="small" type="primary" onClick={() => action.mutate({ item, decision: "APPROVE" })}>通过</Button> : null}{item.status === "APPROVED" ? <Button size="small" type="primary" onClick={() => action.mutate({ item, decision: "FREEZE" })}>冻结</Button> : null}</Space> },
     ]} /></Card>
-    <Modal title={createFor ? `生成商品包 · ${createFor.name}` : "生成商品包"} open={Boolean(createFor)} onCancel={() => setCreateFor(null)} footer={null} width={720}>{createFor ? <Form key={createFor.id} layout="vertical" initialValues={{ product_id: createFor.id }} onFinish={(value) => create.mutate(value)}><Form.Item label="标准商品" name="product_id"><Select onChange={(id) => setCreateFor(products.data?.items.find((item) => item.id === id) ?? null)} options={(products.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.product_code} / ${item.name}` }))} /></Form.Item><Form.Item name="title" label="俄语标题" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="description" label="俄语描述" rules={[{ required: true }]}><Input.TextArea rows={5} /></Form.Item><Form.Item name="bullet_points" label="卖点（每行一条）"><Input.TextArea rows={3} /></Form.Item><Form.Item name="image_urls" label="图片 URL（每行一个）"><Input.TextArea rows={3} /></Form.Item><Button type="primary" htmlType="submit" loading={create.isPending}>保存并执行全部门禁</Button></Form> : null}</Modal>
+    <Modal title={createFor ? `生成商品包 · ${createFor.name}` : "生成商品包"} open={Boolean(createFor)} onCancel={() => setCreateFor(null)} footer={null} width={720}>{createFor ? <Form key={createFor.id} layout="vertical" initialValues={{ product_id: createFor.id }} onFinish={(value) => create.mutate(value)}><Form.Item label="标准商品" name="product_id"><Select onChange={(id) => setCreateFor(products.data?.items.find((item) => item.id === id) ?? null)} options={(products.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.product_code} / ${item.name}` }))} /></Form.Item>{catalogProductId ? <><Alert style={{ marginBottom: 16 }} type="info" showIcon message="从已审核冻结版本组装" description="标题、卖点、描述和图片只引用不可变内容包与图片包；商品包会保存版本 ID 和摘要，防止人工复制时串品。" /><Form.Item name="content_package_id" label="冻结内容版本" rules={[{ required: true }]}><Select loading={contentPackages.isLoading} options={(contentPackages.data ?? []).map((item) => ({ value: item.id, label: `内容 v${item.content_draft_version} · ${item.digest.slice(0, 10)}` }))} /></Form.Item><Form.Item name="image_package_ids" label="冻结图片版本" rules={[{ required: true, type: "array", min: 1 }]}><Select mode="multiple" loading={imagePackages.isLoading} options={(imagePackages.data ?? []).map((item) => ({ value: item.id, label: `${textValue(item.payload.image_type)} · ${item.digest.slice(0, 10)}` }))} /></Form.Item></> : <><Alert style={{ marginBottom: 16 }} type="warning" showIcon message="自有供应链商品暂未关联内容版本" description="可先人工录入俄语内容；建立事实对象并冻结内容后，应改用版本化装配。" /><Form.Item name="title" label="俄语标题" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="description" label="俄语描述" rules={[{ required: true }]}><Input.TextArea rows={5} /></Form.Item><Form.Item name="bullet_points" label="卖点（每行一条）"><Input.TextArea rows={3} /></Form.Item></>}<Button type="primary" htmlType="submit" loading={create.isPending}>保存并执行全部门禁</Button></Form> : null}</Modal>
     <Drawer title="商品包审核详情" open={Boolean(reviewing)} onClose={() => setReviewing(null)} size="large">{reviewing ? <Space orientation="vertical" size={16} style={{ width: "100%" }}><Alert type={reviewing.status === "BLOCKED" ? "error" : "info"} showIcon title={`当前状态：${reviewing.status}`} description={listValue(reviewing.validation.blockers).map(labelBlocker).join("、") || "全部生成门禁已通过，可进行人工审核。"} /><Descriptions bordered column={1} items={[{ key: "title", label: "标题", children: textValue(reviewing.payload.title) }, { key: "description", label: "描述", children: textValue(reviewing.payload.description) }, { key: "images", label: "图片", children: listValue(reviewing.payload.image_urls).join("\n") || "—" }, { key: "digest", label: "冻结摘要", children: reviewing.digest }, { key: "write", label: "外部写入", children: <Tag color="success">0 次</Tag> }]} />{reviewing.status === "PENDING_REVIEW" ? <Space><Button type="primary" onClick={() => action.mutate({ item: reviewing, decision: "APPROVE" })}>审核通过</Button><Button danger onClick={() => action.mutate({ item: reviewing, decision: "REJECT" })}>驳回</Button></Space> : null}</Space> : null}</Drawer>
   </Page>;
 }
@@ -338,6 +372,7 @@ export function ListingDryRunPage() {
   return <Page>
     <PageHeader eyebrow="刊登与店铺 / 刊登作业" title="刊登校验与 Dry-run" description="选择已经冻结的商品包，预览将要校验的 Ozon 载荷并执行字段级只读校验。结果明确记录外部写接口调用次数，当前必须始终为 0。" />
     <CapabilityImplementationNotice capabilityId="listing-online-products-063" />
+    <WorkflowNavigator current="DRY_RUN" />
     <Alert type="success" showIcon icon={<ShieldCheck size={18} />} title="生产写入硬门禁已启用" description="本入口只允许 Ozon 查询与 dry-run；不会创建、更新、发布或删除任何 Ozon 商品。" />
     <Flex gap={18} align="start" wrap>
       <Card title="1. 选择冻结商品包" style={{ flex: "1 1 430px" }}><Table size="small" rowKey="id" loading={packages.isLoading} dataSource={items} pagination={{ pageSize: 6 }} columns={[{ title: "商品包", render: (_, item) => <><span>{textValue(item.payload.title)}</span><br /><Typography.Text type="secondary">{item.digest.slice(0, 10)}</Typography.Text></> }, { title: "状态", dataIndex: "status", render: (value) => <Tag color={value === "FROZEN" ? "success" : undefined}>{value}</Tag> }, { title: "操作", render: (_, item) => <Button size="small" disabled={item.status !== "FROZEN"} onClick={() => { setSelected(item); setResult(null); }}>选择</Button> }]} /></Card>
