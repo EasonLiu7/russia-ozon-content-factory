@@ -124,9 +124,9 @@ describe("光序 ERP 能力目录", () => {
       (capability) => capability.status === "CONTEXTUAL",
     );
 
-    expect(available).toHaveLength(36);
+    expect(available).toHaveLength(43);
     expect(contextual).toHaveLength(3);
-    expect(planned).toHaveLength(125);
+    expect(planned).toHaveLength(118);
     expect(
       available.map(({ id, route }) => ({ id, route })),
     ).toEqual([
@@ -141,12 +141,22 @@ describe("光序 ERP 能力目录", () => {
       { id: "source-collection-tasks", route: "/sourcing/tasks" },
       { id: "owned-product-import", route: "/imports" },
       { id: "product-hub-032", route: "/products/master" },
+      { id: "product-hub-033", route: "/products/intake" },
+      { id: "product-hub-035", route: "/products/sources" },
+      { id: "product-hub-036", route: "/products/mappings" },
+      { id: "product-hub-040", route: "/products/quality" },
       { id: "content-ai-042", route: "/content/drafts" },
       { id: "content-ai-044", route: "/content/images" },
       { id: "content-ai-047", route: "/content/drafts" },
       { id: "content-ai-048", route: "/content/review" },
       { id: "content-ai-050", route: "/content/review" },
       { id: "content-ai-051", route: "/content/review" },
+      { id: "pricing-profit-059", route: "/pricing/simulator" },
+      { id: "pricing-profit-060", route: "/pricing/gates" },
+      {
+        id: "listing-online-products-061",
+        route: "/publication/readiness",
+      },
       {
         id: "listing-online-products-062",
         route: "/platform/products",
@@ -306,6 +316,26 @@ describe("光序 ERP 能力目录", () => {
     const terminals = CAPABILITY_CATALOG.filter(({ label }) => label === "执行终端");
     expect(terminals).toHaveLength(2);
     expect(new Set(terminals.map(({ id }) => id)).size).toBe(2);
+  });
+
+  it("P1-S02 已实现能力必须从官网正式入口到达而不是继续显示规划中", () => {
+    const expected = [
+      ["product-hub-033", "/products/intake"],
+      ["product-hub-035", "/products/sources"],
+      ["product-hub-036", "/products/mappings"],
+      ["product-hub-040", "/products/quality"],
+      ["pricing-profit-059", "/pricing/simulator"],
+      ["pricing-profit-060", "/pricing/gates"],
+      ["listing-online-products-061", "/publication/readiness"],
+      ["listing-online-products-063", "/publication/dry-run"],
+    ] as const;
+
+    for (const [id, route] of expected) {
+      expect(CAPABILITY_CATALOG.find((entry) => entry.id === id)).toMatchObject({
+        status: "AVAILABLE",
+        route,
+      });
+    }
   });
 
   it("明确区分自有商品导入和已实现的采集任务", () => {

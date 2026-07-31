@@ -50,6 +50,11 @@ const ProductWorkbenchPage = lazy(async () => {
   return { default: module.ProductWorkbenchPage };
 });
 
+const MerchandisingWorkflowPage = lazy(async () => {
+  const module = await import("@/features/merchandising/MerchandisingWorkflowPage");
+  return { default: module.MerchandisingWorkflowPage };
+});
+
 const FactWorkbenchPage = lazy(async () => {
   const module = await import("@/features/evidence/FactWorkbenchPage");
   return { default: module.FactWorkbenchPage };
@@ -78,11 +83,6 @@ const ContentReviewPage = lazy(async () => {
 const ImageStudioPage = lazy(async () => {
   const module = await import("@/features/images/ImageStudioPage");
   return { default: module.ImageStudioPage };
-});
-
-const PublicationDryRunPage = lazy(async () => {
-  const module = await import("@/features/publication/PublicationDryRunPage");
-  return { default: module.PublicationDryRunPage };
 });
 
 const PlatformProductsPage = lazy(async () => {
@@ -330,6 +330,30 @@ function ErpRouteTree() {
               }
             />
           </Route>
+          <Route element={<RequireCapability navigationItemId="product-hub-033" />}>
+            <Route
+              path="products/intake"
+              element={<LazyRoute label="正在加载商品认领与标准化…"><ProductWorkbenchPage focus="intake" /></LazyRoute>}
+            />
+          </Route>
+          <Route element={<RequireCapability navigationItemId="product-hub-035" />}>
+            <Route
+              path="products/sources"
+              element={<LazyRoute label="正在加载货源配对…"><MerchandisingWorkflowPage mode="sources" /></LazyRoute>}
+            />
+          </Route>
+          <Route element={<RequireCapability navigationItemId="product-hub-036" />}>
+            <Route
+              path="products/mappings"
+              element={<LazyRoute label="正在加载类目与属性…"><MerchandisingWorkflowPage mode="mapping" /></LazyRoute>}
+            />
+          </Route>
+          <Route element={<RequireCapability navigationItemId="product-hub-040" />}>
+            <Route
+              path="products/quality"
+              element={<LazyRoute label="正在加载商品质检与生命周期…"><MerchandisingWorkflowPage mode="quality" /></LazyRoute>}
+            />
+          </Route>
           <Route
             element={
               <RequireCapability navigationItemId="content-ai-041" />
@@ -434,6 +458,24 @@ function ErpRouteTree() {
             path="capabilities/:capabilityId"
             element={<CapabilityStatusRoute />}
           />
+          <Route element={<RequireCapability navigationItemId="pricing-profit-059" />}>
+            <Route
+              path="pricing/simulator"
+              element={<LazyRoute label="正在加载利润模拟…"><MerchandisingWorkflowPage mode="pricing-simulator" /></LazyRoute>}
+            />
+          </Route>
+          <Route element={<RequireCapability navigationItemId="pricing-profit-060" />}>
+            <Route
+              path="pricing/gates"
+              element={<LazyRoute label="正在加载价格与利润门禁…"><MerchandisingWorkflowPage mode="pricing-gates" /></LazyRoute>}
+            />
+          </Route>
+          <Route element={<RequireCapability navigationItemId="listing-online-products-061" />}>
+            <Route
+              path="publication/readiness"
+              element={<LazyRoute label="正在加载刊登准备池…"><MerchandisingWorkflowPage mode="readiness" /></LazyRoute>}
+            />
+          </Route>
           <Route
             element={
               <RequireCapability navigationItemId="listing-online-products-062" />
@@ -457,7 +499,7 @@ function ErpRouteTree() {
               path="publication/dry-run"
               element={
                 <LazyRoute label="正在加载刊登预检…">
-                  <PublicationDryRunPage />
+                  <MerchandisingWorkflowPage mode="dry-run" />
                 </LazyRoute>
               }
             />

@@ -116,3 +116,21 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   expect(screen.getByText("认领真实 1688 快照")).toBeInTheDocument();
   expect(screen.getByText("自有供应链建档")).toBeInTheDocument();
 }, 15_000);
+
+it("商品认领入口直接展示标准化建档语义而不是总工作台标题", async () => {
+  vi.mocked(listMasterProducts).mockResolvedValue({ total: 0, items: [] });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ProductWorkbenchPage focus="intake" />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "商品认领与标准化" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "认领或创建商品" })).toBeInTheDocument();
+  expect(screen.queryByText("P1-S02 全链路工作区")).not.toBeInTheDocument();
+});

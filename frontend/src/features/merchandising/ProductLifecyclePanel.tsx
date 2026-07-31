@@ -32,7 +32,12 @@ import {
   type MasterProduct,
 } from "./api";
 
-type Props = { product: MasterProduct; onChanged: () => Promise<void> };
+export type LifecycleStep = "sources" | "mapping" | "pricing" | "content" | "package";
+type Props = {
+  product: MasterProduct;
+  onChanged: () => Promise<void>;
+  initialStep?: LifecycleStep;
+};
 const rows = (value?: string) =>
   (value ?? "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
 const objectJson = (value?: string) => {
@@ -44,7 +49,7 @@ const objectJson = (value?: string) => {
   return parsed as Record<string, unknown>;
 };
 
-export function ProductLifecyclePanel({ product, onChanged }: Props) {
+export function ProductLifecyclePanel({ product, onChanged, initialStep = "sources" }: Props) {
   const navigate = useNavigate();
   const { organizationSlug, businessSpaceSlug } = useParams();
   const queryClient = useQueryClient();
@@ -232,6 +237,7 @@ export function ProductLifecyclePanel({ product, onChanged }: Props) {
         ]}
       />
       <Tabs
+        defaultActiveKey={initialStep}
         items={[
           {
             key: "sources",

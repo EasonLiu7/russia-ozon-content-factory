@@ -41,8 +41,9 @@ import {
 import { ProductLifecyclePanel } from "./ProductLifecyclePanel";
 
 type IntakeMode = "1688" | "SELF_OWNED";
+type Props = { focus?: "overview" | "intake" };
 
-export function ProductWorkbenchPage() {
+export function ProductWorkbenchPage({ focus = "overview" }: Props) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<MasterProduct | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
@@ -101,6 +102,7 @@ export function ProductWorkbenchPage() {
       selfOwned.mutate(values);
     }
   };
+  const intakeFocused = focus === "intake";
   return (
     <main style={{ padding: "24px clamp(18px, 3vw, 44px)", width: "100%" }}>
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
@@ -108,24 +110,34 @@ export function ProductWorkbenchPage() {
           <div>
             <Typography.Text type="secondary">商品与内容 / 标准商品中台</Typography.Text>
             <Typography.Title level={2} style={{ margin: "6px 0" }}>
-              商品工作台
+              {intakeFocused ? "商品认领与标准化" : "商品工作台"}
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ maxWidth: 860, marginBottom: 0 }}>
-              从真实货源或自有供应链建立平台无关的 SPU/SKU，再完成货源对比、Ozon
-              类目属性、利润门禁、俄语内容、图片审核与待刊登包冻结。
+              {intakeFocused
+                ? "把已确认的真实 1688 快照或自有供应链资料转成标准 SPU/SKU，保留来源与人工决策。"
+                : "从真实货源或自有供应链建立平台无关的 SPU/SKU，再完成货源对比、Ozon 类目属性、利润门禁、俄语内容、图片审核与待刊登包冻结。"}
             </Typography.Paragraph>
           </div>
           <Button type="primary" size="large" onClick={() => setIntakeOpen(true)}>
-            创建标准商品
+            {intakeFocused ? "认领或创建商品" : "创建标准商品"}
           </Button>
         </Flex>
 
-        <Alert
-          showIcon
-          type="info"
-          message="P1-S02 全链路工作区"
-          description="这里展示真实业务状态，不使用演示完成率。外部平台仅执行只读校验和 dry-run，不会产生 Ozon 写入。"
-        />
+        {intakeFocused ? (
+          <Alert
+            showIcon
+            type="info"
+            title="标准商品入口"
+            description="认领不会覆盖来源快照；重复认领会被明确拒绝。自有供应链商品按批次创建并保留组织隔离。"
+          />
+        ) : (
+          <Alert
+            showIcon
+            type="info"
+            title="P1-S02 全链路工作区"
+            description="这里展示真实业务状态，不使用演示完成率。外部平台仅执行只读校验和 dry-run，不会产生 Ozon 写入。"
+          />
+        )}
 
         <Flex gap={16} wrap>
           <Card style={{ minWidth: 210, flex: 1 }}>

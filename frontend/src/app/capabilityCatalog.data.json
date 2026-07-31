@@ -1473,8 +1473,8 @@
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
       "label": "商品认领与标准化",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/product-hub-033",
+      "status": "AVAILABLE",
+      "route": "/products/intake",
       "positioning": "把采集候选或自有供给转成正式企业商品的治理入口。",
       "roles": [
         "商品专员"
@@ -1492,13 +1492,11 @@
       "downstream": [
         "商品中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["自动查重合并与单位智能规范化仍需后续扩展"]
     },
     {
       "id": "product-hub-034",
@@ -1545,8 +1543,8 @@
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
       "label": "货源配对",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/product-hub-035",
+      "status": "AVAILABLE",
+      "route": "/products/sources",
       "positioning": "确认每个标准商品/SKU 使用哪些主货源和备用货源。",
       "roles": [
         "商品",
@@ -1564,13 +1562,11 @@
       "downstream": [
         "商品中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["采购倍数、规格换算与货源有效期仍需后续扩展"]
     },
     {
       "id": "product-hub-036",
@@ -1581,8 +1577,8 @@
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
       "label": "类目与属性",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/product-hub-036",
+      "status": "AVAILABLE",
+      "route": "/products/mappings",
       "positioning": "维护企业类目并适配多个平台的类目属性。",
       "roles": [
         "商品",
@@ -1601,13 +1597,11 @@
       "downstream": [
         "商品中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["当前只开放 Ozon 真实类目契约；多平台映射后续扩展"]
     },
     {
       "id": "product-hub-037",
@@ -1730,8 +1724,8 @@
       "groupId": "product-hub-01",
       "groupLabel": "标准商品中台",
       "label": "商品质检与生命周期",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/product-hub-040",
+      "status": "AVAILABLE",
+      "route": "/products/quality",
       "positioning": "商品进入内容、刊登和销售前的统一质量门禁。",
       "roles": [
         "商品审核"
@@ -1749,13 +1743,11 @@
       "downstream": [
         "商品中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["品牌合规与重复身份检测仍按对应后续入口推进"]
     },
     {
       "id": "content-ai-041",
@@ -2424,8 +2416,8 @@
       "groupId": "pricing-profit-02",
       "groupLabel": "定价与售前利润",
       "label": "利润模拟",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/pricing-profit-059",
+      "status": "AVAILABLE",
+      "route": "/pricing/simulator",
       "positioning": "发布前模拟不同价格、履约和退货情况下的利润。",
       "roles": [
         "定价",
@@ -2443,13 +2435,11 @@
       "downstream": [
         "定价与利润"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["退货率与多履约方案对比仍需后续扩展"]
     },
     {
       "id": "pricing-profit-060",
@@ -2460,8 +2450,8 @@
       "groupId": "pricing-profit-02",
       "groupLabel": "定价与售前利润",
       "label": "价格与利润门禁",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/pricing-profit-060",
+      "status": "AVAILABLE",
+      "route": "/pricing/gates",
       "positioning": "阻止低于底价、毛利或异常波动的外部写入。",
       "roles": [
         "定价负责人"
@@ -2479,13 +2469,11 @@
       "downstream": [
         "定价与利润"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["平台写入仍关闭；当前门禁只控制待刊登商品包"]
     },
     {
       "id": "listing-online-products-061",
@@ -2496,8 +2484,8 @@
       "groupId": "listing-online-products-03",
       "groupLabel": "刊登作业",
       "label": "刊登准备池",
-      "status": "PLANNED",
-      "route": "/workspace/capabilities/listing-online-products-061",
+      "status": "AVAILABLE",
+      "route": "/publication/readiness",
       "positioning": "聚合已完成商品、内容、价格和合规准备的版本。",
       "roles": [
         "刊登运营"
@@ -2514,13 +2502,11 @@
       "downstream": [
         "刊登与在线商品"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["真实批量刊登仍未开放"]
     },
     {
       "id": "listing-online-products-062",
@@ -2619,13 +2605,11 @@
       "downstream": [
         "刊登与在线商品"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
-      "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
-      ]
+      "missingCapabilities": ["当前只允许 Ozon 字段级 dry-run，真实平台写入仍关闭"]
     },
     {
       "id": "listing-online-products-065",
