@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 
@@ -29,8 +29,8 @@ const product = {
   id: "p1", product_code: "GX-001", name: "旅行收纳袋", brand: "光序",
   default_language: "zh-CN", status: "DRAFT", row_version: 2,
   variants: [{ id: "v1", sku_code: "GX-001-BLUE", option_values: { 颜色: "蓝色" }, barcode: null, status: "ACTIVE" }],
-  sources: [{ id: "s1", source_type: "1688", external_id: "offer-1", url: null, supplier_name: "测试供应商", is_primary: true, purchase_price: "18.50", currency: "CNY", source_snapshot: { differences: [{ field: "price", before: 18.5, after: 19 }] }, priority: 1 }],
-  platform_mappings: [{ platform: "OZON", category_id: "170", type_id: "171", attributes: { values: { "85": "光序" }, required_attribute_ids: ["85"] }, packaging: { weight_g: 350 }, compliance: {}, rule_version: "ozon-live-v1", updated_at: "2026-07-31T00:00:00Z" }],
+  sources: [{ id: "s1", source_type: "1688", external_id: "offer-1", url: null, supplier_name: "测试供应商", is_primary: true, purchase_price: "18.50", currency: "CNY", source_snapshot: { differences: [{ field: "price", before: 18.5, after: 19 }] }, priority: 1 }, { id: "s2", source_type: "1688", external_id: "offer-2", url: null, supplier_name: "备用供应商", is_primary: false, purchase_price: "17.90", currency: "CNY", source_snapshot: { differences: [], delivery_days: 4, success_rate: 0.98 }, priority: 2 }],
+  platform_mappings: [{ platform: "OZON", category_id: "170", type_id: "171", attributes: { values: { "85": "光序" }, required_attribute_ids: ["85"], contract: [{ id: "85", name: "品牌", is_required: true, is_collection: false }, { id: "100", name: "颜色", is_required: false, is_collection: false }] }, packaging: { weight_g: 350 }, compliance: {}, rule_version: "ozon-live-v1", updated_at: "2026-07-31T00:00:00Z" }],
   pricing_quotes: [{ id: "q1", variant_id: "v1", platform: "OZON", currency: "RUB", recommended_price: "699.00", calculation: { evaluated_sale_price: "699", margin_rate: "0.18", minimum_margin_rate: "0.10" }, gate: { passed: true, blockers: [] }, created_at: "2026-07-31T00:00:00Z" }],
   revisions: [{ id: "r1", revision_type: "PRICING_QUOTED", snapshot: {} }],
   readiness: { has_primary_source: true, mapped_platforms: ["OZON"], listing_ready: true },
@@ -66,4 +66,20 @@ it.each([
   expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
   expect((await screen.findAllByText(new RegExp(markerA))).length).toBeGreaterThan(0);
   expect((await screen.findAllByText(new RegExp(markerB))).length).toBeGreaterThan(0);
+});
+
+it("货源中心按商品横向比较主备货源而不是逐条关系列表", async () => {
+  renderPage(<SourcePairingPage />);
+  expect((await screen.findAllByText("主货源采购价")).length).toBeGreaterThan(0);
+  expect(screen.getAllByText("备用货源最低价").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("价差").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("供货稳定性").length).toBeGreaterThan(0);
+});
+
+it("类目属性中心使用契约驱动字段而不是让运营编辑 JSON", async () => {
+  renderPage(<CategoryAttributePage />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑属性映射" }));
+  expect(await screen.findByLabelText("品牌（必填）")).toBeInTheDocument();
+  expect(screen.getByLabelText("颜色")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/属性值（属性 ID/)).not.toBeInTheDocument();
 });

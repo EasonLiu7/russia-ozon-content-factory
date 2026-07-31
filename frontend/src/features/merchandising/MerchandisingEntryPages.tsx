@@ -51,6 +51,8 @@ import {
   type MasterProduct,
   type ProductSource,
 } from "./api";
+import { AttributeFieldRenderer } from "./AttributeFieldRenderer";
+import { ProductIdentity } from "./ProductIdentity";
 import { WorkflowNavigator } from "./WorkflowNavigator";
 
 const blockerLabels: Record<string, string> = {
@@ -73,13 +75,6 @@ const listValue = (value: unknown) => Array.isArray(value) ? value.map(String) :
 const numberValue = (value: unknown) => Number(value ?? 0);
 const textValue = (value: unknown) => String(value ?? "—");
 const lines = (value?: string) => (value ?? "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-const parseObject = (value?: string) => {
-  if (!value?.trim()) return {};
-  const parsed: unknown = JSON.parse(value);
-  if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error("请输入 JSON 对象");
-  return parsed as Record<string, unknown>;
-};
-
 function PageHeader({ eyebrow, title, description, extra }: {
   eyebrow: string;
   title: string;
@@ -151,24 +146,26 @@ export function SourcePairingPage() {
       await refresh();
     },
   });
-  const rows = (products.data?.items ?? []).flatMap((product) => product.sources.map((source) => ({ product, source })));
+  const rows = products.data?.items ?? [];
   return <Page>
     <PageHeader eyebrow="商品与内容 / 商品中心" title="货源配对" description="按标准商品管理主货源、备用货源、采购成本与优先级；新快照只生成差异，未经人工处理不会覆盖标准 SPU/SKU。" extra={<Button type="primary" onClick={() => setSelected(products.data?.items[0] ?? null)}>新增货源关系</Button>} />
     <CapabilityImplementationNotice capabilityId="product-hub-035" />
     <Flex gap={16} wrap>
-      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="已绑定货源" value={rows.length} prefix={<GitCompareArrows size={18} />} /></Card>
-      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="主货源" value={rows.filter(({ source }) => source.is_primary).length} /></Card>
-      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="备用货源" value={rows.filter(({ source }) => !source.is_primary).length} /></Card>
-      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="待处理差异" value={rows.reduce((sum, { source }) => sum + listValue(source.source_snapshot.differences).length, 0)} /></Card>
+      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="已绑定货源" value={rows.reduce((sum, product) => sum + product.sources.length, 0)} prefix={<GitCompareArrows size={18} />} /></Card>
+      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="主货源" value={rows.filter((product) => product.sources.some((source) => source.is_primary)).length} /></Card>
+      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="备用货源" value={rows.reduce((sum, product) => sum + product.sources.filter((source) => !source.is_primary).length, 0)} /></Card>
+      <Card style={{ flex: 1, minWidth: 220 }}><Statistic title="待处理差异" value={rows.reduce((sum, product) => sum + product.sources.reduce((count, source) => count + listValue(source.source_snapshot.differences).length, 0), 0)} /></Card>
     </Flex>
     <Card styles={{ body: { padding: 0 } }}>
-      <Table rowKey={({ source }) => source.id} loading={products.isLoading} dataSource={rows} scroll={{ x: 1100 }} columns={[
-        { title: "标准商品", width: 240, render: (_, row) => <><Typography.Text strong>{row.product.name}</Typography.Text><br /><Typography.Text type="secondary">{row.product.product_code}</Typography.Text></> },
-        { title: "货源角色", width: 110, render: (_, row) => <Tag color={row.source.is_primary ? "blue" : undefined}>{row.source.is_primary ? "主货源" : `备用 ${row.source.priority}`}</Tag> },
-        { title: "供应商 / 货号", width: 230, render: (_, row) => <><span>{row.source.supplier_name ?? "未命名供应商"}</span><br /><Typography.Text type="secondary">{row.source.external_id}</Typography.Text></> },
-        { title: "采购成本", width: 130, render: (_, row) => row.source.purchase_price ? `${row.source.purchase_price} ${row.source.currency}` : <Tag color="warning">待补录</Tag> },
-        { title: "来源变化", width: 180, render: (_, row) => { const count = listValue(row.source.source_snapshot.differences).length; return <Tag color={count ? "warning" : "success"}>{count ? `${count} 项待处理` : "无待处理差异"}</Tag>; } },
-        { title: "操作", fixed: "right", width: 150, render: (_, row) => <Button type="link" onClick={() => { setSelected(row.product); setDiffResult([]); }}>对比新快照</Button> },
+      <Table rowKey="id" loading={products.isLoading} dataSource={rows} scroll={{ x: 1280 }} columns={[
+        { title: "标准商品", width: 330, render: (_, product) => <ProductIdentity product={product} /> },
+        { title: "主货源采购价", width: 170, render: (_, product) => { const source = product.sources.find((item) => item.is_primary); return source ? <><strong>{source.purchase_price ?? "待补录"} {source.currency}</strong><br /><Typography.Text type="secondary">{source.supplier_name ?? source.external_id}</Typography.Text></> : <Tag color="error">缺少主货源</Tag>; } },
+        { title: "备用货源最低价", width: 180, render: (_, product) => { const sources = product.sources.filter((item) => !item.is_primary && item.purchase_price).sort((a, b) => Number(a.purchase_price) - Number(b.purchase_price)); return sources[0] ? `${sources[0].purchase_price} ${sources[0].currency} · ${sources[0].supplier_name ?? sources[0].external_id}` : "—"; } },
+        { title: "价差", width: 110, render: (_, product) => { const main = product.sources.find((item) => item.is_primary); const backup = product.sources.filter((item) => !item.is_primary && item.purchase_price).sort((a, b) => Number(a.purchase_price) - Number(b.purchase_price))[0]; return main?.purchase_price && backup?.purchase_price ? `${(Number(backup.purchase_price) - Number(main.purchase_price)).toFixed(2)} CNY` : "—"; } },
+        { title: "供货稳定性", width: 150, render: (_, product) => { const values = product.sources.map((source) => numberValue(source.source_snapshot.success_rate)).filter(Boolean); return values.length ? `${(Math.max(...values) * 100).toFixed(0)}%` : <Tag>数据积累中</Tag>; } },
+        { title: "供应商 / 货号", width: 180, render: (_, product) => `${product.sources.length} 个已绑定货源` },
+        { title: "来源变化", width: 150, render: (_, product) => { const count = product.sources.reduce((sum, source) => sum + listValue(source.source_snapshot.differences).length, 0); return <Tag color={count ? "warning" : "success"}>{count ? `${count} 项待处理` : "无待处理差异"}</Tag>; } },
+        { title: "操作", fixed: "right", width: 150, render: (_, product) => <Button type="link" onClick={() => { setSelected(product); setDiffResult([]); }}>打开货源矩阵</Button> },
       ]} />
     </Card>
     <Drawer title={selected ? `货源配置 · ${selected.name}` : "货源配置"} open={Boolean(selected)} onClose={() => setSelected(null)} size="large">
@@ -193,7 +190,7 @@ export function CategoryAttributePage() {
   const mapping = useMutation({
     mutationFn: (value: Record<string, unknown>) => {
       if (!selected) throw new Error("未选择商品");
-      return mapOzonProduct(selected.id, { category_id: String(value.category_id), type_id: String(value.type_id), attributes: parseObject(String(value.attributes_json || "")), required_attribute_ids: lines(String(value.required_attribute_ids || "")), validate_with_ozon: true, store_reference: String(value.store_reference || "") || undefined });
+      return mapOzonProduct(selected.id, { category_id: String(value.category_id), type_id: String(value.type_id), attributes: (value.attributes as Record<string, unknown>) ?? {}, required_attribute_ids: lines(String(value.required_attribute_ids || "")), validate_with_ozon: true, store_reference: String(value.store_reference || "") || undefined });
     },
     onSuccess: async (result) => { result.readiness.ready ? message.success("类目与必填属性校验通过") : message.warning(result.readiness.blockers.map(labelBlocker).join("、")); await refresh(); },
   });
@@ -220,10 +217,11 @@ export function CategoryAttributePage() {
       { title: "操作", fixed: "right", width: 150, render: (_, item) => <Button type="link" onClick={() => setSelected(item)}>编辑属性映射</Button> },
     ]} /></Card>
     <Drawer title={selected ? `Ozon 类目属性 · ${selected.name}` : "Ozon 类目属性"} open={Boolean(selected)} onClose={() => setSelected(null)} size="large">
-      {selected ? <Form layout="vertical" initialValues={(() => { const current = selected.platform_mappings.find((item) => item.platform === "OZON"); return { category_id: current?.category_id, type_id: current?.type_id, attributes_json: JSON.stringify(current?.attributes.values ?? {}, null, 2), required_attribute_ids: (current?.attributes.required_attribute_ids ?? []).join("\n") }; })()} onFinish={(value) => mapping.mutate(value)}>
+      {selected ? <Form layout="vertical" initialValues={(() => { const current = selected.platform_mappings.find((item) => item.platform === "OZON"); return { category_id: current?.category_id, type_id: current?.type_id, attributes: current?.attributes.values ?? {}, required_attribute_ids: (current?.attributes.required_attribute_ids ?? []).join("\n") }; })()} onFinish={(value) => mapping.mutate(value)}>
         <Alert style={{ marginBottom: 16 }} type="info" showIcon title="真实 Ozon 只读校验" description="保存时读取测试店铺的类目属性契约，不调用商品创建或更新接口。" />
         <Flex gap={12} wrap><Form.Item name="category_id" label="Ozon 类目 ID" rules={[{ required: true }]}><Input style={{ width: 210 }} /></Form.Item><Form.Item name="type_id" label="商品类型 ID" rules={[{ required: true }]}><Input style={{ width: 210 }} /></Form.Item><Form.Item name="store_reference" label="测试店铺标识"><Input style={{ width: 210 }} /></Form.Item></Flex>
-        <Form.Item name="attributes_json" label="属性值（属性 ID → 值）" rules={[{ required: true }]}><Input.TextArea rows={9} /></Form.Item><Form.Item name="required_attribute_ids" label="必填属性 ID（每行一个）"><Input.TextArea rows={4} /></Form.Item><Button type="primary" htmlType="submit" loading={mapping.isPending}>保存并执行只读校验</Button>
+        {(selected.platform_mappings.find((item) => item.platform === "OZON")?.attributes.contract ?? []).map((field) => <AttributeFieldRenderer key={String(field.id)} field={field as { id: string; name?: string; is_required?: boolean; is_collection?: boolean }} />)}
+        <Form.Item name="required_attribute_ids" label="必填属性契约"><Input.TextArea rows={2} readOnly /></Form.Item><Button type="primary" htmlType="submit" loading={mapping.isPending}>保存并执行只读校验</Button>
       </Form> : null}
     </Drawer>
   </Page>;
