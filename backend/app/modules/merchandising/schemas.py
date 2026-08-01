@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -67,6 +68,37 @@ class SourceCreate(BaseModel):
     priority: int = Field(default=100, ge=1, le=9999)
 
 
+class SourceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_row_version: int = Field(ge=1)
+    title: str | None = Field(default=None, min_length=1, max_length=500)
+    url: str | None = None
+    supplier_name: str | None = Field(default=None, max_length=240)
+    purchase_price: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=8)
+    weight_g: Decimal | None = Field(default=None, gt=0)
+    dimensions_cm: dict[str, Decimal] | None = None
+    images: list[str] | None = Field(default=None, max_length=100)
+    specifications: dict[str, object] | None = None
+    priority: int | None = Field(default=None, ge=1, le=9999)
+
+
+class ProductAutomationGenerate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: str = Field(default="OZON", pattern="^OZON$")
+    target_locale: str = Field(default="ru-RU", pattern="^ru-RU$")
+    target_market: str = Field(default="RU", pattern="^RU$")
+
+
+class ProductAutomationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_row_version: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=500)
+    bullet_points: list[str] = Field(min_length=1, max_length=20)
+    description: str = Field(min_length=1, max_length=10000)
+    image_urls: list[str] = Field(default_factory=list, max_length=100)
+
+
 class PlatformMappingUpsert(BaseModel):
     model_config = ConfigDict(extra="forbid")
     category_id: str = Field(min_length=1, max_length=120)
@@ -94,6 +126,57 @@ class PricingQuoteCreate(BaseModel):
     packaging_cost: Decimal = Field(default=Decimal("0"), ge=0)
     other_cost: Decimal = Field(default=Decimal("0"), ge=0)
     minimum_margin_rate: Decimal = Field(default=Decimal("0.10"), ge=0, lt=1)
+    minimum_profit_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    exchange_fluctuation_rate: Decimal = Field(default=Decimal("0"), ge=0, lt=1)
+    label_fee_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    price_rounding_step: Decimal = Field(default=Decimal("1"), gt=0)
+    logistics_route_id: str | None = Field(default=None, max_length=120)
+    pricing_template: str = Field(default="OZON_OPERATION_TOOL_20260731", max_length=80)
+
+
+class PricingPolicyUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_row_version: int | None = Field(default=None, ge=1)
+    name: str = Field(min_length=1, max_length=160)
+    exchange_rate: Decimal = Field(gt=0)
+    exchange_fluctuation_rate: Decimal = Field(default=Decimal("0"), ge=0, lt=1)
+    platform_fee_rate: Decimal = Field(ge=0, lt=1)
+    target_margin_rate: Decimal = Field(ge=0, lt=1)
+    minimum_margin_rate: Decimal = Field(default=Decimal("0.10"), ge=0, lt=1)
+    minimum_profit_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    domestic_shipping_cost_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    packaging_cost_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    label_fee_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    other_cost_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    price_rounding_step: Decimal = Field(default=Decimal("1"), gt=0)
+    currency: str = Field(default="RUB", min_length=3, max_length=8)
+    pricing_template: str = Field(default="OZON_OPERATION_TOOL_20260731", max_length=80)
+
+
+class ShippingRateUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_row_version: int | None = Field(default=None, ge=1)
+    route_code: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=160)
+    base_cost: Decimal = Field(ge=0)
+    per_kg_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    minimum_weight_g: Decimal = Field(default=Decimal("0"), ge=0)
+    maximum_weight_g: Decimal | None = Field(default=None, gt=0)
+    maximum_length_cm: Decimal | None = Field(default=None, gt=0)
+    maximum_declared_value_cny: Decimal | None = Field(default=None, gt=0)
+    destination: str = Field(default="RU", min_length=2, max_length=80)
+    quote_valid_until: datetime | None = None
+    enabled: bool = True
+
+
+class PricingOverrideUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_row_version: int | None = Field(default=None, ge=1)
+    target_margin_rate: Decimal | None = Field(default=None, ge=0, lt=1)
+    minimum_margin_rate: Decimal | None = Field(default=None, ge=0, lt=1)
+    minimum_profit_cny: Decimal | None = Field(default=None, ge=0)
+    manual_sale_price: Decimal | None = Field(default=None, gt=0)
+    shipping_rate_id: UUID | None = None
 
 
 class ListingPackageCreate(BaseModel):
@@ -124,7 +207,7 @@ class MerchandisingDryRunCreate(BaseModel):
 class ProductProductionJobCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: str = Field(
-        pattern="^(ASSIGN_OWNER|RECOMMEND_CATEGORY|GENERATE_CONTENT|RUN_PRICING|SUBMIT_REVIEW|RUN_DRY_RUN)$"
+        pattern="^(ASSIGN_OWNER|RECOMMEND_CATEGORY|GENERATE_CONTENT|RUN_PRICING|SUBMIT_REVIEW|RUN_DRY_RUN|AUTOMATE_PRODUCT)$"
     )
     product_ids: list[UUID] = Field(min_length=1, max_length=500)
     parameters: dict[str, object] = Field(default_factory=dict)

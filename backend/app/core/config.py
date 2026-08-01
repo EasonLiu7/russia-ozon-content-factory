@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     ai_image_request_price_cny: Decimal = Field(default=Decimal("0.30"), gt=0)
     ai_image_price_version: str = "marketplace-reference-2026-07"
     ai_image_timeout_seconds: int = Field(default=180, ge=30, le=300)
+    ai_content_enabled: bool = False
+    ai_content_base_url: str = ""
+    ai_content_api_key: SecretStr = SecretStr("")
+    ai_content_model: str = "gpt-4.1-mini"
+    ai_content_timeout_seconds: int = Field(default=90, ge=10, le=180)
     ozon_read_enabled: bool = False
     ozon_api_base_url: str = "https://api-seller.ozon.ru"
     ozon_client_id: SecretStr = SecretStr("")
@@ -141,6 +146,14 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "AI image provider requires HTTPS base URL, API key and model when enabled"
+            )
+        if self.ai_content_enabled and (
+            not self.ai_content_base_url.startswith("https://")
+            or not self.ai_content_api_key.get_secret_value()
+            or not self.ai_content_model.strip()
+        ):
+            raise ValueError(
+                "AI content provider requires HTTPS base URL, API key and model when enabled"
             )
         if self.ozon_read_enabled and (
             not self.ozon_api_base_url.startswith("https://")

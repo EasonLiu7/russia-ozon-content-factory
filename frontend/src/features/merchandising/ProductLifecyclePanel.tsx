@@ -3,9 +3,12 @@ import {
   Alert,
   Button,
   Card,
+  Collapse,
   Descriptions,
+  Empty,
   Flex,
   Form,
+  Image,
   Input,
   InputNumber,
   Select,
@@ -20,14 +23,22 @@ import { useNavigate, useParams } from "react-router";
 
 import {
   addProductSource,
+  createShippingRate,
   createListingPackage,
   createPricingQuote,
   freezeListingPackage,
+  getPricingPolicy,
   listListingPackages,
+  listShippingRates,
   mapOzonProduct,
+  generateAutomationDraft,
   refresh1688Source,
   reviewListingPackage,
   runListingDryRun,
+  updateAutomationDraft,
+  updateProductSource,
+  upsertPricingOverride,
+  upsertPricingPolicy,
   type ListingPackage,
   type MasterProduct,
 } from "./api";
@@ -49,10 +60,118 @@ const objectJson = (value?: string) => {
   return parsed as Record<string, unknown>;
 };
 
+function PricingConfiguration({ product }: { product: MasterProduct }) {
+  const queryClient = useQueryClient();
+  const policy = useQuery({
+    queryKey: ["merchandising", "pricing-policy", "OZON"],
+    queryFn: ({ signal }) => getPricingPolicy(signal),
+    retry: false,
+  });
+  const rates = useQuery({
+    queryKey: ["merchandising", "shipping-rates", "OZON"],
+    queryFn: ({ signal }) => listShippingRates(signal),
+  });
+  const savePolicy = useMutation({
+    mutationFn: (value: Record<string, unknown>) => upsertPricingPolicy({
+      ...value,
+      expected_row_version: policy.data?.row_version,
+    }),
+    onSuccess: async () => {
+      message.success("组织定价模板已保存，后续 SKU 可继承并覆盖");
+      await queryClient.invalidateQueries({ queryKey: ["merchandising", "pricing-policy"] });
+    },
+    onError: () => message.error("定价模板保存失败，请刷新版本后重试"),
+  });
+  const saveRate = useMutation({
+    mutationFn: (value: Record<string, unknown>) => createShippingRate(value),
+    onSuccess: async () => {
+      message.success("物流报价线路已保存");
+      await queryClient.invalidateQueries({ queryKey: ["merchandising", "shipping-rates"] });
+    },
+    onError: () => message.error("物流线路保存失败，请检查线路编号是否重复"),
+  });
+  const saveOverride = useMutation({
+    mutationFn: (value: Record<string, unknown>) => upsertPricingOverride(
+      String(value.variant_id),
+      {
+        target_margin_rate: value.target_margin_rate || null,
+        minimum_margin_rate: value.minimum_margin_rate || null,
+        minimum_profit_cny: value.minimum_profit_cny || null,
+        manual_sale_price: value.manual_sale_price || null,
+        shipping_rate_id: value.shipping_rate_id || null,
+      },
+    ),
+    onSuccess: () => message.success("SKU 定价覆盖已保存，利润门禁将按覆盖值重算"),
+    onError: () => message.error("SKU 定价覆盖保存失败"),
+  });
+  const policyValues = {
+    exchange_rate: "12.5",
+    exchange_fluctuation_rate: "0.03",
+    platform_fee_rate: "0.15",
+    target_margin_rate: "0.20",
+    minimum_margin_rate: "0.10",
+    minimum_profit_cny: "5",
+    domestic_shipping_cost_cny: "0",
+    packaging_cost_cny: "0",
+    label_fee_cny: "0",
+    other_cost_cny: "0",
+    price_rounding_step: "1",
+    currency: "RUB",
+    ...(policy.data?.settings ?? {}),
+    name: policy.data?.name ?? "Ozon 俄罗斯标准策略",
+  };
+  return (
+    <Collapse
+      items={[{
+        key: "pricing-configuration",
+        label: `正式定价配置中心（组织模板 ${policy.data ? `v${policy.data.row_version}` : "未创建"} · 物流线路 ${rates.data?.total ?? 0}）`,
+        children: (
+          <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+            <Alert type="info" showIcon title="模板、线路与 SKU 覆盖均可编辑并保留版本" description="先维护组织默认公式与可用物流报价，再对特殊 SKU 设置差异；单次利润试算仍允许人工修改最终售价。" />
+            <Form key={`policy-${policy.data?.row_version ?? 0}`} layout="vertical" initialValues={policyValues} onFinish={(value) => savePolicy.mutate(value)}>
+              <Form.Item name="name" label="模板名称" rules={[{ required: true }]}><Input /></Form.Item>
+              <Flex gap={10} wrap>
+                {["exchange_rate", "exchange_fluctuation_rate", "platform_fee_rate", "target_margin_rate", "minimum_margin_rate", "minimum_profit_cny", "domestic_shipping_cost_cny", "packaging_cost_cny", "label_fee_cny", "other_cost_cny", "price_rounding_step"].map((name) => (
+                  <Form.Item key={name} name={name} label={name}><InputNumber stringMode min="0" style={{ width: 180 }} /></Form.Item>
+                ))}
+              </Flex>
+              <Button htmlType="submit" loading={savePolicy.isPending}>保存组织定价模板</Button>
+            </Form>
+            <Form layout="vertical" initialValues={{ destination: "RU", enabled: true, minimum_weight_g: "0", per_kg_cost: "0" }} onFinish={(value) => saveRate.mutate(value)}>
+              <Flex gap={10} wrap>
+                <Form.Item name="route_code" label="线路编号" rules={[{ required: true }]}><Input /></Form.Item>
+                <Form.Item name="name" label="线路名称" rules={[{ required: true }]}><Input /></Form.Item>
+                <Form.Item name="base_cost" label="基础运费（RUB）" rules={[{ required: true }]}><InputNumber stringMode min="0" /></Form.Item>
+                <Form.Item name="per_kg_cost" label="每公斤增量（RUB）"><InputNumber stringMode min="0" /></Form.Item>
+                <Form.Item name="maximum_weight_g" label="最大重量（g）"><InputNumber stringMode min="0" /></Form.Item>
+              </Flex>
+              <Button htmlType="submit" loading={saveRate.isPending}>新增物流报价线路</Button>
+            </Form>
+            <Form layout="vertical" onFinish={(value) => saveOverride.mutate(value)}>
+              <Flex gap={10} wrap>
+                <Form.Item name="variant_id" label="SKU" rules={[{ required: true }]}><Select style={{ width: 220 }} options={product.variants.map((item) => ({ value: item.id, label: item.sku_code }))} /></Form.Item>
+                <Form.Item name="shipping_rate_id" label="指定线路"><Select allowClear style={{ width: 220 }} options={(rates.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.route_code} · ${item.name}` }))} /></Form.Item>
+                <Form.Item name="target_margin_rate" label="目标毛利覆盖"><InputNumber stringMode min="0" /></Form.Item>
+                <Form.Item name="minimum_profit_cny" label="最低利润覆盖（CNY）"><InputNumber stringMode min="0" /></Form.Item>
+                <Form.Item name="manual_sale_price" label="人工最终售价（RUB）"><InputNumber stringMode min="0" /></Form.Item>
+              </Flex>
+              <Button htmlType="submit" loading={saveOverride.isPending}>保存 SKU 覆盖</Button>
+            </Form>
+          </Space>
+        ),
+      }]}
+    />
+  );
+}
+
 export function ProductLifecyclePanel({ product, onChanged, initialStep = "sources" }: Props) {
   const navigate = useNavigate();
   const { organizationSlug, businessSpaceSlug } = useParams();
   const queryClient = useQueryClient();
+  const automationState = product.automation ?? {};
+  const primarySource = product.sources.find((item) => item.is_primary);
+  const sourceImages = automationState.source_images ?? primarySource?.business_data?.images ?? [];
+  const [mappingForm] = Form.useForm();
   const packages = useQuery({
     queryKey: ["merchandising", "listing-packages"],
     queryFn: ({ signal }) => listListingPackages(signal),
@@ -97,6 +216,54 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
     },
     onError: failure,
   });
+  const sourceUpdate = useMutation({
+    mutationFn: (value: Record<string, unknown>) =>
+      updateProductSource(product.id, String(value.source_id), {
+        expected_row_version: Number(value.expected_row_version),
+        title: String(value.title || ""),
+        supplier_name: String(value.supplier_name || "") || undefined,
+        purchase_price: String(value.purchase_price || "") || undefined,
+        weight_g: String(value.weight_g || "") || undefined,
+        dimensions_cm: value.length_cm || value.width_cm || value.height_cm ? {
+          length: String(value.length_cm || "0"),
+          width: String(value.width_cm || "0"),
+          height: String(value.height_cm || "0"),
+        } : undefined,
+        images: rows(String(value.images || "")),
+        specifications: objectJson(String(value.specifications_json || "{}")),
+        priority: Number(value.priority || 100),
+      }),
+    onSuccess: async () => {
+      message.success("货源业务资料已保存，新版本已进入审计记录");
+      await refresh();
+    },
+    onError: failure,
+  });
+  const automation = useMutation({
+    mutationFn: () => generateAutomationDraft(product.id, product.row_version),
+    onSuccess: async (result) => {
+      result.automation.content_status === "GENERATED"
+        ? message.success("已根据来源事实自动生成俄罗斯市场内容")
+        : message.warning(`自动内容未完成：${result.automation.content_error_code ?? "未知错误"}，可重试或人工接管`);
+      await refresh();
+    },
+    onError: failure,
+  });
+  const automationEdit = useMutation({
+    mutationFn: (value: Record<string, string>) =>
+      updateAutomationDraft(product.id, {
+        expected_row_version: product.row_version,
+        title: value.title,
+        bullet_points: rows(value.bullet_points),
+        description: value.description,
+        image_urls: rows(value.image_urls),
+      }),
+    onSuccess: async () => {
+      message.success("人工修订已保存并保留审计版本");
+      await refresh();
+    },
+    onError: failure,
+  });
   const mapping = useMutation({
     mutationFn: (value: Record<string, string | boolean>) =>
       mapOzonProduct(product.id, {
@@ -129,6 +296,11 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
         packaging_cost: String(value.packaging_cost || "0"),
         other_cost: String(value.other_cost || "0"),
         minimum_margin_rate: String(value.minimum_margin_rate),
+        minimum_profit_cny: String(value.minimum_profit_cny || "0"),
+        exchange_fluctuation_rate: String(value.exchange_fluctuation_rate || "0"),
+        label_fee_cny: String(value.label_fee_cny || "0"),
+        price_rounding_step: String(value.price_rounding_step || "1"),
+        logistics_route_id: String(value.logistics_route_id || "") || undefined,
       }),
     onSuccess: (result) =>
       result.gate.passed
@@ -202,6 +374,10 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
     ["other_cost", "其他成本（CNY）"],
     ["target_margin_rate", "目标毛利率"],
     ["minimum_margin_rate", "最低毛利门禁"],
+    ["minimum_profit_cny", "最低利润门禁（CNY）"],
+    ["exchange_fluctuation_rate", "汇率波动保护率"],
+    ["label_fee_cny", "贴标费（CNY）"],
+    ["price_rounding_step", "卢布取整步长"],
     ["sale_price", "试算售价（可空）"],
   ];
 
@@ -259,6 +435,55 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
                           : "成本待补充"}
                       </span>
                     </Flex>
+                    <Form
+                      key={`${item.id}-${item.row_version}`}
+                      layout="vertical"
+                      initialValues={{
+                        source_id: item.id,
+                        expected_row_version: item.row_version ?? 1,
+                        title: item.business_data?.title ?? product.name,
+                        supplier_name: item.supplier_name,
+                        purchase_price: item.purchase_price,
+                        weight_g: item.business_data?.weight_g,
+                        length_cm: item.business_data?.dimensions_cm?.length,
+                        width_cm: item.business_data?.dimensions_cm?.width,
+                        height_cm: item.business_data?.dimensions_cm?.height,
+                        priority: item.priority,
+                        images: (item.business_data?.images ?? []).join("\n"),
+                        specifications_json: JSON.stringify(item.business_data?.specifications ?? {}, null, 2),
+                      }}
+                      onFinish={(value) => sourceUpdate.mutate(value)}
+                    >
+                      <Form.Item name="source_id" hidden><Input /></Form.Item>
+                      <Form.Item name="expected_row_version" hidden><Input /></Form.Item>
+                      <Flex gap={10} wrap>
+                        <Form.Item name="title" label="来源商品标题" rules={[{ required: true }]}>
+                          <Input style={{ width: 320 }} />
+                        </Form.Item>
+                        <Form.Item name="supplier_name" label="供应商">
+                          <Input style={{ width: 190 }} />
+                        </Form.Item>
+                        <Form.Item name="purchase_price" label="采购价">
+                          <InputNumber stringMode min="0" style={{ width: 130 }} />
+                        </Form.Item>
+                        <Form.Item name="weight_g" label="重量（g）">
+                          <InputNumber stringMode min="0" style={{ width: 130 }} />
+                        </Form.Item>
+                        <Form.Item name="length_cm" label="长（cm）"><InputNumber stringMode min="0" style={{ width: 100 }} /></Form.Item>
+                        <Form.Item name="width_cm" label="宽（cm）"><InputNumber stringMode min="0" style={{ width: 100 }} /></Form.Item>
+                        <Form.Item name="height_cm" label="高（cm）"><InputNumber stringMode min="0" style={{ width: 100 }} /></Form.Item>
+                        <Form.Item name="priority" label="货源优先级">
+                          <InputNumber min={1} max={9999} style={{ width: 120 }} />
+                        </Form.Item>
+                      </Flex>
+                      <Form.Item name="images" label="来源图片（每行一个，可人工增删）">
+                        <Input.TextArea rows={2} />
+                      </Form.Item>
+                      <Form.Item name="specifications_json" label="来源规格与属性（可人工校正 JSON）">
+                        <Input.TextArea rows={3} />
+                      </Form.Item>
+                      <Button htmlType="submit" loading={sourceUpdate.isPending}>保存货源新版本</Button>
+                    </Form>
                   </Card>
                 ))}
                 <Form
@@ -340,10 +565,33 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
             label: "2. Ozon 类目属性",
             children: (
               <Form
+                form={mappingForm}
                 layout="vertical"
                 initialValues={{ validate_with_ozon: true }}
                 onFinish={(value) => mapping.mutate(value)}
               >
+                {automationState.category_candidates?.length ? (
+                  <Alert
+                    style={{ marginBottom: 16 }}
+                    type="info"
+                    showIcon
+                    title={`系统已根据“${automationState.category_query}”检索真实 Ozon 类目`}
+                    description={(
+                      <Space orientation="vertical" size={6}>
+                        <Typography.Text>推荐只预填，不会在低置信度下静默提交。运营确认后再读取属性契约。</Typography.Text>
+                        {automationState.category_candidates.slice(0, 3).map((item) => (
+                          <Button
+                            key={`${item.category_id}:${item.type_id}`}
+                            size="small"
+                            onClick={() => mappingForm.setFieldsValue({ category_id: item.category_id, type_id: item.type_id })}
+                          >
+                            采用 {item.category_name} / {item.type_name}
+                          </Button>
+                        ))}
+                      </Space>
+                    )}
+                  />
+                ) : null}
                 <Flex gap={10} wrap>
                   <Form.Item name="category_id" label="真实类目 ID" rules={[{ required: true }]}>
                     <Input style={{ width: 200 }} />
@@ -381,7 +629,10 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
             key: "pricing",
             label: "3. 利润定价",
             children: (
-              <Form
+              <Space orientation="vertical" size={16} style={{ width: "100%" }}>
+                <PricingConfiguration product={product} />
+                <Card size="small" title="单 SKU 即时报价与利润门禁">
+                <Form
                 layout="vertical"
                 initialValues={{
                   exchange_rate: "12.5",
@@ -389,6 +640,10 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
                   logistics_cost: "300",
                   target_margin_rate: "0.20",
                   minimum_margin_rate: "0.10",
+                  minimum_profit_cny: "5",
+                  exchange_fluctuation_rate: "0.03",
+                  label_fee_cny: "0",
+                  price_rounding_step: "1",
                   domestic_shipping_cost: "0",
                   packaging_cost: "0",
                   other_cost: "0",
@@ -415,41 +670,91 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
                     </Form.Item>
                   ))}
                 </Flex>
+                <Form.Item name="logistics_route_id" label="物流线路 ID（可留空，后续按最低成本自动匹配）">
+                  <Input placeholder="例如 URAL-MOSCOW-01" />
+                </Form.Item>
                 <Button type="primary" htmlType="submit" loading={pricing.isPending}>
                   计算利润并执行门禁
                 </Button>
-              </Form>
+                </Form>
+                </Card>
+              </Space>
             ),
           },
           {
             key: "content",
             label: "4. 俄语内容与 AI 图片",
-            children: sourceProductId ? (
-              <Space wrap>
-                <Button onClick={() => navigate(path(`products/${sourceProductId}/facts`))}>
-                  事实与属性确认
-                </Button>
-                <Button
-                  onClick={() =>
-                    navigate(path(`content/drafts?productId=${sourceProductId}`))
-                  }
-                >
-                  生成并审核俄语内容
-                </Button>
-                <Button
-                  onClick={() =>
-                    navigate(path(`content/images?productId=${sourceProductId}`))
-                  }
-                >
-                  AI 图片、失败恢复与冻结
-                </Button>
+            children: (
+              <Space orientation="vertical" size={14} style={{ width: "100%" }}>
+                <Alert
+                  type={automationState.content_status === "GENERATED" || automationState.content_status === "MANUALLY_EDITED" ? "success" : "info"}
+                  showIcon
+                  title="默认自动生产，人工编辑用于校正与接管"
+                  description="系统从可编辑货源资料识别商品事实，生成俄罗斯市场俄语标题、卖点和描述；来源图与市场图分开保留。失败不会清空旧版本，可直接重试。"
+                />
+                <Space wrap>
+                  <Button type="primary" loading={automation.isPending} onClick={() => automation.mutate()}>
+                    {automationState.content_status ? "重新自动生成" : "自动生成俄罗斯市场内容"}
+                  </Button>
+                  {sourceProductId ? (
+                    <Button onClick={() => navigate(path(`content/images?productId=${sourceProductId}`))}>
+                      自动生成并审核市场图片
+                    </Button>
+                  ) : <Tag color="warning">自有商品图片生成待建立事实资产</Tag>}
+                  {automationState.content_error_code ? <Tag color="error">{automationState.content_error_code}</Tag> : null}
+                </Space>
+                {automationState.steps ? (
+                  <Flex gap={8} wrap>
+                    {Object.entries(automationState.steps).map(([key, step]) => (
+                      <Tag key={key} color={step.status === "COMPLETED" ? "success" : step.status?.includes("FAILED") ? "error" : "processing"}>
+                        {key} · {step.status}
+                      </Tag>
+                    ))}
+                  </Flex>
+                ) : null}
+                <Flex gap={20} wrap>
+                  <Card size="small" title="来源图片（保留，不会被生成图覆盖）" style={{ flex: "1 1 360px" }}>
+                    <Image.PreviewGroup>
+                      <Flex gap={8} wrap>
+                        {sourceImages.map((url) => (
+                          <Image key={url} src={url} width={88} height={88} style={{ objectFit: "cover" }} />
+                        ))}
+                      </Flex>
+                    </Image.PreviewGroup>
+                    {!sourceImages.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="来源图缺失，请先维护货源图片" /> : null}
+                  </Card>
+                  <Card size="small" title="俄罗斯市场图片（自动任务后可人工替换和排序）" style={{ flex: "1 1 360px" }}>
+                    <Image.PreviewGroup>
+                      <Flex gap={8} wrap>
+                        {(automationState.image_urls ?? []).map((url) => (
+                          <Image key={url} src={url} width={88} height={88} style={{ objectFit: "cover" }} />
+                        ))}
+                      </Flex>
+                    </Image.PreviewGroup>
+                    {!automationState.image_urls?.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="等待图片任务生成或人工选择" /> : null}
+                  </Card>
+                </Flex>
+                {automationState.title ? (
+                  <Form
+                    name={`automation-edit-${product.id}`}
+                    key={`automation-${product.row_version}`}
+                    layout="vertical"
+                    initialValues={{
+                      title: automationState.title,
+                      bullet_points: (automationState.bullet_points ?? []).join("\n"),
+                      description: automationState.description,
+                      image_urls: (automationState.image_urls ?? []).join("\n"),
+                    }}
+                    onFinish={(value) => automationEdit.mutate(value)}
+                  >
+                    <Form.Item name="title" label="自动生成的俄语标题（允许人工修订）" rules={[{ required: true }]}><Input /></Form.Item>
+                    <Form.Item name="bullet_points" label="自动生成的俄语卖点（每行一个）" rules={[{ required: true }]}><Input.TextArea rows={4} /></Form.Item>
+                    <Form.Item name="description" label="自动生成的俄语描述（允许人工修订）" rules={[{ required: true }]}><Input.TextArea rows={7} /></Form.Item>
+                    <Form.Item name="image_urls" label="已审核市场图片（不是来源图；每行一个）"><Input.TextArea rows={3} /></Form.Item>
+                    <Button htmlType="submit" loading={automationEdit.isPending}>保存人工修订版本</Button>
+                  </Form>
+                ) : <Empty description="尚未生成目标市场内容，不要求用户从空白开始填写" />}
               </Space>
-            ) : (
-              <Alert
-                type="warning"
-                title="自有供应链商品尚未关联事实资产"
-                description="先建立自有商品事实包，才能复用事实约束的内容与图片流程。"
-              />
             ),
           },
           {
@@ -457,8 +762,20 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
             label: "5. 审核、冻结与 dry-run",
             children: (
               <Space orientation="vertical" style={{ width: "100%" }}>
-                <Form layout="vertical" onFinish={(value) => createPackage.mutate(value)}>
-                  <Form.Item name="title" label="俄语标题" rules={[{ required: true }]}>
+                <Alert type="info" showIcon title="刊登包读取上一步自动内容" description="这里是审核与冻结，不再要求从空白重复填写；必要时仍可在冻结前人工修订。" />
+                <Form
+                  name={`listing-package-${product.id}`}
+                  key={`listing-${product.row_version}`}
+                  layout="vertical"
+                  initialValues={{
+                    title: automationState.title,
+                    bullet_points: (automationState.bullet_points ?? []).join("\n"),
+                    description: automationState.description,
+                    image_urls: (automationState.image_urls ?? []).join("\n"),
+                  }}
+                  onFinish={(value) => createPackage.mutate(value)}
+                >
+                  <Form.Item name="title" label="待冻结俄语标题" rules={[{ required: true }]}>
                     <Input />
                   </Form.Item>
                   <Form.Item name="bullet_points" label="俄语卖点（每行一个）">
@@ -470,7 +787,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
                   <Form.Item name="image_urls" label="已冻结图片地址（每行一个）" rules={[{ required: true }]}>
                     <Input.TextArea rows={3} />
                   </Form.Item>
-                  <Button type="primary" htmlType="submit" loading={createPackage.isPending}>
+                  <Button type="primary" htmlType="submit" disabled={!automationState.title} loading={createPackage.isPending}>
                     生成待刊登商品包
                   </Button>
                 </Form>

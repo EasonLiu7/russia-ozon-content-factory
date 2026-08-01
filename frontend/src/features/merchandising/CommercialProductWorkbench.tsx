@@ -1,4 +1,4 @@
-import { Button, Card, Empty, Progress, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Button, Card, Drawer, Empty, Progress, Space, Table, Tabs, Tag, Typography } from "antd";
 import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { type Key, useEffect, useMemo, useState } from "react";
 
@@ -43,9 +43,8 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
   const [selectedProductIds, setSelectedProductIds] = useState<Key[]>([]);
 
   useEffect(() => {
-    if (!selectedId && products.length) setSelectedId(products[0].id);
     if (selectedId && !products.some((product) => product.id === selectedId)) {
-      setSelectedId(products[0]?.id ?? null);
+      setSelectedId(null);
     }
   }, [products, selectedId]);
 
@@ -146,6 +145,16 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
           </Card>
         </div>
 
+      </div>
+
+      <Drawer
+        className="gx-production-drawer"
+        width="min(1120px, 92vw)"
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
+        destroyOnHidden
+        title={selected ? `${selected.product_code} · 商品自动化生产` : "商品自动化生产"}
+      >
         <aside className="gx-production-panel" aria-label="商品生产进度">
           <div className="gx-production-panel__heading">
             <div><Typography.Text type="secondary">同页作业面板</Typography.Text><Typography.Title level={4}>商品生产进度</Typography.Title></div>
@@ -168,7 +177,7 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
             </>
           ) : <Empty description="选择商品后在这里继续生产" />}
         </aside>
-      </div>
+      </Drawer>
     </main>
   );
 }

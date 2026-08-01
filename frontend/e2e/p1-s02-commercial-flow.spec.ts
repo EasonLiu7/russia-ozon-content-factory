@@ -80,3 +80,30 @@ test("P1-S02 从商品建档到 Ozon Dry-run 形成官网可用闭环且零写�
 
   api.assertNoUnexpectedRequests();
 });
+
+test("P1-S02-T08 自动化商品生产工作台保留来源并生成可编辑目标市场版本 @desktop", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const api = await installP1S02ApiFixture(page);
+  await login(page);
+
+  await page.goto(`${workspace}/products/master`);
+  await expect(page.getByRole("heading", { name: "商品生产工作台" })).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.getByText("旅行收纳袋六件套").first().click();
+
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("tab", { name: /俄语内容与 AI 图片/u }).click();
+  await expect(page.getByText("来源图片（保留，不会被生成图覆盖）")).toBeVisible();
+  await page.getByRole("button", { name: /自动生成俄罗斯市场内容/u }).click();
+  await expect(page.getByRole("textbox", { name: /自动生成的俄语标题/u })).toHaveValue("Набор дорожных органайзеров");
+  await expect(page.getByText(/IMAGE_GENERATION.*QUEUED/u)).toBeVisible();
+
+  await page.getByRole("tab", { name: /利润定价/u }).click();
+  await page.getByText(/正式定价配置中心/u).click();
+  await expect(page.getByRole("button", { name: "保存组织定价模板" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新增物流报价线路" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "保存 SKU 覆盖" })).toBeVisible();
+
+  api.assertNoUnexpectedRequests();
+});

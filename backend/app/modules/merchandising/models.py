@@ -28,6 +28,7 @@ class MasterProduct(Base):
     default_language: Mapped[str] = mapped_column(String(16), default="zh-CN", nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="DRAFT", nullable=False)
     row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    automation_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, default=dict, nullable=False)
     assignee_account_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"))
     created_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -82,6 +83,25 @@ class ProductSource(Base):
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
     currency: Mapped[str] = mapped_column(String(8), default="CNY", nullable=False)
     source_snapshot_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, default=dict, nullable=False)
+    business_data_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, default=dict, nullable=False)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ProductSourceRevision(Base):
+    __tablename__ = "product_source_revisions"
+    __table_args__ = (
+        UniqueConstraint("source_id", "version", name="uq_product_source_revisions_version"),
+        Index("ix_product_source_revisions_source_created", "source_id", "created_at"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    source_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("product_sources.id"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    snapshot_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, nullable=False)
+    actor_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -116,6 +136,79 @@ class PricingQuote(Base):
     recommended_price: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     calculation_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class PricingPolicy(Base):
+    __tablename__ = "pricing_policies"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "business_space_id",
+            "platform",
+            name="uq_pricing_policies_scope_platform",
+        ),
+        Index("ix_pricing_policies_scope", "organization_id", "business_space_id"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    settings_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, nullable=False)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    updated_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class ShippingRate(Base):
+    __tablename__ = "pricing_shipping_rates"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "business_space_id",
+            "platform",
+            "route_code",
+            name="uq_pricing_shipping_rates_scope_route",
+        ),
+        Index("ix_pricing_shipping_rates_scope", "organization_id", "business_space_id"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    platform: Mapped[str] = mapped_column(String(40), nullable=False)
+    route_code: Mapped[str] = mapped_column(String(120), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    settings_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    updated_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class PricingOverride(Base):
+    __tablename__ = "pricing_overrides"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "business_space_id",
+            "variant_id",
+            "platform",
+            name="uq_pricing_overrides_variant_platform",
+        ),
+        Index("ix_pricing_overrides_variant", "variant_id"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_space_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    variant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("master_variants.id"), nullable=False)
+    platform: Mapped[str] = mapped_column(String(40), nullable=False)
+    settings_json: Mapped[dict[str, object]] = mapped_column(JSON_DOCUMENT, nullable=False)
+    row_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    updated_by_account_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
 class ListingReadyPackage(Base):

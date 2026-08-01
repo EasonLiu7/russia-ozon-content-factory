@@ -18,7 +18,16 @@ export type ProductSource = {
   purchase_price: string | null;
   currency: string;
   source_snapshot: Record<string, unknown>;
+  business_data?: {
+    title?: string;
+    weight_g?: string;
+    dimensions_cm?: Record<string, string>;
+    images?: string[];
+    specifications?: Record<string, unknown>;
+  };
   priority: number;
+  row_version?: number;
+  updated_at?: string;
 };
 
 export type MasterProduct = {
@@ -29,6 +38,35 @@ export type MasterProduct = {
   default_language: string;
   status: string;
   row_version: number;
+  automation?: {
+    content_status?: string;
+    content_error_code?: string | null;
+    image_status?: string;
+    source_title?: string;
+    source_images?: string[];
+    title?: string;
+    bullet_points?: string[];
+    description?: string;
+    image_urls?: string[];
+    manually_edited?: boolean;
+    category_query?: string;
+    category_candidates?: Array<{
+      category_id: string;
+      type_id: string;
+      category_name: string;
+      type_name: string;
+      path: string[];
+    }>;
+    localized_specifications?: Record<string, string>;
+    steps?: Record<string, {
+      status?: string;
+      code?: string;
+      query?: string;
+      candidate_count?: number;
+      source_image_count?: number;
+      action?: string;
+    }>;
+  };
   catalog_product_id?: string | null;
   variants: MasterVariant[];
   sources: ProductSource[];
@@ -221,6 +259,57 @@ export const refresh1688Source = (
     { method: "POST", json: { snapshot_id: snapshotId } },
   );
 
+export const updateProductSource = (
+  productId: string,
+  sourceId: string,
+  payload: {
+    expected_row_version: number;
+    title?: string;
+    supplier_name?: string;
+    purchase_price?: string;
+    weight_g?: string;
+    dimensions_cm?: Record<string, string>;
+    images?: string[];
+    specifications?: Record<string, unknown>;
+    priority?: number;
+  },
+) =>
+  apiClient.request<ProductSource>(
+    `/api/v1/merchandising/products/${productId}/sources/${sourceId}`,
+    { method: "PATCH", json: payload },
+  );
+
+export const generateAutomationDraft = (productId: string, productVersion: number) =>
+  apiClient.request<{
+    row_version: number;
+    automation: NonNullable<MasterProduct["automation"]>;
+    automation_run?: Record<string, unknown>;
+    external_write: false;
+  }>(`/api/v1/merchandising/products/${productId}/automation-runs`, {
+    method: "POST",
+    headers: { "Idempotency-Key": `product-automation-${productId}-version-${productVersion}` },
+    json: { platform: "OZON", target_locale: "ru-RU", target_market: "RU" },
+  });
+
+export const updateAutomationDraft = (
+  productId: string,
+  payload: {
+    expected_row_version: number;
+    title: string;
+    bullet_points: string[];
+    description: string;
+    image_urls: string[];
+  },
+) =>
+  apiClient.request<{
+    row_version: number;
+    automation: NonNullable<MasterProduct["automation"]>;
+    external_write: false;
+  }>(`/api/v1/merchandising/products/${productId}/automation-draft`, {
+    method: "PATCH",
+    json: payload,
+  });
+
 export const createPricingQuote = (
   variantId: string,
   payload: {
@@ -236,6 +325,11 @@ export const createPricingQuote = (
     packaging_cost: string;
     other_cost: string;
     minimum_margin_rate: string;
+    minimum_profit_cny?: string;
+    exchange_fluctuation_rate?: string;
+    label_fee_cny?: string;
+    price_rounding_step?: string;
+    logistics_route_id?: string;
   },
 ) =>
   apiClient.request<{
@@ -246,6 +340,54 @@ export const createPricingQuote = (
     method: "POST",
     json: payload,
   });
+
+export type PricingPolicy = {
+  id: string;
+  platform: string;
+  name: string;
+  settings: Record<string, string>;
+  row_version: number;
+  updated_at: string;
+};
+
+export type ShippingRate = {
+  id: string;
+  platform: string;
+  route_code: string;
+  name: string;
+  settings: Record<string, string>;
+  enabled: boolean;
+  row_version: number;
+};
+
+export const getPricingPolicy = (signal?: AbortSignal) =>
+  apiClient.request<PricingPolicy>("/api/v1/merchandising/pricing/policies/OZON", { signal });
+
+export const upsertPricingPolicy = (payload: Record<string, unknown>) =>
+  apiClient.request<PricingPolicy>("/api/v1/merchandising/pricing/policies/OZON", {
+    method: "PUT",
+    json: payload,
+  });
+
+export const listShippingRates = (signal?: AbortSignal) =>
+  apiClient.request<{ items: ShippingRate[]; total: number }>(
+    "/api/v1/merchandising/pricing/shipping-rates?platform=OZON",
+    { signal },
+  );
+
+export const createShippingRate = (payload: Record<string, unknown>) =>
+  apiClient.request<ShippingRate>(
+    "/api/v1/merchandising/pricing/shipping-rates?platform=OZON",
+    { method: "POST", json: payload },
+  );
+
+export const upsertPricingOverride = (
+  variantId: string,
+  payload: Record<string, unknown>,
+) => apiClient.request(
+  `/api/v1/merchandising/variants/${variantId}/pricing-overrides/OZON`,
+  { method: "PUT", json: payload },
+);
 
 export const createListingPackage = (
   productId: string,

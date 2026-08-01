@@ -5,7 +5,7 @@ import json
 from datetime import UTC, datetime
 from decimal import Decimal, ROUND_UP
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy import func, select
@@ -15,16 +15,23 @@ from app.modules.accounts.router import ApiError, get_database_session
 from app.modules.catalog.models import Asset, CaptureSnapshot, SnapshotSku, SourceProduct
 from app.modules.catalog.types import SnapshotStatus
 from app.modules.content.models import ContentPackage
-from app.modules.image_generation.models import ImageAssetPackage
+from app.modules.image_generation.models import ImageAssetPackage, ImageGenerationJob
+from app.modules.image_generation.pricing import quote_image_request
 from app.modules.merchandising.models import (
     ListingReadyPackage, MasterProduct, MasterVariant, PlatformMapping,
-    PricingQuote, ProductProductionJob, ProductProductionJobItem, ProductRevision, ProductSource,
+    PricingOverride, PricingPolicy, PricingQuote, ProductProductionJob, ProductProductionJobItem,
+    ProductRevision, ProductSource, ProductSourceRevision, ShippingRate,
+)
+from app.modules.merchandising.content_provider import (
+    LocalizedContentError,
+    OpenAICompatibleContentProvider,
 )
 from app.modules.merchandising.schemas import (
     Claim1688Snapshot, ListingPackageCreate, ListingPackageReview,
-    MerchandisingDryRunCreate, PlatformMappingUpsert, PricingQuoteCreate,
+    MerchandisingDryRunCreate, PlatformMappingUpsert, PricingOverrideUpsert,
+    PricingPolicyUpsert, PricingQuoteCreate, ShippingRateUpsert,
     ProductCreate, ProductProductionJobCreate, ProductUpdate, Refresh1688Source, SelfOwnedBatchCreate,
-    SourceCreate, VariantInput,
+    ProductAutomationGenerate, ProductAutomationUpdate, SourceCreate, SourceUpdate, VariantInput,
 )
 from app.modules.publication.ozon_provider import OzonReadError, OzonReadOnlyClient
 from app.modules.tenancy.dependencies import require_tenant_capability
@@ -63,14 +70,18 @@ def _variants(session: Session, product_id: UUID) -> list[MasterVariant]:
 
 
 def _source_view(item: ProductSource) -> dict[str, object]:
-    priority_value = item.source_snapshot_json.get("priority", 100)
+    priority_value = item.business_data_json.get(
+        "priority", item.source_snapshot_json.get("priority", 100)
+    )
     priority = int(priority_value) if isinstance(priority_value, (str, int)) else 100
     return {
         "id": str(item.id), "source_type": item.source_type, "external_id": item.external_id,
         "url": item.url, "supplier_name": item.supplier_name, "is_primary": item.is_primary,
-        "purchase_price": str(item.purchase_price) if item.purchase_price is not None else None,
+        "purchase_price": format(item.purchase_price, ".4f") if item.purchase_price is not None else None,
         "currency": item.currency, "source_snapshot": item.source_snapshot_json,
-        "priority": priority,
+        "business_data": item.business_data_json, "priority": priority,
+        "row_version": item.row_version,
+        "updated_at": item.updated_at.isoformat(),
     }
 
 
@@ -123,6 +134,34 @@ def _pricing_gate_passed(quote: PricingQuote) -> bool:
     return isinstance(gate, dict) and bool(gate.get("passed"))
 
 
+def _json_safe(value: object) -> object:
+    return json.loads(json.dumps(value, default=str, ensure_ascii=False))
+
+
+def _pricing_policy_view(value: PricingPolicy) -> dict[str, object]:
+    return {
+        "id": str(value.id), "platform": value.platform, "name": value.name,
+        "settings": value.settings_json, "row_version": value.row_version,
+        "updated_at": value.updated_at.isoformat(),
+    }
+
+
+def _shipping_rate_view(value: ShippingRate) -> dict[str, object]:
+    return {
+        "id": str(value.id), "platform": value.platform, "route_code": value.route_code,
+        "name": value.name, "settings": value.settings_json, "enabled": value.enabled,
+        "row_version": value.row_version, "updated_at": value.updated_at.isoformat(),
+    }
+
+
+def _pricing_override_view(value: PricingOverride) -> dict[str, object]:
+    return {
+        "id": str(value.id), "variant_id": str(value.variant_id),
+        "platform": value.platform, "settings": value.settings_json,
+        "row_version": value.row_version, "updated_at": value.updated_at.isoformat(),
+    }
+
+
 def _variant_summary(variants: list[MasterVariant]) -> str:
     values: list[str] = []
     for variant in variants:
@@ -144,6 +183,11 @@ def _source_thumbnail(session: Session, sources: list[ProductSource]) -> str | N
     primary = next((item for item in sources if item.is_primary), None)
     if primary is None:
         return None
+    images = primary.business_data_json.get("images")
+    if isinstance(images, list):
+        first = next((str(value) for value in images if str(value).strip()), None)
+        if first:
+            return first
     snapshot_id = primary.source_snapshot_json.get("accepted_snapshot_id")
     if not snapshot_id:
         return None
@@ -174,11 +218,8 @@ def _production_summary(
 ) -> dict[str, object]:
     primary = next((item for item in sources if item.is_primary), None)
     mapping = next((item for item in mappings if item.platform == "OZON"), None)
-    required = (
-        list(mapping.attributes_json.get("required_attribute_ids", []))
-        if mapping is not None
-        else []
-    )
+    required_value = mapping.attributes_json.get("required_attribute_ids", []) if mapping is not None else []
+    required = list(required_value) if isinstance(required_value, list) else []
     attribute_values = (
         mapping.attributes_json.get("values", {}) if mapping is not None else {}
     )
@@ -249,7 +290,9 @@ def _production_summary(
             "thumbnail_url": thumbnail_url,
             "image_state": "AVAILABLE" if thumbnail_url else "MISSING",
             "source_title": (
-                str(primary.source_snapshot_json.get("source_title"))
+                str(primary.business_data_json.get("title"))
+                if primary is not None and primary.business_data_json.get("title")
+                else str(primary.source_snapshot_json.get("source_title"))
                 if primary is not None and primary.source_snapshot_json.get("source_title")
                 else product.name
             ),
@@ -312,6 +355,7 @@ def _product_view(session: Session, product: MasterProduct) -> dict[str, object]
         "id": str(product.id), "product_code": product.product_code, "name": product.name,
         "brand": product.brand, "default_language": product.default_language,
         "status": product.status, "row_version": product.row_version,
+        "automation": product.automation_json,
         "catalog_product_id": primary_catalog_product_id,
         "variants": [{"id": str(v.id), "sku_code": v.sku_code, "option_values": v.option_values_json, "barcode": v.barcode, "status": v.status} for v in variants],
         "sources": [_source_view(s) for s in sources],
@@ -604,6 +648,27 @@ def claim_1688_snapshot(
         )
     accepted = _sku_snapshot(observed)
     prices = [value.price_cny for value in observed if value.price_cny is not None]
+    source_images = [
+        str(value)
+        for value in session.scalars(
+            select(Asset.source_url_canonical)
+            .where(
+                Asset.snapshot_id == snapshot.id,
+                Asset.source_url_canonical.is_not(None),
+            )
+            .order_by(Asset.kind, Asset.created_at, Asset.id)
+        )
+        if value
+    ]
+    source_specifications: dict[str, object] = {}
+    for accepted_item in accepted:
+        attributes = accepted_item.get("attributes")
+        if not isinstance(attributes, list):
+            continue
+        for attribute in attributes:
+            if isinstance(attribute, dict) and attribute.get("name") and attribute.get("value") is not None:
+                source_specifications.setdefault(str(attribute["name"]), attribute["value"])
+    manifest_title = snapshot.manifest_json.get("title") or snapshot.manifest_json.get("title_zh") or snapshot.manifest_json.get("subject")
     source = ProductSource(
         organization_id=context.organization_id,
         business_space_id=context.business_space_id,
@@ -623,6 +688,13 @@ def claim_1688_snapshot(
             "accepted_skus": accepted,
             "current_skus": accepted,
             "differences": [],
+        },
+        business_data_json={
+            "title": str(manifest_title or payload.name),
+            "priority": 1,
+            "images": source_images,
+            "specifications": source_specifications,
+            "accepted_skus": accepted,
         },
     )
     session.add(source)
@@ -686,6 +758,13 @@ def create_self_owned_batch(
                 "priority": 1,
                 "origin": "SELF_OWNED",
                 "weight_g": str(item.weight_g) if item.weight_g is not None else None,
+            },
+            business_data_json={
+                "title": item.name,
+                "priority": 1,
+                "weight_g": str(item.weight_g) if item.weight_g is not None else None,
+                "images": [],
+                "specifications": {},
             },
         )
         session.add(source)
@@ -861,17 +940,543 @@ def add_source(product_id: UUID, payload: SourceCreate, context: WriteContext, s
     if payload.is_primary:
         for item in session.scalars(select(ProductSource).where(ProductSource.product_id == product.id)):
             item.is_primary = False
+    source_images_value = payload.source_snapshot.get("images", [])
+    source_specifications_value = payload.source_snapshot.get("specifications", {})
     source = ProductSource(
         organization_id=context.organization_id, business_space_id=context.business_space_id,
         product_id=product.id, source_type=payload.source_type, external_id=payload.external_id,
         url=payload.url, supplier_name=payload.supplier_name, is_primary=payload.is_primary,
         purchase_price=payload.purchase_price, currency=payload.currency,
         source_snapshot_json={**payload.source_snapshot, "priority": payload.priority},
+        business_data_json={
+            "title": str(payload.source_snapshot.get("source_title") or product.name),
+            "priority": payload.priority,
+            "images": list(source_images_value)
+            if isinstance(source_images_value, list)
+            else [],
+            "specifications": dict(source_specifications_value)
+            if isinstance(source_specifications_value, dict)
+            else {},
+        },
     )
     session.add(source)
     _revision(session, context, product, "SOURCE_BOUND", {"source_type": payload.source_type, "external_id": payload.external_id})
     session.flush()
     return _source_view(source)
+
+
+def _scoped_source(
+    session: Session,
+    context: TenantContext,
+    product_id: UUID,
+    source_id: UUID,
+) -> ProductSource:
+    item = session.scalar(
+        select(ProductSource).where(
+            ProductSource.id == source_id,
+            ProductSource.product_id == product_id,
+            ProductSource.organization_id == context.organization_id,
+            ProductSource.business_space_id == context.business_space_id,
+        )
+    )
+    if item is None:
+        raise ApiError(status_code=404, code="RESOURCE_NOT_FOUND", message="货源不存在")
+    return item
+
+
+@merchandising_router.patch("/products/{product_id}/sources/{source_id}")
+def update_source(
+    product_id: UUID,
+    source_id: UUID,
+    payload: SourceUpdate,
+    context: WriteContext,
+    session: Db,
+) -> dict[str, object]:
+    product = _product(session, context, product_id)
+    source = _scoped_source(session, context, product_id, source_id)
+    if source.row_version != payload.expected_row_version:
+        raise ApiError(
+            status_code=409,
+            code="ROW_VERSION_CONFLICT",
+            message="货源已被其他成员更新，请刷新后重试",
+        )
+    before = {
+        "url": source.url,
+        "supplier_name": source.supplier_name,
+        "purchase_price": str(source.purchase_price) if source.purchase_price is not None else None,
+        "currency": source.currency,
+        **source.business_data_json,
+    }
+    business = dict(source.business_data_json)
+    for field in ("title", "weight_g", "dimensions_cm", "images", "specifications", "priority"):
+        if field in payload.model_fields_set:
+            value = getattr(payload, field)
+            if isinstance(value, Decimal):
+                business[field] = str(value)
+            elif isinstance(value, dict):
+                business[field] = {
+                    str(key): str(item) if isinstance(item, Decimal) else item
+                    for key, item in value.items()
+                }
+            else:
+                business[field] = value
+    if "url" in payload.model_fields_set:
+        source.url = payload.url
+    if "supplier_name" in payload.model_fields_set:
+        source.supplier_name = payload.supplier_name
+    if "purchase_price" in payload.model_fields_set:
+        source.purchase_price = payload.purchase_price
+    if payload.currency is not None:
+        source.currency = payload.currency.upper()
+    source.business_data_json = business
+    source.row_version += 1
+    snapshot = {
+        "url": source.url,
+        "supplier_name": source.supplier_name,
+        "purchase_price": str(source.purchase_price) if source.purchase_price is not None else None,
+        "currency": source.currency,
+        **business,
+    }
+    session.add(
+        ProductSourceRevision(
+            organization_id=context.organization_id,
+            business_space_id=context.business_space_id,
+            source_id=source.id,
+            version=source.row_version,
+            snapshot_json=snapshot,
+            actor_account_id=context.account_id,
+        )
+    )
+    product.row_version += 1
+    _revision(
+        session,
+        context,
+        product,
+        "SOURCE_BUSINESS_DATA_UPDATED",
+        {"source_id": str(source.id), "before": before, "after": snapshot},
+    )
+    _mark_packages_stale(session, product.id, "SOURCE_CHANGED")
+    session.flush()
+    return _source_view(source)
+
+
+@merchandising_router.get("/products/{product_id}/sources/{source_id}/revisions")
+def list_source_revisions(
+    product_id: UUID,
+    source_id: UUID,
+    context: ReadContext,
+    session: Db,
+) -> dict[str, object]:
+    _product(session, context, product_id)
+    _scoped_source(session, context, product_id, source_id)
+    items = list(
+        session.scalars(
+            select(ProductSourceRevision)
+            .where(
+                ProductSourceRevision.source_id == source_id,
+                ProductSourceRevision.organization_id == context.organization_id,
+                ProductSourceRevision.business_space_id == context.business_space_id,
+            )
+            .order_by(ProductSourceRevision.version.desc())
+        )
+    )
+    return {
+        "items": [
+            {
+                "id": str(item.id),
+                "version": item.version,
+                "snapshot": item.snapshot_json,
+                "actor_account_id": str(item.actor_account_id),
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in items
+        ],
+        "total": len(items),
+    }
+
+
+def _automation_source(product: MasterProduct, source: ProductSource) -> dict[str, object]:
+    source_data = dict(source.source_snapshot_json)
+    source_data.update(source.business_data_json)
+    source_data.update(
+        {
+            "master_product_name": product.name,
+            "brand": product.brand,
+            "supplier_name": source.supplier_name,
+            "purchase_price": str(source.purchase_price) if source.purchase_price is not None else None,
+            "currency": source.currency,
+            "source_url": source.url,
+        }
+    )
+    return source_data
+
+
+def _queue_market_image_job(
+    *, session: Session, request: Request, context: TenantContext,
+    primary: ProductSource, source_images: list[str], idempotency_key: str,
+) -> dict[str, object]:
+    if not source_images:
+        return {"status": "BLOCKED", "code": "SOURCE_IMAGE_REQUIRED", "source_image_count": 0}
+    source_product_id_raw = primary.source_snapshot_json.get("source_product_id")
+    try:
+        source_product_id = UUID(str(source_product_id_raw))
+    except (TypeError, ValueError, AttributeError):
+        return {
+            "status": "WAITING_SOURCE_LINK",
+            "code": "CATALOG_SOURCE_PRODUCT_REQUIRED",
+            "source_image_count": len(source_images),
+        }
+    package = session.scalar(
+        select(ContentPackage)
+        .where(
+            ContentPackage.account_id == context.account_id,
+            ContentPackage.source_product_id == source_product_id,
+        )
+        .order_by(ContentPackage.created_at.desc())
+    )
+    if package is None:
+        return {
+            "status": "WAITING_CONTENT_REVIEW",
+            "code": "FROZEN_CONTENT_PACKAGE_REQUIRED",
+            "source_image_count": len(source_images),
+        }
+    settings = request.app.state.settings
+    configured = bool(
+        settings.ai_image_enabled
+        and settings.ai_image_base_url
+        and settings.ai_image_api_key.get_secret_value()
+        and settings.ai_image_model
+    )
+    if not configured:
+        return {
+            "status": "FAILED_RECOVERABLE",
+            "code": "AI_IMAGE_PROVIDER_DISABLED",
+            "content_package_id": str(package.id),
+            "source_image_count": len(source_images),
+        }
+    image_key = f"{idempotency_key}:market-main"
+    existing = session.scalar(select(ImageGenerationJob).where(
+        ImageGenerationJob.account_id == context.account_id,
+        ImageGenerationJob.idempotency_key == image_key,
+    ))
+    if existing is None:
+        quote = quote_image_request(
+            profile=settings.ai_image_provider_profile,
+            request_price_cny=settings.ai_image_request_price_cny,
+            quantity=1,
+            price_version=settings.ai_image_price_version,
+        )
+        existing = ImageGenerationJob(
+            organization_id=context.organization_id,
+            account_id=context.account_id,
+            source_product_id=source_product_id,
+            content_package_id=package.id,
+            sku_id=None,
+            image_type="MAIN",
+            quantity=1,
+            prompt=(
+                "基于已审核事实与俄语内容包，为俄罗斯 Ozon 市场生成一张无中文、"
+                "不改变产品结构、主体清晰且符合白底主图规范的商品主图。"
+            ),
+            prompt_version="market-ru-ozon-v1",
+            provider_profile=settings.ai_image_provider_profile,
+            provider_model=settings.ai_image_model,
+            size="1024x1024",
+            quality="medium",
+            output_format="png",
+            estimated_cost_microunits=quote.total_price_microunits,
+            price_currency=quote.currency,
+            price_version=quote.price_version,
+            status="QUEUED",
+            idempotency_key=image_key,
+            created_by_account_id=context.account_id,
+        )
+        session.add(existing)
+        session.flush()
+    return {
+        "status": existing.status,
+        "job_id": str(existing.id),
+        "content_package_id": str(package.id),
+        "source_image_count": len(source_images),
+        "estimated_cost_microunits": existing.estimated_cost_microunits,
+        "currency": existing.price_currency,
+        "recoverable": True,
+        "external_write": False,
+    }
+
+
+@merchandising_router.post("/products/{product_id}/automation-draft")
+@merchandising_router.post("/products/{product_id}/automation-runs")
+def generate_automation_draft(
+    product_id: UUID,
+    payload: ProductAutomationGenerate,
+    request: Request,
+    context: WriteContext,
+    session: Db,
+    idempotency_key: Annotated[
+        str | None, Header(alias="Idempotency-Key", min_length=1, max_length=128)
+    ] = None,
+) -> dict[str, object]:
+    product = _product(session, context, product_id)
+    primary = session.scalar(
+        select(ProductSource).where(
+            ProductSource.product_id == product.id,
+            ProductSource.is_primary.is_(True),
+        )
+    )
+    if primary is None:
+        raise ApiError(status_code=409, code="PRIMARY_SOURCE_REQUIRED", message="必须先确认主货源")
+    effective_key = idempotency_key or f"automation-{uuid4()}"
+    request_document = {
+        **payload.model_dump(mode="json"),
+        "product_id": str(product.id),
+        "source_id": str(primary.id),
+        "source_version": primary.row_version,
+    }
+    request_digest = hashlib.sha256(
+        json.dumps(request_document, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    existing_run = session.scalar(
+        select(ProductProductionJob).where(
+            ProductProductionJob.organization_id == context.organization_id,
+            ProductProductionJob.business_space_id == context.business_space_id,
+            ProductProductionJob.idempotency_key == effective_key,
+        )
+    )
+    if existing_run is not None:
+        if existing_run.request_digest != request_digest:
+            raise ApiError(status_code=409, code="IDEMPOTENCY_KEY_REUSED", message="幂等键已用于不同的自动生产版本")
+        return {
+            "row_version": product.row_version,
+            "automation": product.automation_json,
+            "automation_run": _production_job_view(session, existing_run),
+            "external_write": False,
+        }
+    automation_run = ProductProductionJob(
+        organization_id=context.organization_id,
+        business_space_id=context.business_space_id,
+        action="AUTOMATE_PRODUCT",
+        status="RUNNING",
+        idempotency_key=effective_key,
+        request_digest=request_digest,
+        parameters_json=request_document,
+        requested_count=1,
+        actor_account_id=context.account_id,
+    )
+    session.add(automation_run)
+    session.flush()
+    source_document = _automation_source(product, primary)
+    settings = request.app.state.settings
+    source_images_value = source_document.get("images", [])
+    source_images = (
+        [str(value) for value in source_images_value if str(value).strip()]
+        if isinstance(source_images_value, list)
+        else []
+    )
+    initial_steps: dict[str, object] = {
+        "SOURCE_NORMALIZATION": {
+            "status": "COMPLETED",
+            "source_id": str(primary.id),
+            "source_version": primary.row_version,
+        },
+        "CATEGORY_SUGGESTION": {"status": "PENDING"},
+        "CONTENT_GENERATION": {"status": "RUNNING"},
+        "IMAGE_GENERATION": {"status": "PENDING"},
+        "PRICING": {"status": "WAITING_INPUT"},
+    }
+    state: dict[str, object] = {
+        **product.automation_json,
+        "platform": payload.platform,
+        "target_locale": payload.target_locale,
+        "target_market": payload.target_market,
+        "source_version": primary.row_version,
+        "source_title": str(source_document.get("title") or product.name),
+        "source_images": source_images,
+        "content_status": "RUNNING",
+        "image_status": "PENDING_GENERATION",
+        "steps": initial_steps,
+    }
+    if not settings.ai_content_enabled:
+        state.update(
+            {
+                "content_status": "FAILED_RECOVERABLE",
+                "content_error_code": "AI_CONTENT_PROVIDER_DISABLED",
+                "steps": {
+                    **initial_steps,
+                    "CONTENT_GENERATION": {
+                        "status": "FAILED_RECOVERABLE",
+                        "code": "AI_CONTENT_PROVIDER_DISABLED",
+                    },
+                    "CATEGORY_SUGGESTION": {
+                        "status": "FAILED_RECOVERABLE",
+                        "code": "AI_CONTENT_REQUIRED",
+                    },
+                    "IMAGE_GENERATION": {
+                        "status": "WAITING_CONTENT_REVIEW",
+                        "source_image_count": len(source_images),
+                    },
+                },
+            }
+        )
+    else:
+        provider = OpenAICompatibleContentProvider(
+            base_url=settings.ai_content_base_url,
+            api_key=settings.ai_content_api_key.get_secret_value(),
+            model=settings.ai_content_model,
+            timeout_seconds=settings.ai_content_timeout_seconds,
+        )
+        try:
+            localized = provider.generate(source_document)
+        except LocalizedContentError as error:
+            state.update(
+                {
+                    "content_status": "FAILED_RECOVERABLE",
+                    "content_error_code": error.code,
+                    "steps": {
+                        **initial_steps,
+                        "CONTENT_GENERATION": {
+                            "status": "FAILED_RECOVERABLE",
+                            "code": error.code,
+                        },
+                        "CATEGORY_SUGGESTION": {
+                            "status": "WAITING_CONTENT",
+                            "code": "LOCALIZED_CATEGORY_QUERY_REQUIRED",
+                        },
+                    },
+                }
+            )
+        else:
+            category_step: dict[str, object]
+            category_candidates: list[dict[str, object]] = []
+            try:
+                category_candidates = list(
+                    _ozon_client(request).search_categories(
+                        query=localized.category_query,
+                        limit=10,
+                    )
+                )
+            except (OzonReadError, ValueError) as error:
+                category_step = {
+                    "status": "FAILED_RECOVERABLE",
+                    "code": error.code if isinstance(error, OzonReadError) else "CATEGORY_QUERY_INVALID",
+                    "query": localized.category_query,
+                }
+            else:
+                category_step = {
+                    "status": "COMPLETED" if category_candidates else "NEEDS_REVIEW",
+                    "query": localized.category_query,
+                    "candidate_count": len(category_candidates),
+                    "auto_commit": False,
+                }
+            state.update(
+                {
+                    "content_status": "GENERATED",
+                    "content_error_code": None,
+                    "title": localized.title,
+                    "bullet_points": list(localized.bullet_points),
+                    "description": localized.description,
+                    "localized_specifications": localized.specifications,
+                    "category_query": localized.category_query,
+                    "category_candidates": category_candidates,
+                    "provider_model": settings.ai_content_model,
+                    "manually_edited": False,
+                    "steps": {
+                        **initial_steps,
+                        "CONTENT_GENERATION": {"status": "COMPLETED"},
+                        "CATEGORY_SUGGESTION": category_step,
+                        "IMAGE_GENERATION": {
+                            "status": "WAITING_CONTENT_REVIEW",
+                            "source_image_count": len(source_images),
+                            "action": "CREATE_MARKET_IMAGE_JOB",
+                        },
+                    },
+                }
+            )
+    image_step = _queue_market_image_job(
+        session=session,
+        request=request,
+        context=context,
+        primary=primary,
+        source_images=source_images,
+        idempotency_key=effective_key,
+    )
+    steps_value = state.get("steps")
+    if isinstance(steps_value, dict):
+        state["steps"] = {**steps_value, "IMAGE_GENERATION": image_step}
+    state["image_status"] = str(image_step["status"])
+    product.automation_json = state
+    product.row_version += 1
+    _revision(
+        session,
+        context,
+        product,
+        "AUTOMATION_DRAFT_GENERATED",
+        {
+            "source_id": str(primary.id),
+            "source_version": primary.row_version,
+            "content_status": state["content_status"],
+            "external_write": False,
+        },
+    )
+    _mark_packages_stale(session, product.id, "LOCALIZED_CONTENT_CHANGED")
+    failed = state.get("content_status") == "FAILED_RECOVERABLE"
+    session.add(
+        ProductProductionJobItem(
+            job_id=automation_run.id,
+            sequence=1,
+            requested_product_id=product.id,
+            status="FAILED_RECOVERABLE" if failed else "SUCCEEDED",
+            code=str(state.get("content_error_code") or "AUTOMATION_DRAFT_READY"),
+            message="自动生产存在可恢复步骤" if failed else "自动生产草稿与后续任务已建立",
+            output_json={"steps": state.get("steps", {}), "external_write": False},
+        )
+    )
+    automation_run.succeeded_count = 0 if failed else 1
+    automation_run.failed_count = 1 if failed else 0
+    automation_run.status = "COMPLETED_WITH_ERRORS" if failed else "COMPLETED"
+    automation_run.completed_at = datetime.now(UTC)
+    session.flush()
+    return {
+        "row_version": product.row_version,
+        "automation": state,
+        "automation_run": _production_job_view(session, automation_run),
+        "external_write": False,
+    }
+
+
+@merchandising_router.patch("/products/{product_id}/automation-draft")
+def update_automation_draft(
+    product_id: UUID,
+    payload: ProductAutomationUpdate,
+    context: WriteContext,
+    session: Db,
+) -> dict[str, object]:
+    product = _product(session, context, product_id)
+    if product.row_version != payload.expected_row_version:
+        raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="商品已被其他成员更新")
+    before = dict(product.automation_json)
+    state = {
+        **before,
+        "content_status": "MANUALLY_EDITED",
+        "title": payload.title,
+        "bullet_points": payload.bullet_points,
+        "description": payload.description,
+        "image_urls": payload.image_urls,
+        "image_status": "MANUALLY_EDITED" if payload.image_urls else before.get("image_status", "PENDING_GENERATION"),
+        "manually_edited": True,
+    }
+    product.automation_json = state
+    product.row_version += 1
+    _revision(
+        session,
+        context,
+        product,
+        "AUTOMATION_DRAFT_MANUALLY_EDITED",
+        {"before": before, "after": state, "external_write": False},
+    )
+    _mark_packages_stale(session, product.id, "LOCALIZED_CONTENT_CHANGED")
+    session.flush()
+    return {"row_version": product.row_version, "automation": state, "external_write": False}
 
 
 @merchandising_router.post("/products/{product_id}/sources/{source_id}/refresh")
@@ -1070,6 +1675,161 @@ def upsert_mapping(
     }
 
 
+@merchandising_router.get("/pricing/policies/{platform}")
+def get_pricing_policy(platform: str, context: ReadContext, session: Db) -> dict[str, object]:
+    value = session.scalar(select(PricingPolicy).where(
+        PricingPolicy.organization_id == context.organization_id,
+        PricingPolicy.business_space_id == context.business_space_id,
+        PricingPolicy.platform == platform.upper(),
+    ))
+    if value is None:
+        raise ApiError(status_code=404, code="PRICING_POLICY_NOT_FOUND", message="定价模板不存在")
+    return _pricing_policy_view(value)
+
+
+@merchandising_router.put("/pricing/policies/{platform}")
+def upsert_pricing_policy(
+    platform: str, payload: PricingPolicyUpsert, context: WriteContext, session: Db
+) -> dict[str, object]:
+    normalized = platform.upper()
+    value = session.scalar(select(PricingPolicy).where(
+        PricingPolicy.organization_id == context.organization_id,
+        PricingPolicy.business_space_id == context.business_space_id,
+        PricingPolicy.platform == normalized,
+    ))
+    settings = _json_safe(payload.model_dump(exclude={"expected_row_version", "name"}))
+    assert isinstance(settings, dict)
+    if value is None:
+        if payload.expected_row_version is not None:
+            raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="定价模板版本冲突")
+        value = PricingPolicy(
+            organization_id=context.organization_id, business_space_id=context.business_space_id,
+            platform=normalized, name=payload.name, settings_json=settings,
+            row_version=1, updated_by_account_id=context.account_id,
+        )
+        session.add(value)
+    else:
+        if payload.expected_row_version != value.row_version:
+            raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="定价模板版本冲突")
+        value.name = payload.name
+        value.settings_json = settings
+        value.row_version += 1
+        value.updated_by_account_id = context.account_id
+    session.flush()
+    return _pricing_policy_view(value)
+
+
+@merchandising_router.get("/pricing/shipping-rates")
+def list_shipping_rates(
+    context: ReadContext, session: Db, platform: str = Query(default="OZON")
+) -> dict[str, object]:
+    values = list(session.scalars(select(ShippingRate).where(
+        ShippingRate.organization_id == context.organization_id,
+        ShippingRate.business_space_id == context.business_space_id,
+        ShippingRate.platform == platform.upper(),
+    ).order_by(ShippingRate.route_code)))
+    return {"items": [_shipping_rate_view(value) for value in values], "total": len(values)}
+
+
+@merchandising_router.post("/pricing/shipping-rates", status_code=status.HTTP_201_CREATED)
+def create_shipping_rate(
+    payload: ShippingRateUpsert, context: WriteContext, session: Db,
+    platform: str = Query(default="OZON"),
+) -> dict[str, object]:
+    if payload.expected_row_version is not None:
+        raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="新建路线不能指定版本")
+    settings = _json_safe(payload.model_dump(exclude={"expected_row_version", "route_code", "name", "enabled"}))
+    assert isinstance(settings, dict)
+    value = ShippingRate(
+        organization_id=context.organization_id, business_space_id=context.business_space_id,
+        platform=platform.upper(), route_code=payload.route_code, name=payload.name,
+        settings_json=settings, enabled=payload.enabled, row_version=1,
+        updated_by_account_id=context.account_id,
+    )
+    session.add(value)
+    session.flush()
+    return _shipping_rate_view(value)
+
+
+@merchandising_router.put("/pricing/shipping-rates/{rate_id}")
+def update_shipping_rate(
+    rate_id: UUID, payload: ShippingRateUpsert, context: WriteContext, session: Db
+) -> dict[str, object]:
+    value = session.scalar(select(ShippingRate).where(
+        ShippingRate.id == rate_id,
+        ShippingRate.organization_id == context.organization_id,
+        ShippingRate.business_space_id == context.business_space_id,
+    ))
+    if value is None:
+        raise ApiError(status_code=404, code="SHIPPING_RATE_NOT_FOUND", message="物流路线不存在")
+    if payload.expected_row_version != value.row_version:
+        raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="物流路线版本冲突")
+    settings = _json_safe(payload.model_dump(exclude={"expected_row_version", "route_code", "name", "enabled"}))
+    assert isinstance(settings, dict)
+    value.route_code, value.name = payload.route_code, payload.name
+    value.settings_json, value.enabled = settings, payload.enabled
+    value.row_version += 1
+    value.updated_by_account_id = context.account_id
+    session.flush()
+    return _shipping_rate_view(value)
+
+
+@merchandising_router.get("/variants/{variant_id}/pricing-overrides/{platform}")
+def get_pricing_override(
+    variant_id: UUID, platform: str, context: ReadContext, session: Db
+) -> dict[str, object]:
+    value = session.scalar(select(PricingOverride).where(
+        PricingOverride.variant_id == variant_id,
+        PricingOverride.organization_id == context.organization_id,
+        PricingOverride.business_space_id == context.business_space_id,
+        PricingOverride.platform == platform.upper(),
+    ))
+    if value is None:
+        raise ApiError(status_code=404, code="PRICING_OVERRIDE_NOT_FOUND", message="SKU 定价覆盖不存在")
+    return _pricing_override_view(value)
+
+
+@merchandising_router.put("/variants/{variant_id}/pricing-overrides/{platform}")
+def upsert_pricing_override(
+    variant_id: UUID, platform: str, payload: PricingOverrideUpsert,
+    context: WriteContext, session: Db,
+) -> dict[str, object]:
+    variant = session.scalar(select(MasterVariant).where(
+        MasterVariant.id == variant_id,
+        MasterVariant.organization_id == context.organization_id,
+        MasterVariant.business_space_id == context.business_space_id,
+    ))
+    if variant is None:
+        raise ApiError(status_code=404, code="RESOURCE_NOT_FOUND", message="SKU 不存在")
+    normalized = platform.upper()
+    value = session.scalar(select(PricingOverride).where(
+        PricingOverride.variant_id == variant_id,
+        PricingOverride.organization_id == context.organization_id,
+        PricingOverride.business_space_id == context.business_space_id,
+        PricingOverride.platform == normalized,
+    ))
+    settings = _json_safe(payload.model_dump(exclude={"expected_row_version"}))
+    assert isinstance(settings, dict)
+    if value is None:
+        if payload.expected_row_version is not None:
+            raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="SKU 定价覆盖版本冲突")
+        value = PricingOverride(
+            organization_id=context.organization_id, business_space_id=context.business_space_id,
+            variant_id=variant_id, platform=normalized, settings_json=settings,
+            row_version=1, updated_by_account_id=context.account_id,
+        )
+        session.add(value)
+    else:
+        if payload.expected_row_version != value.row_version:
+            raise ApiError(status_code=409, code="ROW_VERSION_CONFLICT", message="SKU 定价覆盖版本冲突")
+        value.settings_json = settings
+        value.row_version += 1
+        value.updated_by_account_id = context.account_id
+    _mark_packages_stale(session, variant.product_id, "PRICING_POLICY_CHANGED")
+    session.flush()
+    return _pricing_override_view(value)
+
+
 @merchandising_router.post("/variants/{variant_id}/pricing-quotes", status_code=status.HTTP_201_CREATED)
 def create_quote(variant_id: UUID, payload: PricingQuoteCreate, context: WriteContext, session: Db) -> dict[str, object]:
     variant = session.scalar(select(MasterVariant).where(
@@ -1081,32 +1841,62 @@ def create_quote(variant_id: UUID, payload: PricingQuoteCreate, context: WriteCo
     source = session.scalar(select(ProductSource).where(ProductSource.product_id == variant.product_id, ProductSource.is_primary.is_(True)))
     if source is None or source.purchase_price is None:
         raise ApiError(status_code=409, code="PRIMARY_SOURCE_COST_REQUIRED", message="主货源采购价缺失")
-    purchase_rub = source.purchase_price * payload.exchange_rate
+    effective_exchange_rate = payload.exchange_rate * (
+        Decimal("1") + payload.exchange_fluctuation_rate
+    )
+    purchase_rub = source.purchase_price * effective_exchange_rate
     weight_kg = payload.weight_g / Decimal("1000")
     total_fixed_cost = (
         purchase_rub
         + payload.logistics_cost
-        + payload.domestic_shipping_cost * payload.exchange_rate
-        + payload.packaging_cost * payload.exchange_rate
-        + payload.other_cost * payload.exchange_rate
+        + payload.domestic_shipping_cost * effective_exchange_rate
+        + payload.packaging_cost * effective_exchange_rate
+        + payload.other_cost * effective_exchange_rate
+        + payload.label_fee_cny * effective_exchange_rate
     )
     denominator = Decimal("1") - payload.platform_fee_rate - payload.target_margin_rate
     if denominator <= 0:
         raise ApiError(status_code=422, code="INVALID_PRICING_POLICY", message="费率与目标毛利之和必须小于 1")
-    price = (total_fixed_cost / denominator).quantize(
-        Decimal("0.01"), rounding=ROUND_UP
-    )
+    margin_price = total_fixed_cost / denominator
+    profit_denominator = Decimal("1") - payload.platform_fee_rate
+    if profit_denominator <= 0:
+        raise ApiError(status_code=422, code="INVALID_PRICING_POLICY", message="平台费率必须小于 1")
+    minimum_profit_price = (
+        total_fixed_cost + payload.minimum_profit_cny * effective_exchange_rate
+    ) / profit_denominator
+    raw_recommended_price = max(margin_price, minimum_profit_price)
+    step = payload.price_rounding_step
+    price = (
+        (raw_recommended_price / step).quantize(Decimal("1"), rounding=ROUND_UP) * step
+    ).quantize(Decimal("0.01"))
     evaluated_price = payload.sale_price or price
     platform_fee = evaluated_price * payload.platform_fee_rate
     profit = evaluated_price - platform_fee - total_fixed_cost
     margin_rate = profit / evaluated_price
-    gate_passed = margin_rate >= payload.minimum_margin_rate
+    profit_cny = profit / effective_exchange_rate
+    profit_gate_enabled = payload.minimum_profit_cny > 0
+    gate_passed = (
+        margin_rate >= payload.minimum_margin_rate
+        and (not profit_gate_enabled or profit_cny >= payload.minimum_profit_cny)
+    )
+    gate_blockers: list[str] = []
+    if margin_rate < payload.minimum_margin_rate:
+        gate_blockers.append("LOW_MARGIN_BLOCKED")
+    if profit_gate_enabled and profit_cny < payload.minimum_profit_cny:
+        gate_blockers.append("LOW_PROFIT_BLOCKED")
     calculation = {
+        "pricing_template": payload.pricing_template,
         "purchase_cost_cny": f"{source.purchase_price:.2f}", "exchange_rate": str(payload.exchange_rate),
+        "exchange_fluctuation_rate": str(payload.exchange_fluctuation_rate),
+        "effective_exchange_rate": str(effective_exchange_rate),
         "purchase_cost_target": str(purchase_rub), "logistics_cost": str(payload.logistics_cost),
         "platform_fee_rate": str(payload.platform_fee_rate),
         "target_margin_rate": str(payload.target_margin_rate),
         "minimum_margin_rate": str(payload.minimum_margin_rate),
+        "minimum_profit_cny": str(payload.minimum_profit_cny),
+        "label_fee_cny": str(payload.label_fee_cny),
+        "price_rounding_step": str(payload.price_rounding_step),
+        "logistics_route_id": payload.logistics_route_id,
         "weight_g": str(payload.weight_g),
         "weight_kg": str(weight_kg),
         "domestic_shipping_cost_cny": str(payload.domestic_shipping_cost),
@@ -1116,10 +1906,11 @@ def create_quote(variant_id: UUID, payload: PricingQuoteCreate, context: WriteCo
         "evaluated_sale_price": str(evaluated_price),
         "platform_fee": str(platform_fee),
         "profit": str(profit),
+        "profit_cny": str(profit_cny),
         "margin_rate": str(margin_rate),
         "gate": {
             "passed": gate_passed,
-            "blockers": [] if gate_passed else ["LOW_MARGIN_BLOCKED"],
+            "blockers": gate_blockers,
         },
     }
     quote = PricingQuote(

@@ -136,6 +136,7 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
   expect(screen.getAllByText(/GX-001 · 1 SKU/).length).toBeGreaterThan(0);
   expect(screen.getByText("刊登就绪")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "运行 Ozon Dry-run" }));
   expect(screen.getByText("商品生产进度")).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "1. 主备货源" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "2. Ozon 类目属性" })).toBeInTheDocument();
@@ -185,7 +186,7 @@ it("以可辨识商品队列和同页作业面板承载日常生产而不是步�
   expect(screen.getAllByText("1688 大容量旅行收纳袋").length).toBeGreaterThan(0);
   expect(screen.getByRole("tab", { name: "全部商品 1" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "待补属性 1" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "完善类目与属性" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "完善类目与属性" }));
   expect(screen.getByText("商品生产进度")).toBeInTheDocument();
   expect(screen.queryByText("P1-S02 商品生产闭环")).not.toBeInTheDocument();
 }, 15_000);

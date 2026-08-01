@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -23,6 +24,9 @@ from app.modules.catalog.types import (
     SkuLifecycleStatus,
     SnapshotStatus,
 )
+from app.modules.content.models import ContentDraft, ContentPackage
+from app.modules.evidence.models import FactPackage
+from app.modules.image_generation.models import ImageGenerationJob
 from app.modules.publication.ozon_provider import OzonTargetSnapshot
 from app.modules.tenancy.constants import (
     INTERNAL_BUSINESS_SPACE_ID,
@@ -81,6 +85,384 @@ def client(test_settings) -> Iterator[TestClient]:
 
 def post(client: TestClient, path: str, payload: dict[str, object]):
     return client.post(path, json=payload, headers={"Origin": ORIGIN})
+
+
+def patch(client: TestClient, path: str, payload: dict[str, object]):
+    return client.patch(path, json=payload, headers={"Origin": ORIGIN})
+
+
+def test_source_business_profile_is_editable_versioned_and_conflict_safe(
+    client: TestClient,
+) -> None:
+    created = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [
+                {
+                    "product_code": "GX-SOURCE-EDIT-001",
+                    "name": "待维护货源商品",
+                    "purchase_price": "19.90",
+                    "weight_g": "380",
+                    "supplier_name": "初始供应商",
+                    "variants": [
+                        {
+                            "sku_code": "GX-SOURCE-EDIT-001-A",
+                            "option_values": {"颜色": "蓝色"},
+                        }
+                    ],
+                }
+            ]
+        },
+    ).json()["items"][0]
+    source = created["sources"][0]
+
+    updated = patch(
+        client,
+        f"/api/v1/merchandising/products/{created['id']}/sources/{source['id']}",
+        {
+            "expected_row_version": 1,
+            "title": "人工校正后的 1688 货源标题",
+            "supplier_name": "人工维护供应商",
+            "purchase_price": "18.65",
+            "currency": "CNY",
+            "weight_g": "420",
+            "dimensions_cm": {"length": "30", "width": "20", "height": "8"},
+            "images": [
+                "https://cbu01.alicdn.com/img/ibank/source-main.jpg",
+                "https://cbu01.alicdn.com/img/ibank/source-detail.jpg",
+            ],
+            "specifications": {"材质": "牛津布", "颜色": "蓝色"},
+            "priority": 1,
+        },
+    )
+
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["row_version"] == 2
+    assert body["supplier_name"] == "人工维护供应商"
+    assert body["purchase_price"] == "18.6500"
+    assert body["business_data"]["title"] == "人工校正后的 1688 货源标题"
+    assert body["business_data"]["weight_g"] == "420"
+    assert body["business_data"]["images"][0].endswith("source-main.jpg")
+    assert body["business_data"]["specifications"]["材质"] == "牛津布"
+
+    revisions = client.get(
+        f"/api/v1/merchandising/products/{created['id']}/sources/{source['id']}/revisions"
+    )
+    assert revisions.status_code == 200
+    assert revisions.json()["items"][0]["version"] == 2
+    assert revisions.json()["items"][0]["snapshot"]["title"] == "人工校正后的 1688 货源标题"
+
+    conflict = patch(
+        client,
+        f"/api/v1/merchandising/products/{created['id']}/sources/{source['id']}",
+        {"expected_row_version": 1, "purchase_price": "17.00"},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "ROW_VERSION_CONFLICT"
+
+    product = client.get(
+        f"/api/v1/merchandising/products/{created['id']}"
+    ).json()
+    assert product["production_summary"]["identity"]["thumbnail_url"].endswith(
+        "source-main.jpg"
+    )
+    assert product["production_summary"]["identity"]["source_title"] == (
+        "人工校正后的 1688 货源标题"
+    )
+
+
+def test_automation_draft_is_recoverable_and_manually_editable(client: TestClient) -> None:
+    product = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [{
+                "product_code": "GX-AUTO-001",
+                "name": "自动化内容商品",
+                "purchase_price": "20",
+                "weight_g": "500",
+                "variants": [{"sku_code": "GX-AUTO-001-A", "option_values": {}}],
+            }],
+        },
+    ).json()["items"][0]
+    generated = post(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/automation-draft",
+        {"platform": "OZON", "target_locale": "ru-RU", "target_market": "RU"},
+    )
+    assert generated.status_code == 200
+    assert generated.json()["automation"]["content_status"] == "FAILED_RECOVERABLE"
+    assert generated.json()["automation"]["content_error_code"] == "AI_CONTENT_PROVIDER_DISABLED"
+    assert generated.json()["external_write"] is False
+
+    edited = patch(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/automation-draft",
+        {
+            "expected_row_version": generated.json()["row_version"],
+            "title": "Органайзер для путешествий",
+            "bullet_points": ["Прочный материал", "Удобное хранение"],
+            "description": "Практичный органайзер для хранения вещей.",
+            "image_urls": ["https://assets.example.test/ru-main.png"],
+        },
+    )
+    assert edited.status_code == 200
+    assert edited.json()["automation"]["content_status"] == "MANUALLY_EDITED"
+    assert edited.json()["automation"]["manually_edited"] is True
+    assert edited.json()["external_write"] is False
+
+
+def test_automation_run_is_persisted_idempotent_and_never_writes_to_ozon(
+    client: TestClient,
+) -> None:
+    product = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [{
+                "product_code": "AUTO-RUN-1",
+                "name": "自动生产运行商品",
+                "purchase_price": "20",
+                "weight_g": "500",
+                "variants": [{"sku_code": "AUTO-RUN-1-A", "option_values": {}}],
+            }],
+        },
+    ).json()["items"][0]
+    endpoint = f"/api/v1/merchandising/products/{product['id']}/automation-runs"
+    headers = {"Idempotency-Key": "auto-run-source-v1", "Origin": ORIGIN}
+    payload = {"platform": "OZON", "target_locale": "ru-RU", "target_market": "RU"}
+
+    first = client.post(endpoint, headers=headers, json=payload)
+    second = client.post(endpoint, headers=headers, json=payload)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["automation_run"]["id"] == second.json()["automation_run"]["id"]
+    assert first.json()["automation_run"]["action"] == "AUTOMATE_PRODUCT"
+    assert first.json()["automation"]["steps"]["SOURCE_NORMALIZATION"]["status"] == "COMPLETED"
+    assert first.json()["external_write"] is False
+
+
+def test_automation_run_queues_a_recoverable_market_image_job_after_content_freeze(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_product_id, snapshot_id = _seed_1688_snapshot(
+        client,
+        supplier_product_id="987654399",
+        price="18.50",
+        attribute_digest="c" * 64,
+    )
+    product = post(
+        client,
+        "/api/v1/merchandising/products/claim-1688",
+        {
+            "source_product_id": str(source_product_id),
+            "snapshot_id": str(snapshot_id),
+            "product_code": "GX-AUTO-IMAGE-001",
+            "name": "自动生成市场图商品",
+        },
+    ).json()
+    source = product["sources"][0]
+    edited = patch(
+        client,
+        f"/api/v1/merchandising/products/{product['id']}/sources/{source['id']}",
+        {
+            "expected_row_version": 1,
+            "images": ["https://cbu01.alicdn.com/img/ibank/source-main.jpg"],
+        },
+    )
+    assert edited.status_code == 200
+
+    fact_id, draft_id, package_id = uuid4(), uuid4(), uuid4()
+    factory = client.app.state.test_session_factory
+    with factory.begin() as session:
+        session.add(FactPackage(
+            id=fact_id,
+            organization_id=INTERNAL_ORGANIZATION_ID,
+            account_id=ACCOUNT_ID,
+            source_product_id=source_product_id,
+            version=1,
+            digest="d" * 64,
+            payload_json={"title_zh": "自动生成市场图商品"},
+            idempotency_key="t08-fact-package",
+            created_by_account_id=ACCOUNT_ID,
+        ))
+        session.add(ContentDraft(
+            id=draft_id,
+            organization_id=INTERNAL_ORGANIZATION_ID,
+            account_id=ACCOUNT_ID,
+            source_product_id=source_product_id,
+            fact_package_id=fact_id,
+            fact_package_version=1,
+            version=1,
+            language="ru-RU",
+            provider_mode="AI_ASSISTED",
+            prompt_version="ru-product-v1",
+            title="Органайзер для хранения",
+            bullets_json=["Удобное хранение"],
+            description="Органайзер для хранения вещей.",
+            specifications_json={},
+            blockers_json=[],
+            status="APPROVED",
+            row_version=2,
+            idempotency_key="t08-content-draft",
+            created_by_account_id=ACCOUNT_ID,
+        ))
+        session.add(ContentPackage(
+            id=package_id,
+            organization_id=INTERNAL_ORGANIZATION_ID,
+            account_id=ACCOUNT_ID,
+            source_product_id=source_product_id,
+            content_draft_id=draft_id,
+            content_draft_version=1,
+            digest="e" * 64,
+            payload_json={"title": "Органайзер для хранения"},
+            idempotency_key="t08-content-package",
+            frozen_by_account_id=ACCOUNT_ID,
+        ))
+
+    settings = client.app.state.settings
+    monkeypatch.setattr(settings, "ai_image_enabled", True)
+    monkeypatch.setattr(settings, "ai_image_base_url", "https://provider.example.test/v1")
+    monkeypatch.setattr(settings, "ai_image_api_key", SecretStr("test-only-key"))
+    generated = client.post(
+        f"/api/v1/merchandising/products/{product['id']}/automation-runs",
+        json={"platform": "OZON", "target_locale": "ru-RU", "target_market": "RU"},
+        headers={"Origin": ORIGIN, "Idempotency-Key": "t08-image-run"},
+    )
+    assert generated.status_code == 200
+    image_step = generated.json()["automation"]["steps"]["IMAGE_GENERATION"]
+    assert image_step["status"] == "QUEUED"
+    assert image_step["content_package_id"] == str(package_id)
+    assert image_step["external_write"] is False
+    with factory() as session:
+        job = session.scalar(select(ImageGenerationJob).where(
+            ImageGenerationJob.id == UUID(image_step["job_id"])
+        ))
+        assert job is not None
+        assert job.status == "QUEUED"
+        assert job.prompt_version == "market-ru-ozon-v1"
+
+
+def test_pricing_matches_editable_operation_tool_gates(client: TestClient) -> None:
+    product = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [{
+                "product_code": "GX-PRICE-TOOL-001",
+                "name": "定价公式商品",
+                "purchase_price": "20",
+                "weight_g": "500",
+                "variants": [{"sku_code": "GX-PRICE-TOOL-001-A", "option_values": {}}],
+            }],
+        },
+    ).json()["items"][0]
+    quote = post(
+        client,
+        f"/api/v1/merchandising/variants/{product['variants'][0]['id']}/pricing-quotes",
+        {
+            "platform": "OZON", "currency": "RUB", "exchange_rate": "12",
+            "exchange_fluctuation_rate": "0.03", "platform_fee_rate": "0.15",
+            "logistics_cost": "100", "domestic_shipping_cost": "3",
+            "packaging_cost": "2", "label_fee_cny": "1", "other_cost": "0",
+            "target_margin_rate": "0.20", "minimum_margin_rate": "0.10",
+            "minimum_profit_cny": "8", "price_rounding_step": "5",
+            "weight_g": "500", "logistics_route_id": "URAL-TEST",
+        },
+    )
+    assert quote.status_code == 201
+    body = quote.json()
+    assert Decimal(body["recommended_price"]) % Decimal("5") == 0
+    assert body["calculation"]["pricing_template"] == "OZON_OPERATION_TOOL_20260731"
+    assert body["calculation"]["logistics_route_id"] == "URAL-TEST"
+    assert body["calculation"]["minimum_profit_cny"] == "8"
+    assert body["gate"]["passed"] is True
+
+
+def test_pricing_policy_shipping_rate_and_sku_override_are_persisted_and_versioned(
+    client: TestClient,
+) -> None:
+    product = post(
+        client,
+        "/api/v1/merchandising/products/self-owned/batch",
+        {
+            "products": [{
+                "product_code": "GX-PRICE-POLICY-001",
+                "name": "组织定价策略商品",
+                "purchase_price": "20",
+                "weight_g": "500",
+                "variants": [{"sku_code": "GX-PRICE-POLICY-001-A", "option_values": {}}],
+            }],
+        },
+    ).json()["items"][0]
+    policy_payload = {
+        "name": "Ozon 俄罗斯标准策略",
+        "exchange_rate": "12.5",
+        "exchange_fluctuation_rate": "0.03",
+        "platform_fee_rate": "0.16",
+        "target_margin_rate": "0.25",
+        "minimum_margin_rate": "0.12",
+        "minimum_profit_cny": "10",
+        "domestic_shipping_cost_cny": "3",
+        "packaging_cost_cny": "2",
+        "label_fee_cny": "1",
+        "other_cost_cny": "0",
+        "price_rounding_step": "5",
+        "currency": "RUB",
+    }
+    created_policy = client.put(
+        "/api/v1/merchandising/pricing/policies/OZON",
+        json=policy_payload,
+        headers={"Origin": ORIGIN},
+    )
+    assert created_policy.status_code == 200
+    assert created_policy.json()["row_version"] == 1
+    assert created_policy.json()["settings"]["minimum_profit_cny"] == "10"
+
+    conflict = client.put(
+        "/api/v1/merchandising/pricing/policies/OZON",
+        json={**policy_payload, "expected_row_version": 99},
+        headers={"Origin": ORIGIN},
+    )
+    assert conflict.status_code == 409
+
+    rate = post(
+        client,
+        "/api/v1/merchandising/pricing/shipping-rates?platform=OZON",
+        {
+            "route_code": "RU-MOSCOW-ECO",
+            "name": "俄罗斯经济线路",
+            "base_cost": "75",
+            "per_kg_cost": "30",
+            "minimum_weight_g": "1",
+            "maximum_weight_g": "5000",
+            "maximum_length_cm": "60",
+            "destination": "RU",
+            "enabled": True,
+        },
+    )
+    assert rate.status_code == 201
+    assert rate.json()["settings"]["per_kg_cost"] == "30"
+
+    variant_id = product["variants"][0]["id"]
+    override = client.put(
+        f"/api/v1/merchandising/variants/{variant_id}/pricing-overrides/OZON",
+        json={
+            "target_margin_rate": "0.30",
+            "minimum_profit_cny": "15",
+            "manual_sale_price": "899",
+            "shipping_rate_id": rate.json()["id"],
+        },
+        headers={"Origin": ORIGIN},
+    )
+    assert override.status_code == 200
+    assert override.json()["settings"]["manual_sale_price"] == "899"
+    assert client.get(
+        f"/api/v1/merchandising/variants/{variant_id}/pricing-overrides/OZON"
+    ).json()["row_version"] == 1
 
 
 def test_ozon_category_search_returns_live_read_only_candidates(

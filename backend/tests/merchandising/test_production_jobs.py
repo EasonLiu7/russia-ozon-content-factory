@@ -17,7 +17,6 @@ from app.main import create_app
 from app.model_registry import register_models
 from app.modules.accounts.models import Account
 from app.modules.accounts.router import get_current_principal
-from app.modules.tenancy.dependencies import require_tenant_context
 from tests.tenancy.helpers import install_tenant_override
 
 ORIGIN = "http://127.0.0.1:5173"
