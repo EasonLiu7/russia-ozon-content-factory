@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": 92,
+  "revision": 93,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
   "current_main_task_id": "P1-S02-T08",
@@ -1338,14 +1338,15 @@
       "parent_id": "P1-S02",
       "plan_path": "docs/superpowers/plans/2026-08-01-p1-s02-t08-自动化商品生产链实施计划.md",
       "acceptance_path": "docs/acceptance/P1-S02-T08-自动化商品生产链验证记录.md",
-      "status": "已实施待验证",
-      "status_updated_at": "2026-08-01T14:17:25Z",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-08-01T14:34:26Z",
       "status_history": [
         {"from": null, "to": "草拟中", "at": "2026-08-01T11:52:57Z", "evidence": "user:reported workbench layout, manual Russian entry, missing thumbnails, non-automated intake and locked pricing defects"},
         {"from": "草拟中", "to": "待批准", "at": "2026-08-01T11:52:58Z", "evidence": "assistant:presented editable-source, automated target-market production and workbook-based pricing design"},
         {"from": "待批准", "to": "已批准待实施", "at": "2026-08-01T11:53:00Z", "evidence": "user:explicitly requested registration and complete implementation of P1-S02-T08"},
         {"from": "已批准待实施", "to": "实施中", "at": "2026-08-01T11:53:01Z", "evidence": "branch:codex/p1-s02; Ozon production writes remain disabled"},
-        {"from": "实施中", "to": "已实施待验证", "at": "2026-08-01T14:17:25Z", "evidence": "code:editable versioned sources, idempotent automation, Ozon category suggestions, Russian content, queued market image jobs, persisted pricing policies/routes/overrides and responsive workbench implemented; full local verification passed; production deployment pending"}
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-08-01T14:17:25Z", "evidence": "code:editable versioned sources, idempotent automation, Ozon category suggestions, Russian content, queued market image jobs, persisted pricing policies/routes/overrides and responsive workbench implemented; full local verification passed; production deployment pending"},
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-08-01T14:34:26Z", "evidence": "git:1aff82265f56e26d573498d1b11d860cc50351d1; backend 1033 passed/93 skipped; frontend 323 passed; Playwright 2 passed; Ruff/build/governance passed; public deploy and acceptance passed; app/ops build identities and database migration head verified; Ozon writes remain zero"}
       ]
     }
   ]
