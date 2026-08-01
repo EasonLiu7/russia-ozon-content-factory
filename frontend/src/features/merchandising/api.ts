@@ -124,6 +124,23 @@ export const listIntakeCandidates = (signal?: AbortSignal) =>
     { signal },
   );
 
+export type OzonCategoryCandidate = {
+  category_id: string;
+  category_name: string;
+  type_id: string;
+  type_name: string;
+  path: string[];
+};
+
+export const searchOzonCategories = (query: string, signal?: AbortSignal) =>
+  apiClient.request<{
+    items: OzonCategoryCandidate[];
+    total: number;
+    external_write: false;
+  }>(`/api/v1/merchandising/ozon/categories?query=${encodeURIComponent(query)}`, {
+    signal,
+  });
+
 export const claim1688Product = (payload: {
   source_product_id: string;
   snapshot_id: string;

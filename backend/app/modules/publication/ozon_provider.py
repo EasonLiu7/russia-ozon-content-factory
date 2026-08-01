@@ -277,6 +277,34 @@ class OzonReadOnlyClient:
             )
         return tuple(normalized)
 
+    def search_categories(
+        self,
+        *,
+        query: str,
+        limit: int = 50,
+    ) -> tuple[dict[str, object], ...]:
+        """Search the live Ozon category tree and return selectable category/type pairs."""
+        normalized_query = query.strip().casefold()
+        if len(normalized_query) < 2:
+            raise ValueError("query must contain at least two characters")
+        if limit < 1 or limit > 100:
+            raise ValueError("limit must be between 1 and 100")
+        tree = self._post("/v1/description-category/tree", {"language": "DEFAULT"})
+        candidates = _category_type_candidates(tree)
+        matches = [
+            candidate
+            for candidate in candidates
+            if normalized_query
+            in " ".join(
+                [
+                    str(candidate["category_name"]),
+                    str(candidate["type_name"]),
+                    *[str(part) for part in candidate["path"]],
+                ]
+            ).casefold()
+        ]
+        return tuple(matches[:limit])
+
     def read_catalog_page(self, *, cursor: str, limit: int = 100) -> OzonCatalogPage:
         if limit < 1 or limit > 1000:
             raise ValueError("limit must be between 1 and 1000")
@@ -734,6 +762,71 @@ def _find_type(value: object, type_id: str) -> Mapping[str, Any] | None:
             if match is not None:
                 return match
     return None
+
+
+def _category_type_candidates(value: object) -> list[dict[str, object]]:
+    candidates: list[dict[str, object]] = []
+
+    def visit(
+        node: object,
+        *,
+        category_id: str | None = None,
+        category_name: str | None = None,
+        path: tuple[str, ...] = (),
+    ) -> None:
+        if isinstance(node, list):
+            for child in node:
+                visit(
+                    child,
+                    category_id=category_id,
+                    category_name=category_name,
+                    path=path,
+                )
+            return
+        if not isinstance(node, Mapping):
+            return
+
+        next_category_id = category_id
+        next_category_name = category_name
+        next_path = path
+        raw_category_id = node.get("description_category_id")
+        raw_category_name = node.get("category_name")
+        if isinstance(raw_category_id, (str, int)) and isinstance(raw_category_name, str):
+            next_category_id = str(raw_category_id)
+            next_category_name = raw_category_name.strip()
+            if next_category_name:
+                next_path = (*path, next_category_name)
+
+        raw_type_id = node.get("type_id")
+        raw_type_name = node.get("type_name")
+        if (
+            next_category_id
+            and next_category_name
+            and isinstance(raw_type_id, (str, int))
+            and isinstance(raw_type_name, str)
+            and raw_type_name.strip()
+        ):
+            candidates.append(
+                {
+                    "category_id": next_category_id,
+                    "category_name": next_category_name,
+                    "type_id": str(raw_type_id),
+                    "type_name": raw_type_name.strip(),
+                    "path": next_path,
+                }
+            )
+
+        for child in node.values():
+            if isinstance(child, (list, Mapping)):
+                visit(
+                    child,
+                    category_id=next_category_id,
+                    category_name=next_category_name,
+                    path=next_path,
+                )
+
+    visit(value)
+    return candidates
 
 
 def _catalog_product(

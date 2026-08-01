@@ -79,6 +79,8 @@ it("内容工作台从标准商品选择冻结事实包，不要求运营人员�
   expect(await screen.findByText(/版本 2 · 8 条事实/)).toBeInTheDocument();
   expect(screen.queryByLabelText("商品 ID")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("冻结事实包 ID")).not.toBeInTheDocument();
+  expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
+  expect(screen.getByText("版本对比")).toBeInTheDocument();
 });
 
 it("图片工坊自动关联标准商品与冻结内容包", async () => {
@@ -88,6 +90,9 @@ it("图片工坊自动关联标准商品与冻结内容包", async () => {
   expect(await screen.findByLabelText("冻结内容包")).toBeInTheDocument();
   expect(await screen.findByText(/内容版本 1/)).toBeInTheDocument();
   expect(screen.queryByLabelText("商品 ID")).not.toBeInTheDocument();
+  expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
+  expect(screen.getByText("失败恢复队列")).toBeInTheDocument();
+  expect(screen.getByText("图片版本画廊")).toBeInTheDocument();
 });
 
 it("刊登准备池使用冻结内容和图片版本组装商品包", async () => {

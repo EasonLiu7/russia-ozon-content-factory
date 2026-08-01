@@ -47,11 +47,13 @@ import {
   refresh1688Source,
   reviewListingPackage,
   runListingDryRun,
+  searchOzonCategories,
   type ListingPackage,
   type MasterProduct,
   type ProductSource,
 } from "./api";
 import { AttributeFieldRenderer } from "./AttributeFieldRenderer";
+import { CostWaterfall } from "./CostWaterfall";
 import { ProductIdentity } from "./ProductIdentity";
 import { WorkflowNavigator } from "./WorkflowNavigator";
 
@@ -187,6 +189,13 @@ export function CategoryAttributePage() {
   const products = useProducts();
   const refresh = useRefresh();
   const [selected, setSelected] = useState<MasterProduct | null>(null);
+  const [categoryQuery, setCategoryQuery] = useState("");
+  const [mappingForm] = Form.useForm();
+  const categoryCandidates = useQuery({
+    queryKey: ["merchandising", "ozon-category-search", categoryQuery],
+    queryFn: ({ signal }) => searchOzonCategories(categoryQuery, signal),
+    enabled: categoryQuery.trim().length >= 2,
+  });
   const mapping = useMutation({
     mutationFn: (value: Record<string, unknown>) => {
       if (!selected) throw new Error("未选择商品");
@@ -217,9 +226,29 @@ export function CategoryAttributePage() {
       { title: "操作", fixed: "right", width: 150, render: (_, item) => <Button type="link" onClick={() => setSelected(item)}>编辑属性映射</Button> },
     ]} /></Card>
     <Drawer title={selected ? `Ozon 类目属性 · ${selected.name}` : "Ozon 类目属性"} open={Boolean(selected)} onClose={() => setSelected(null)} size="large">
-      {selected ? <Form layout="vertical" initialValues={(() => { const current = selected.platform_mappings.find((item) => item.platform === "OZON"); return { category_id: current?.category_id, type_id: current?.type_id, attributes: current?.attributes.values ?? {}, required_attribute_ids: (current?.attributes.required_attribute_ids ?? []).join("\n") }; })()} onFinish={(value) => mapping.mutate(value)}>
+      {selected ? <Form key={selected.id} form={mappingForm} layout="vertical" initialValues={(() => { const current = selected.platform_mappings.find((item) => item.platform === "OZON"); return { category_selection: current ? `${current.category_id}:${current.type_id ?? ""}` : undefined, category_id: current?.category_id, type_id: current?.type_id, attributes: current?.attributes.values ?? {}, required_attribute_ids: (current?.attributes.required_attribute_ids ?? []).join("\n") }; })()} onFinish={(value) => mapping.mutate(value)}>
         <Alert style={{ marginBottom: 16 }} type="info" showIcon title="真实 Ozon 只读校验" description="保存时读取测试店铺的类目属性契约，不调用商品创建或更新接口。" />
-        <Flex gap={12} wrap><Form.Item name="category_id" label="Ozon 类目 ID" rules={[{ required: true }]}><Input style={{ width: 210 }} /></Form.Item><Form.Item name="type_id" label="商品类型 ID" rules={[{ required: true }]}><Input style={{ width: 210 }} /></Form.Item><Form.Item name="store_reference" label="测试店铺标识"><Input style={{ width: 210 }} /></Form.Item></Flex>
+        <Form.Item name="category_selection" label="搜索真实 Ozon 类目或商品类型" rules={[{ required: true, message: "请选择 Ozon 类目与商品类型" }]}>
+          <Select
+            showSearch
+            filterOption={false}
+            loading={categoryCandidates.isFetching}
+            placeholder="输入俄文类目、商品类型或类目路径关键词"
+            onSearch={setCategoryQuery}
+            onChange={(value) => {
+              const candidate = categoryCandidates.data?.items.find((item) => `${item.category_id}:${item.type_id}` === value);
+              if (candidate) mappingForm.setFieldsValue({ category_id: candidate.category_id, type_id: candidate.type_id });
+            }}
+            options={(categoryCandidates.data?.items ?? []).map((item) => ({
+              value: `${item.category_id}:${item.type_id}`,
+              label: `${item.path.join(" / ")} · ${item.type_name}`,
+            }))}
+            notFoundContent={categoryQuery.trim().length < 2 ? "输入至少 2 个字符开始检索" : "未找到匹配类目"}
+          />
+        </Form.Item>
+        <Form.Item name="category_id" hidden><Input /></Form.Item>
+        <Form.Item name="type_id" hidden><Input /></Form.Item>
+        <Flex gap={12} wrap><Form.Item name="store_reference" label="测试店铺标识"><Input style={{ width: 260 }} placeholder="例如 ozon-test" /></Form.Item></Flex>
         {(selected.platform_mappings.find((item) => item.platform === "OZON")?.attributes.contract ?? []).map((field) => <AttributeFieldRenderer key={String(field.id)} field={field as { id: string; name?: string; is_required?: boolean; is_collection?: boolean }} />)}
         <Form.Item name="required_attribute_ids" label="必填属性契约"><Input.TextArea rows={2} readOnly /></Form.Item><Button type="primary" htmlType="submit" loading={mapping.isPending}>保存并执行只读校验</Button>
       </Form> : null}
@@ -234,7 +263,7 @@ function qualityRows(products: MasterProduct[], packages: ListingPackage[]): Qua
     if (!product.readiness.has_primary_source) issues.push("缺少主货源");
     if (!product.readiness.mapped_platforms.includes("OZON")) issues.push("缺少 Ozon 类目映射");
     if (!product.pricing_quotes.length) issues.push("SKU 尚未定价");
-    if (product.pricing_quotes.some((quote) => quote.gate.passed === false)) issues.push("存在低毛利 SKU");
+    if (product.pricing_quotes.some((quote) => quote.gate.passed === false)) issues.push("存在低利润 SKU");
     const productPackages = packages.filter((item) => item.product_id === product.id);
     if (!productPackages.length) issues.push("尚未生成待刊登包");
     if (productPackages.some((item) => item.status === "STALE")) issues.push("存在过期商品包");
@@ -253,11 +282,12 @@ export function ProductQualityPage() {
     <PageHeader eyebrow="商品与内容 / 商品中心" title="商品质检与生命周期" description="这是问题处置队列，不是商品总表。它按货源、属性、成本、内容与商品包状态归并阻断原因，并把处理动作送回对应业务入口。" />
     <CapabilityImplementationNotice capabilityId="product-hub-040" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="阻断商品" value={rows.filter((item) => item.severity === "阻断").length} prefix={<ShieldAlert size={18} />} /></Card><Card style={{ flex: 1 }}><Statistic title="需要关注" value={rows.filter((item) => item.severity === "关注").length} /></Card><Card style={{ flex: 1 }}><Statistic title="全部通过" value={rows.filter((item) => item.severity === "通过").length} prefix={<BadgeCheck size={18} />} /></Card></Flex>
-    <Card styles={{ body: { padding: 0 } }}><Table rowKey={({ product }) => product.id} loading={products.isLoading || packages.isLoading} dataSource={rows} scroll={{ x: 1100 }} columns={[
-      { title: "标准商品", width: 250, render: (_, row) => <><Typography.Text strong>{row.product.name}</Typography.Text><br /><Typography.Text type="secondary">{row.product.product_code} · v{row.product.row_version}</Typography.Text></> },
+    <Card title="质量异常队列" styles={{ body: { padding: 0 } }}><Table rowKey={({ product }) => product.id} loading={products.isLoading || packages.isLoading} dataSource={rows} scroll={{ x: 1280 }} columns={[
+      { title: "标准商品", width: 330, render: (_, row) => <ProductIdentity product={row.product} /> },
       { title: "生命周期", width: 130, render: (_, row) => <Tag>{row.product.status}</Tag> },
       { title: "质检结论", width: 110, render: (_, row) => <Tag color={row.severity === "阻断" ? "error" : row.severity === "关注" ? "warning" : "success"}>{row.severity}</Tag> },
       { title: "具体问题", width: 430, render: (_, row) => row.issues.length ? <Space wrap>{row.issues.map((issue) => <Tag key={issue}>{issue}</Tag>)}</Space> : "未发现阻断项" },
+      { title: "负责人", width: 130, render: (_, row) => row.product.production_summary.assignee ?? <Tag>待分派</Tag> },
       { title: "版本审计", width: 130, render: (_, row) => `${row.product.revisions.length} 条修订` },
       { title: "处置", fixed: "right", width: 230, render: (_, row) => <Space><Button size="small" onClick={() => go("products/sources")}>货源</Button><Button size="small" onClick={() => go("products/mappings")}>属性</Button><Button size="small" onClick={() => go(row.product.pricing_quotes.length ? "publication/readiness" : "pricing/simulator")}>下一阻断</Button></Space> },
     ]} /></Card>
@@ -267,20 +297,28 @@ export function ProductQualityPage() {
 export function ProfitSimulatorPage() {
   const products = useProducts();
   const refresh = useRefresh();
+  const [form] = Form.useForm<Record<string, string>>();
   const [result, setResult] = useState<{ recommended_price: string; calculation: Record<string, unknown>; gate: { passed: boolean; blockers: string[] } } | null>(null);
+  const [batchResult, setBatchResult] = useState<{ succeeded: number; failed: number } | null>(null);
   const variants = (products.data?.items ?? []).flatMap((product) => product.variants.map((variant) => ({ product, variant })));
-  const quote = useMutation({ mutationFn: (value: Record<string, string>) => createPricingQuote(value.variant_id, { platform: "OZON", currency: "RUB", exchange_rate: value.exchange_rate, platform_fee_rate: value.platform_fee_rate, logistics_cost: value.logistics_cost, target_margin_rate: value.target_margin_rate, sale_price: value.sale_price || undefined, weight_g: value.weight_g, domestic_shipping_cost: value.domestic_shipping_cost || "0", packaging_cost: value.packaging_cost || "0", other_cost: value.other_cost || "0", minimum_margin_rate: value.minimum_margin_rate }), onSuccess: async (value) => { setResult(value); await refresh(); } });
+  const payload = (value: Record<string, string>) => ({ platform: "OZON", currency: "RUB", exchange_rate: value.exchange_rate, platform_fee_rate: value.platform_fee_rate, logistics_cost: value.logistics_cost, target_margin_rate: value.target_margin_rate, sale_price: value.sale_price || undefined, weight_g: value.weight_g, domestic_shipping_cost: value.domestic_shipping_cost || "0", packaging_cost: value.packaging_cost || "0", other_cost: value.other_cost || "0", minimum_margin_rate: value.minimum_margin_rate });
+  const quote = useMutation({ mutationFn: (value: Record<string, string>) => createPricingQuote(value.variant_id, payload(value)), onSuccess: async (value) => { setResult(value); await refresh(); } });
+  const batchQuote = useMutation({
+    mutationFn: async (value: Record<string, string>) => Promise.allSettled(variants.map(({ variant }) => createPricingQuote(variant.id, payload(value)))),
+    onSuccess: async (settled) => { setBatchResult({ succeeded: settled.filter((item) => item.status === "fulfilled").length, failed: settled.filter((item) => item.status === "rejected").length }); await refresh(); },
+  });
   return <Page>
     <PageHeader eyebrow="刊登与店铺 / 定价与利润" title="利润模拟" description="这是单 SKU 成本试算器。采购价来自主货源，页面单独输入重量、汇率、平台费、物流和目标毛利，并返回完整成本拆解及门禁结论。" />
     <CapabilityImplementationNotice capabilityId="pricing-profit-059" />
     <WorkflowNavigator current="PRICING" />
     <Flex gap={18} align="start" wrap>
-      <Card title="试算条件" style={{ flex: "1 1 560px" }}><Form layout="vertical" initialValues={{ exchange_rate: "12.5", platform_fee_rate: "0.15", logistics_cost: "300", target_margin_rate: "0.20", minimum_margin_rate: "0.10", weight_g: "350", domestic_shipping_cost: "0", packaging_cost: "0", other_cost: "0" }} onFinish={(value) => quote.mutate(value)}>
+      <Card title="费率与物流场景" style={{ flex: "1 1 560px" }}><Form form={form} layout="vertical" initialValues={{ exchange_rate: "12.5", platform_fee_rate: "0.15", logistics_cost: "300", target_margin_rate: "0.20", minimum_margin_rate: "0.10", weight_g: "350", domestic_shipping_cost: "0", packaging_cost: "0", other_cost: "0" }} onFinish={(value) => quote.mutate(value)}>
         <Form.Item name="variant_id" label="标准 SKU" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={variants.map(({ product, variant }) => ({ value: variant.id, label: `${product.product_code} / ${variant.sku_code} / ${product.name}` }))} /></Form.Item>
         <Flex gap={10} wrap>{[["weight_g", "实际重量（g）"], ["exchange_rate", "人民币→卢布汇率"], ["platform_fee_rate", "平台费率"], ["logistics_cost", "跨境物流（RUB）"], ["domestic_shipping_cost", "国内运费（CNY）"], ["packaging_cost", "包装费（CNY）"], ["other_cost", "其他成本（CNY）"], ["target_margin_rate", "目标毛利率"], ["minimum_margin_rate", "最低毛利门槛"], ["sale_price", "指定售价（可空）"]].map(([name, label]) => <Form.Item name={name} label={label} key={name} rules={name === "sale_price" ? [] : [{ required: true }]}><InputNumber stringMode min="0" style={{ width: 180 }} /></Form.Item>)}</Flex>
-        <Button type="primary" htmlType="submit" loading={quote.isPending}>计算并保存定价快照</Button>
+        <Space wrap><Button type="primary" htmlType="submit" loading={quote.isPending}>计算并保存定价快照</Button><Button loading={batchQuote.isPending} onClick={async () => { const values = await form.validateFields(["weight_g", "exchange_rate", "platform_fee_rate", "logistics_cost", "domestic_shipping_cost", "packaging_cost", "other_cost", "target_margin_rate", "minimum_margin_rate"]); batchQuote.mutate(values); }}>批量试算全部 SKU</Button></Space>
+        {batchResult ? <Alert style={{ marginTop: 12 }} type={batchResult.failed ? "warning" : "success"} showIcon title={"批量试算完成：成功 " + batchResult.succeeded + "，失败 " + batchResult.failed} /> : null}
       </Form></Card>
-      <Card title="本次试算结果" style={{ flex: "1 1 420px" }}>{result ? <Space orientation="vertical" size={16} style={{ width: "100%" }}><Statistic title="建议售价" value={result.recommended_price} suffix="RUB" prefix={<CircleDollarSign size={18} />} /><Alert type={result.gate.passed ? "success" : "error"} showIcon title={result.gate.passed ? "利润门禁通过" : "低利润，已阻断"} /><Descriptions bordered size="small" column={1} items={[["purchase_cost_target", "采购成本（RUB）"], ["logistics_cost", "跨境物流"], ["platform_fee", "平台费用"], ["total_fixed_cost_target", "固定成本合计"], ["profit", "预计利润"], ["margin_rate", "预计毛利率"]].map(([key, label]) => ({ key, label, children: textValue(result.calculation[key]) }))} /></Space> : <Empty description="填写条件后查看成本拆解" />}</Card>
+      <Card title="本次试算结果" style={{ flex: "1 1 420px" }}>{result ? <Space orientation="vertical" size={16} style={{ width: "100%" }}><Statistic title="建议售价" value={result.recommended_price} suffix="RUB" prefix={<CircleDollarSign size={18} />} /><Alert type={result.gate.passed ? "success" : "error"} showIcon title={result.gate.passed ? "利润门禁通过" : "低利润，已阻断"} /><Typography.Title level={5}>成本瀑布</Typography.Title><CostWaterfall calculation={result.calculation} currency="RUB" /><Descriptions bordered size="small" column={1} items={[["total_fixed_cost_target", "固定成本合计"], ["margin_rate", "预计毛利率"]].map(([key, label]) => ({ key, label, children: textValue(result.calculation[key]) }))} /></Space> : <Empty description="填写条件后查看成本瀑布" />}</Card>
     </Flex>
   </Page>;
 }
@@ -296,14 +334,14 @@ export function ProfitGatePage() {
     <CapabilityImplementationNotice capabilityId="pricing-profit-060" />
     <WorkflowNavigator current="PRICING" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="已定价 SKU" value={latest.length} /></Card><Card style={{ flex: 1 }}><Statistic title="通过门禁" value={latest.filter((row) => row.quote.gate.passed).length} /></Card><Card style={{ flex: 1 }}><Statistic title="低利润阻断" value={latest.filter((row) => !row.quote.gate.passed).length} /></Card></Flex>
-    <Card styles={{ body: { padding: 0 } }}><Table rowKey={({ quote }) => quote.id} loading={products.isLoading} dataSource={latest} scroll={{ x: 1100 }} locale={{ emptyText: <Empty description="尚无定价快照，请先进入利润模拟" /> }} columns={[
-      { title: "商品 / SKU", width: 280, render: (_, row) => <><Typography.Text strong>{row.product.name}</Typography.Text><br /><Typography.Text type="secondary">{row.variant?.sku_code ?? row.quote.variant_id}</Typography.Text></> },
+    <Card title="低利润处置队列" styles={{ body: { padding: 0 } }}><Table rowKey={({ quote }) => quote.id} loading={products.isLoading} dataSource={latest} scroll={{ x: 1240 }} locale={{ emptyText: <Empty description="尚无定价快照，请先进入利润模拟" /> }} columns={[
+      { title: "商品 / SKU", width: 330, render: (_, row) => <><ProductIdentity product={row.product} /><Typography.Text type="secondary">SKU：{row.variant?.sku_code ?? row.quote.variant_id}</Typography.Text></> },
       { title: "建议售价", width: 140, render: (_, row) => `${row.quote.recommended_price} ${row.quote.currency}` },
       { title: "实际试算售价", width: 140, render: (_, row) => `${textValue(row.quote.calculation.evaluated_sale_price)} ${row.quote.currency}` },
       { title: "毛利率 / 门槛", width: 190, render: (_, row) => `${(numberValue(row.quote.calculation.margin_rate) * 100).toFixed(1)}% / ${(numberValue(row.quote.calculation.minimum_margin_rate) * 100).toFixed(1)}%` },
       { title: "门禁结论", width: 170, render: (_, row) => <Tag color={row.quote.gate.passed ? "success" : "error"}>{row.quote.gate.passed ? "通过" : "LOW_MARGIN_BLOCKED"}</Tag> },
       { title: "快照时间", width: 190, render: (_, row) => new Date(row.quote.created_at).toLocaleString() },
-      { title: "操作", fixed: "right", width: 120, render: () => <Button type="link" onClick={() => navigate(`/o/${organizationSlug}/w/${businessSpaceSlug}/pricing/simulator`)}>重新试算</Button> },
+      { title: "操作", fixed: "right", width: 120, render: () => <Button type="link" onClick={() => navigate(`/o/${organizationSlug}/w/${businessSpaceSlug}/pricing/simulator`)}>调整售价</Button> },
     ]} /></Card>
   </Page>;
 }
@@ -348,11 +386,14 @@ export function ListingReadinessPage() {
     <CapabilityImplementationNotice capabilityId="listing-online-products-061" />
     <WorkflowNavigator current="READINESS" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="待人工审核" value={items.filter((item) => item.status === "PENDING_REVIEW").length} /></Card><Card style={{ flex: 1 }}><Statistic title="门禁阻断" value={items.filter((item) => item.status === "BLOCKED").length} /></Card><Card style={{ flex: 1 }}><Statistic title="已冻结" value={items.filter((item) => item.status === "FROZEN").length} prefix={<PackageCheck size={18} />} /></Card><Card style={{ flex: 1 }}><Statistic title="已过期" value={items.filter((item) => item.status === "STALE").length} /></Card></Flex>
-    <Card styles={{ body: { padding: 0 } }}><Table rowKey="id" loading={packages.isLoading} dataSource={items} scroll={{ x: 1250 }} columns={[
-      { title: "商品包", width: 300, render: (_, item) => <><Typography.Text strong>{textValue(item.payload.title)}</Typography.Text><br /><Typography.Text type="secondary">{productById.get(item.product_id)?.product_code ?? item.product_id} · {item.digest.slice(0, 10)}</Typography.Text></> },
+    <Card styles={{ body: { padding: 0 } }}><Table rowKey="id" loading={packages.isLoading} dataSource={items} scroll={{ x: 1550 }} columns={[
+      { title: "标准商品", width: 330, render: (_, item) => { const product = productById.get(item.product_id); return product ? <ProductIdentity product={product} /> : item.product_id; } },
+      { title: "商品包标题", width: 250, render: (_, item) => <Typography.Text strong>{textValue(item.payload.title)}</Typography.Text> },
       { title: "状态", width: 140, render: (_, item) => <Tag color={item.status === "FROZEN" ? "success" : item.status === "BLOCKED" || item.status === "STALE" ? "error" : "processing"}>{item.status}</Tag> },
       { title: "门禁 / 过期原因", width: 370, render: (_, item) => { const blockers = listValue(item.validation.blockers); const staleReason = typeof item.validation.stale_reason === "string" ? [item.validation.stale_reason] : []; const reasons = [...blockers, ...staleReason]; return reasons.length ? <Space wrap>{reasons.map((value) => <Tag color={item.status === "STALE" ? "error" : "warning"} key={value}>{labelBlocker(value)}</Tag>)}</Space> : <Tag color="success">无阻断项</Tag>; } },
       { title: "内容资源", width: 180, render: (_, item) => `${listValue(item.payload.bullet_points).length} 卖点 / ${listValue(item.payload.image_urls).length} 图片` },
+      { title: "依赖版本快照", width: 280, render: (_, item) => <Space orientation="vertical" size={0}><Typography.Text>商品 v{textValue(item.dependency_snapshot.product_version)}</Typography.Text><Typography.Text type="secondary">类目 {textValue(item.dependency_snapshot.mapping_version)}</Typography.Text><Typography.Text type="secondary">内容 {textValue(item.dependency_snapshot.content_package_id)}</Typography.Text></Space> },
+      { title: "冻结摘要", width: 150, render: (_, item) => <Typography.Text code>{item.digest.slice(0, 12)}</Typography.Text> },
       { title: "创建时间", width: 190, render: (_, item) => new Date(item.created_at).toLocaleString() },
       { title: "操作", fixed: "right", width: 230, render: (_, item) => <Space><Button size="small" onClick={() => setReviewing(item)}>查看</Button>{item.status === "PENDING_REVIEW" ? <Button size="small" type="primary" onClick={() => action.mutate({ item, decision: "APPROVE" })}>通过</Button> : null}{item.status === "APPROVED" ? <Button size="small" type="primary" onClick={() => action.mutate({ item, decision: "FREEZE" })}>冻结</Button> : null}</Space> },
     ]} /></Card>
@@ -362,20 +403,23 @@ export function ListingReadinessPage() {
 }
 
 export function ListingDryRunPage() {
+  const products = useProducts();
   const packages = usePackages();
   const [selected, setSelected] = useState<ListingPackage | null>(null);
   const [result, setResult] = useState<{ mode: "DRY_RUN"; status: "READY" | "BLOCKED"; field_results: Array<{ field: string; passed: boolean; code: string; severity: string }>; external_write: false; write_endpoint_calls: 0 } | null>(null);
   const dryRun = useMutation({ mutationFn: (value: { store_reference: string }) => { if (!selected) throw new Error("未选择商品包"); return runListingDryRun(selected.id, value.store_reference); }, onSuccess: setResult });
   const items = packages.data?.items ?? [];
+  const productById = new Map((products.data?.items ?? []).map((item) => [item.id, item]));
   return <Page>
     <PageHeader eyebrow="刊登与店铺 / 刊登作业" title="刊登校验与 Dry-run" description="选择已经冻结的商品包，预览将要校验的 Ozon 载荷并执行字段级只读校验。结果明确记录外部写接口调用次数，当前必须始终为 0。" />
     <CapabilityImplementationNotice capabilityId="listing-online-products-063" />
     <WorkflowNavigator current="DRY_RUN" />
-    <Alert type="success" showIcon icon={<ShieldCheck size={18} />} title="生产写入硬门禁已启用" description="本入口只允许 Ozon 查询与 dry-run；不会创建、更新、发布或删除任何 Ozon 商品。" />
+    <Alert type="success" showIcon icon={<ShieldCheck size={18} />} title="生产写入硬门禁已启用 · Ozon 写接口调用 0 次" description="本入口只允许 Ozon 查询与 dry-run；不会创建、更新、发布或删除任何 Ozon 商品。" />
+    <Card size="small" title="字段定位说明"><Typography.Text type="secondary">校验失败会直接标记字段，并指向类目属性、利润模拟或刊登准备池，不要求运营人员从头排查整件商品。</Typography.Text></Card>
     <Flex gap={18} align="start" wrap>
-      <Card title="1. 选择冻结商品包" style={{ flex: "1 1 430px" }}><Table size="small" rowKey="id" loading={packages.isLoading} dataSource={items} pagination={{ pageSize: 6 }} columns={[{ title: "商品包", render: (_, item) => <><span>{textValue(item.payload.title)}</span><br /><Typography.Text type="secondary">{item.digest.slice(0, 10)}</Typography.Text></> }, { title: "状态", dataIndex: "status", render: (value) => <Tag color={value === "FROZEN" ? "success" : undefined}>{value}</Tag> }, { title: "操作", render: (_, item) => <Button size="small" disabled={item.status !== "FROZEN"} onClick={() => { setSelected(item); setResult(null); }}>选择</Button> }]} /></Card>
+      <Card title="1. 选择冻结商品包" style={{ flex: "1 1 500px" }}><Table size="small" rowKey="id" loading={packages.isLoading || products.isLoading} dataSource={items} pagination={{ pageSize: 6 }} columns={[{ title: "标准商品", width: 280, render: (_, item) => { const product = productById.get(item.product_id); return product ? <ProductIdentity product={product} compact /> : item.product_id; } }, { title: "状态", dataIndex: "status", render: (value) => <Tag color={value === "FROZEN" ? "success" : undefined}>{value}</Tag> }, { title: "操作", render: (_, item) => <Button size="small" disabled={item.status !== "FROZEN"} onClick={() => { setSelected(item); setResult(null); }}>选择</Button> }]} /></Card>
       <Card title="2. 载荷预览与执行" style={{ flex: "1 1 520px" }}>{selected ? <Space orientation="vertical" size={14} style={{ width: "100%" }}><Descriptions size="small" bordered column={1} items={[{ key: "title", label: "标题", children: textValue(selected.payload.title) }, { key: "category", label: "类目 / 类型", children: `${textValue(selected.payload.category_id)} / ${textValue(selected.payload.type_id)}` }, { key: "variants", label: "SKU 数量", children: listValue(selected.payload.variants).length }, { key: "images", label: "图片数量", children: listValue(selected.payload.image_urls).length }]} /><Form layout="inline" onFinish={(value) => dryRun.mutate(value)}><Form.Item name="store_reference" label="测试店铺" rules={[{ required: true }]}><Input style={{ width: 220 }} placeholder="Ozon store reference" /></Form.Item><Button type="primary" htmlType="submit" loading={dryRun.isPending}>运行字段级 Dry-run</Button></Form></Space> : <Empty description="请先选择一个已冻结商品包" />}</Card>
     </Flex>
-    {result ? <Card title="3. 字段级校验结果" extra={<Space><Tag color={result.status === "READY" ? "success" : "error"}>{result.status}</Tag><Tag color="success">Ozon 写接口调用 {result.write_endpoint_calls} 次</Tag></Space>}><Table rowKey="field" pagination={false} dataSource={result.field_results} columns={[{ title: "字段", dataIndex: "field" }, { title: "结果", dataIndex: "passed", render: (passed) => <Tag color={passed ? "success" : "error"}>{passed ? "通过" : "失败"}</Tag> }, { title: "代码", dataIndex: "code" }, { title: "级别", dataIndex: "severity" }]} /></Card> : null}
+    {result ? <Card title="3. 字段级校验结果" extra={<Space><Tag color={result.status === "READY" ? "success" : "error"}>{result.status}</Tag><Tag color="success">Ozon 写接口调用 {result.write_endpoint_calls} 次</Tag></Space>}><Table rowKey="field" pagination={false} dataSource={result.field_results} columns={[{ title: "字段", dataIndex: "field" }, { title: "结果", dataIndex: "passed", render: (passed) => <Tag color={passed ? "success" : "error"}>{passed ? "通过" : "失败"}</Tag> }, { title: "代码", dataIndex: "code" }, { title: "级别", dataIndex: "severity" }, { title: "字段定位", render: (_, row) => row.passed ? "无需处理" : row.field.startsWith("attributes") ? "前往类目与属性" : row.field.startsWith("price") ? "前往利润模拟" : "前往刊登准备池" }]} /></Card> : null}
   </Page>;
 }

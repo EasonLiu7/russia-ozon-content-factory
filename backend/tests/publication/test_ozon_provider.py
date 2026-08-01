@@ -179,6 +179,61 @@ def test_client_reads_required_category_attributes_without_write_call() -> None:
     }
 
 
+def test_client_searches_category_and_type_candidates_without_write_call() -> None:
+    base_url = "https://api-seller.ozon.ru"
+    transport = RecordingTransport(
+        {
+            f"{base_url}/v1/description-category/tree": {
+                "result": [
+                    {
+                        "description_category_id": 1,
+                        "category_name": "Дом и сад",
+                        "children": [
+                            {
+                                "description_category_id": 17028922,
+                                "category_name": "Органайзеры для хранения",
+                                "children": [
+                                    {
+                                        "type_id": 17028923,
+                                        "type_name": "Органайзер для хранения",
+                                        "children": [],
+                                    },
+                                    {
+                                        "type_id": 17028924,
+                                        "type_name": "Короб для хранения",
+                                        "children": [],
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            }
+        }
+    )
+    client = OzonReadOnlyClient(
+        base_url=base_url,
+        client_id="secret-client",
+        api_key="secret-key",
+        store_reference="ozon-test",
+        transport=transport,
+    )
+
+    candidates = client.search_categories(query="короб")
+
+    assert candidates == (
+        {
+            "category_id": "17028922",
+            "category_name": "Органайзеры для хранения",
+            "type_id": "17028924",
+            "type_name": "Короб для хранения",
+            "path": ("Дом и сад", "Органайзеры для хранения"),
+        },
+    )
+    assert len(transport.calls) == 1
+    assert transport.calls[0][0].endswith("/v1/description-category/tree")
+
+
 def test_client_sanitizes_transport_errors() -> None:
     url = "https://api-seller.ozon.ru/v1/seller/info"
     client = OzonReadOnlyClient(

@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_UP
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -699,6 +699,24 @@ def create_self_owned_batch(
         session.flush()
         created.append(_product_view(session, product))
     return {"items": created, "total": len(created)}
+
+
+@merchandising_router.get("/ozon/categories")
+def search_ozon_categories(
+    request: Request,
+    context: ReadContext,
+    query: Annotated[str, Query(min_length=2, max_length=120)],
+) -> dict[str, object]:
+    del context
+    try:
+        items = list(_ozon_client(request).search_categories(query=query))
+    except OzonReadError as error:
+        raise ApiError(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            code=error.code,
+            message="Ozon 类目树暂时不可用，请稍后重试",
+        ) from error
+    return {"items": items, "total": len(items), "external_write": False}
 
 
 @merchandising_router.get("/products")

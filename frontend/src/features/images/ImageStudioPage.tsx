@@ -21,6 +21,7 @@ import { useSearchParams } from "react-router";
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 import { listContentPackages } from "@/features/content/api";
 import { listMasterProducts } from "@/features/merchandising/api";
+import { ProductIdentity } from "@/features/merchandising/ProductIdentity";
 import { WorkflowNavigator } from "@/features/merchandising/WorkflowNavigator";
 import {
   createImageBatch,
@@ -149,7 +150,7 @@ export function ImageStudioPage() {
 
   return (
     <main style={{ padding: 24, width: "100%" }}>
-      <Space direction="vertical" size={20} style={{ width: "100%" }}>
+      <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <div>
           <Typography.Text type="secondary">商品与内容 / 内容资产工厂</Typography.Text>
           <Typography.Title level={2} style={{ margin: "6px 0" }}>
@@ -164,7 +165,7 @@ export function ImageStudioPage() {
         <Alert
           showIcon
           type={provider.data?.external_calls_allowed ? "success" : "warning"}
-          message={
+          title={
             provider.data?.external_calls_allowed
               ? `模型 ${provider.data.model} 已启用`
               : "外部 AI 图片调用尚未启用"
@@ -175,7 +176,8 @@ export function ImageStudioPage() {
               : "当前可安全创建任务和核对成本；提供真实 API Key 与兼容接口地址后才允许执行付费调用。"
           }
         />
-        {feedback ? <Alert closable message={feedback} onClose={() => setFeedback("")} /> : null}
+        {selectedProduct ? <Card size="small" title="当前生产商品"><ProductIdentity product={selectedProduct} /></Card> : null}
+        {feedback ? <Alert closable title={feedback} onClose={() => setFeedback("")} /> : null}
         <Row gutter={[16, 16]}>
           <Col xl={10} xs={24}>
             <Card title="创建图片生产批次">
@@ -237,7 +239,7 @@ export function ImageStudioPage() {
             </Card>
           </Col>
           <Col xl={14} xs={24}>
-            <Card title="生成任务">
+            <Card title="失败恢复队列">
               <Table
                 rowKey="id"
                 pagination={false}
@@ -273,7 +275,7 @@ export function ImageStudioPage() {
             </Card>
           </Col>
         </Row>
-        <Card title="图片质检与人工审核">
+        <Card title="图片版本画廊">
           <Table
             rowKey="id"
             pagination={false}

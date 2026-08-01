@@ -83,6 +83,44 @@ def post(client: TestClient, path: str, payload: dict[str, object]):
     return client.post(path, json=payload, headers={"Origin": ORIGIN})
 
 
+def test_ozon_category_search_returns_live_read_only_candidates(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.modules.merchandising.router.OzonReadOnlyClient.search_categories",
+        lambda self, **kwargs: (
+            {
+                "category_id": "17028922",
+                "category_name": "Органайзеры для хранения",
+                "type_id": "17028923",
+                "type_name": "Органайзер для хранения",
+                "path": ("Дом и сад", "Органайзеры для хранения"),
+            },
+        ),
+    )
+
+    response = client.get(
+        "/api/v1/merchandising/ozon/categories",
+        params={"query": "органайзер"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [
+            {
+                "category_id": "17028922",
+                "category_name": "Органайзеры для хранения",
+                "type_id": "17028923",
+                "type_name": "Органайзер для хранения",
+                "path": ["Дом и сад", "Органайзеры для хранения"],
+            }
+        ],
+        "total": 1,
+        "external_write": False,
+    }
+
+
 def test_product_list_exposes_commercial_production_summary(client: TestClient) -> None:
     created = post(
         client,

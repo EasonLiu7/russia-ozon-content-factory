@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 
-import { listListingPackages, listMasterProducts } from "./api";
+import { listListingPackages, listMasterProducts, searchOzonCategories } from "./api";
 import {
   CategoryAttributePage,
   ListingDryRunPage,
@@ -18,7 +18,7 @@ vi.mock("./api", () => ({
   listMasterProducts: vi.fn(), listListingPackages: vi.fn(), addProductSource: vi.fn(),
   refresh1688Source: vi.fn(), mapOzonProduct: vi.fn(), createPricingQuote: vi.fn(),
   createListingPackage: vi.fn(), reviewListingPackage: vi.fn(), freezeListingPackage: vi.fn(),
-  runListingDryRun: vi.fn(),
+  runListingDryRun: vi.fn(), searchOzonCategories: vi.fn(),
 }));
 
 class ResizeObserverStub implements ResizeObserver { observe() {} unobserve() {} disconnect() {} }
@@ -45,6 +45,7 @@ const listingPackage = { id: "pkg1", product_id: "p1", platform: "OZON", status:
 beforeEach(() => {
   vi.mocked(listMasterProducts).mockResolvedValue({ items: [product], total: 1 });
   vi.mocked(listListingPackages).mockResolvedValue({ items: [listingPackage], total: 1 });
+  vi.mocked(searchOzonCategories).mockResolvedValue({ items: [], total: 0, external_write: false });
 });
 afterEach(cleanup);
 
@@ -57,7 +58,7 @@ it.each([
   [<SourcePairingPage />, "货源配对", "供应商 / 货号", "来源变化"],
   [<CategoryAttributePage />, "类目与属性", "必填属性完成度", "规则版本"],
   [<ProductQualityPage />, "商品质检与生命周期", "具体问题", "版本审计"],
-  [<ProfitSimulatorPage />, "利润模拟", "试算条件", "本次试算结果"],
+  [<ProfitSimulatorPage />, "利润模拟", "费率与物流场景", "本次试算结果"],
   [<ProfitGatePage />, "价格与利润门禁", "实际试算售价", "门禁结论"],
   [<ListingReadinessPage />, "刊登准备池", "门禁 / 过期原因", "内容资源"],
   [<ListingDryRunPage />, "刊登校验与 Dry-run", "选择冻结商品包", "载荷预览与执行"],
@@ -82,4 +83,12 @@ it("类目属性中心使用契约驱动字段而不是让运营编辑 JSON", as
   expect(await screen.findByLabelText("品牌（必填）")).toBeInTheDocument();
   expect(screen.getByLabelText("颜色")).toBeInTheDocument();
   expect(screen.queryByLabelText(/属性值（属性 ID/)).not.toBeInTheDocument();
-});
+}, 10_000);
+
+it("类目属性中心提供真实 Ozon 类目与商品类型检索而不是要求手填 ID", async () => {
+  renderPage(<CategoryAttributePage />);
+  fireEvent.click(await screen.findByRole("button", { name: "编辑属性映射" }));
+  expect(await screen.findByLabelText("搜索真实 Ozon 类目或商品类型")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Ozon 类目 ID")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("商品类型 ID")).not.toBeInTheDocument();
+}, 10_000);
