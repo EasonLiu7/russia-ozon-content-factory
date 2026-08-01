@@ -225,6 +225,11 @@ def test_uploads_use_fixed_ssh_stdin_binary_stream_with_one_total_deadline() -> 
     assert "$startInfo.RedirectStandardInput = $true" in upload
     assert "$sourceStream.CopyToAsync($process.StandardInput.BaseStream)" in upload
     assert "$process.StandardInput.Close()" in upload
+    assert "$transportPreamble = [byte[]](0xEF, 0xBB, 0xBF)" in upload
+    assert (
+        "$process.StandardInput.BaseStream.Write(\n"
+        "            $transportPreamble," in upload
+    )
     assert "Stop-HeldProcessAtDeadline -Process $process" in upload
     assert "$copyTask = $null" in upload
     assert "$outputTask = $null" in upload

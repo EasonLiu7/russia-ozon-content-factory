@@ -402,6 +402,12 @@ function Invoke-SshUpload {
         [void]$process.Handle
         $outputTask = $process.StandardOutput.ReadToEndAsync()
         $errorTask = $process.StandardError.ReadToEndAsync()
+        $transportPreamble = [byte[]](0xEF, 0xBB, 0xBF)
+        $process.StandardInput.BaseStream.Write(
+            $transportPreamble,
+            0,
+            $transportPreamble.Length
+        )
         $sourceStream = [IO.File]::OpenRead($Source)
         $copyTask = $sourceStream.CopyToAsync($process.StandardInput.BaseStream)
         $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline
@@ -780,6 +786,12 @@ exit $RequestedExitCode
         [void]$process.Handle
         $outputTask = $process.StandardOutput.ReadToEndAsync()
         $errorTask = $process.StandardError.ReadToEndAsync()
+        $transportPreamble = [byte[]](0xEF, 0xBB, 0xBF)
+        $process.StandardInput.BaseStream.Write(
+            $transportPreamble,
+            0,
+            $transportPreamble.Length
+        )
         $sourceStream = [IO.File]::OpenRead($Source)
         $copyTask = $sourceStream.CopyToAsync($process.StandardInput.BaseStream)
         $remaining = Get-RemainingDeadlineMilliseconds -Deadline $deadline

@@ -341,15 +341,29 @@ describe("光序 ERP 能力目录", () => {
 
     expect(
       [...directlyReachable, ...contextReachable].every(
-        ({ implementationStatus }) => implementationStatus === "PARTIAL",
+        ({ implementationStatus }) =>
+          implementationStatus === "PARTIAL" ||
+          implementationStatus === "IMPLEMENTED",
       ),
     ).toBe(true);
     expect(unimplemented).toHaveLength(122);
     expect(
       CAPABILITY_CATALOG.filter(
         ({ implementationStatus }) => implementationStatus === "IMPLEMENTED",
-      ),
-    ).toHaveLength(0);
+      ).map(({ id }) => id).sort(),
+    ).toEqual([
+      "content-ai-042",
+      "content-ai-044",
+      "listing-online-products-061",
+      "listing-online-products-063",
+      "pricing-profit-059",
+      "pricing-profit-060",
+      "product-hub-032",
+      "product-hub-033",
+      "product-hub-035",
+      "product-hub-036",
+      "product-hub-040",
+    ]);
   });
 
   it("P1-S02 已实现能力必须从官网正式入口到达而不是继续显示规划中", () => {

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
+  cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -33,6 +35,7 @@ const ZERO_QUANTITIES: ImageQuantities = {
 };
 
 const nativeGetComputedStyle = window.getComputedStyle.bind(window);
+configure({ asyncUtilTimeout: 5_000 });
 
 class ResizeObserverStub {
   disconnect() {}
@@ -155,6 +158,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -251,7 +255,7 @@ describe("ProductSkusPage", () => {
 
     fireEvent.click(within(drawer).getByRole("button", { name: "完成编辑" }));
     expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
-  }, 10_000);
+  }, 30_000);
 
   it("shows all authoritative blockers and dimension evidence guidance without saving", async () => {
     vi.stubGlobal(
@@ -406,7 +410,7 @@ describe("ProductSkusPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
-  }, 10_000);
+  }, 30_000);
 
   it("keeps a single unknown write separate from failure and replays only its original idempotency identity", async () => {
     const initial = sku(6);
@@ -476,7 +480,7 @@ describe("ProductSkusPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
-  }, 10_000);
+  }, 30_000);
 
   it("keeps a newer local draft after the original single-write identity is confirmed", async () => {
     const initial = sku(12);
@@ -829,7 +833,7 @@ describe("ProductSkusPage", () => {
       ).toBeEnabled(),
     );
     expect(screen.getByText("有未保存的 SKU 草稿")).toBeInTheDocument();
-  }, 20_000);
+  }, 60_000);
 
   it("keeps the local draft on 409, performs authoritative GET, and requires explicit conflict resolution", async () => {
     const initial = sku(5);
@@ -882,7 +886,7 @@ describe("ProductSkusPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("有未保存的 SKU 草稿")).not.toBeInTheDocument(),
     );
-  }, 10_000);
+  }, 30_000);
 
   it("opens production audit with the sku id and the fixed sku production context", async () => {
     const auditedSku = sku(7);

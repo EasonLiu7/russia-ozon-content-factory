@@ -1,4 +1,12 @@
-# P1-S02 Commercial Product Chain Implementation Plan
+---
+type: implementation-plan
+stage_id: P1-S02
+main_task_id: P1-S02-T07
+status: 已验证待验收
+parent_plan: docs/superpowers/plans/2026-07-31-P1-S02-商品主数据与刊登准备阶段计划.md
+---
+
+# P1-S02 商用级商品生产链实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -7,6 +15,8 @@
 **Architecture:** 后端建立面向运营工作台的商品生产读模型和幂等批量命令，前端以统一商品身份、生产阶段和异常摘要驱动高密度工作台。专业中心复用读模型，但分别提供货源矩阵、结构化属性、内容资产、成本瀑布、异常队列和刊登预检，不再复用万能页面。
 
 **Tech Stack:** FastAPI、SQLAlchemy、Pydantic、PostgreSQL、React 19、TypeScript、TanStack Query、Ant Design 6、Vitest、Pytest、Playwright。
+
+**执行状态（2026-08-01）：** Task 1–7 已实施并通过集中验证门禁。下方明细复选框保留最初执行配方，当前状态真源以 `Codex必读/06-当前阶段实施真源.md` 为准，最终业务验收仍由用户完成。
 
 ## Global Constraints
 
@@ -19,7 +29,7 @@
 
 ---
 
-### Task 1: 商品生产读模型与统一商品身份
+### P1-S02-T07-WP06：商品生产读模型与统一商品身份
 
 **Files:**
 - Modify: `backend/app/modules/merchandising/schemas.py`
@@ -41,7 +51,7 @@
 - [ ] 运行 `npm test -- ProductIdentity.test.tsx --run`，确认组件缺失导致失败。
 - [ ] 实现 `ProductIdentity` 并重跑测试。
 
-### Task 2: 高密度商品自动化生产工作台
+### P1-S02-T07-WP07：高密度商品自动化生产工作台
 
 **Files:**
 - Replace: `frontend/src/features/merchandising/ProductWorkbenchPage.tsx`
@@ -62,7 +72,7 @@
 - [ ] 实现 1280/1440/1920 自适应布局和移动端只读/审批降级。
 - [ ] 重跑工作台测试、类型检查和构建。
 
-### Task 3: 幂等批量命令与任务结果
+### P1-S02-T07-WP08：幂等批量命令与任务结果
 
 **Files:**
 - Modify: `backend/app/modules/merchandising/models.py`
@@ -83,7 +93,7 @@
 - [ ] 实现批量命令 API 和前端批量操作栏。
 - [ ] 重跑迁移、接口和组件测试。
 
-### Task 4: 货源矩阵与类目属性专业中心
+### P1-S02-T07-WP09：货源矩阵与类目属性专业中心
 
 **Files:**
 - Create: `frontend/src/features/merchandising/SourceMatrixPage.tsx`
@@ -104,7 +114,7 @@
 - [ ] 实现类目树/搜索、推荐置信度和契约驱动字段控件。
 - [ ] 验证缺失必填属性会阻断并可从字段直接修复。
 
-### Task 5: 内容 AI 与定价利润专业中心
+### P1-S02-T07-WP10：内容 AI 与定价利润专业中心
 
 **Files:**
 - Modify: `frontend/src/features/content/ContentStudioPage.tsx`
@@ -122,7 +132,7 @@
 - [ ] 实现成本瀑布、费率模板、敏感性结果与批量试算。
 - [ ] 验证 AI 超时、余额不足和供应商错误进入可恢复队列。
 
-### Task 6: 质量异常与刊登预检专业中心
+### P1-S02-T07-WP11：质量异常与刊登预检专业中心
 
 **Files:**
 - Create: `frontend/src/features/merchandising/QualityExceptionCenterPage.tsx`
@@ -137,7 +147,7 @@
 - [ ] 实现质量异常中心与刊登预检中心。
 - [ ] 验证冻结后不可变、上游变化自动过期、Dry-run 字段结果可定位。
 
-### Task 7: 导航状态、集中验证与公网交付
+### P1-S02-T07-WP12：导航状态、集中验证与公网交付
 
 **Files:**
 - Modify: `frontend/src/app/capabilityCatalog.data.json`

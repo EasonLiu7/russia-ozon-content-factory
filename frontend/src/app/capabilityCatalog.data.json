@@ -1952,14 +1952,14 @@
       "downstream": [
         "商品中心"
       ],
-      "targetStage": "后续阶段（不代表已实现）",
+      "targetStage": "P1-S02",
       "availableFoundation": [
-        "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
+        "P1-S02 已实现标准 SPU/SKU 主档、版本差异、批量任务、状态机与端到端生产链"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "多平台商品主档适配与更高级的商品组合策略留待后续阶段"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "Product/SPU",
       "pageStructure": [
         "商品主表：按 SPU、SKU、类目、生命周期、完整度、货源、内容和平台状态筛选。",
@@ -2009,9 +2009,9 @@
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
       "missingCapabilities": [
-        "自动查重合并与单位智能规范化仍需后续扩展"
+        "跨语言语义查重与更复杂的单位智能换算留待后续增强"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ProductClaim",
       "pageStructure": [
         "待认领队列：展示采集/导入候选、来源、重复命中、缺失字段、风险和负责人。",
@@ -2113,9 +2113,9 @@
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
       "missingCapabilities": [
-        "采购倍数、规格换算与货源有效期仍需后续扩展"
+        "采购履约阶段将继续扩展供应商绩效与合同有效期策略"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "SourceBinding",
       "pageStructure": [
         "货源关系表：按标准 SKU 展示主货源、备用货源、优先级、状态、成本和有效期。",
@@ -2168,7 +2168,7 @@
       "missingCapabilities": [
         "当前只开放 Ozon 真实类目契约；多平台映射后续扩展"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "Category",
       "pageStructure": [
         "映射队列：按平台、店铺、类目、缺失必填属性和映射状态筛选标准商品。",
@@ -2380,7 +2380,7 @@
       "missingCapabilities": [
         "品牌合规与重复身份检测仍按对应后续入口推进"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "QualityCheck",
       "pageStructure": [
         "质检队列：按严重度、问题域、生命周期、负责人和阻断状态筛选商品。",
@@ -2477,14 +2477,14 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "P0-S03-T04",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S03-T04 冻结事实包绑定、俄语草稿版本与零费用预览"
       ],
       "missingCapabilities": [
-        "付费生产模型 Provider 与真实资源计费尚未启用"
+        "更多语言、平台语气模板与正式商用资源套餐留待后续扩展"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "TextAsset",
       "pageStructure": [
         "内容任务队列：按商品、语言、平台、模板、状态和负责人筛选生成任务。",
@@ -2582,14 +2582,14 @@
       "downstream": [
         "内容与 AI"
       ],
-      "targetStage": "P0-S04",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S04 已实现成本快照、批量任务、受控执行、私有资产、质检审核与冻结图片包"
       ],
       "missingCapabilities": [
-        "真实供应商 API Key、兼容接口地址与生产图片效果复测尚未启用"
+        "正式对外开放前仍需按商用素材集复测供应商效果与成本阈值"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ImageAsset",
       "pageStructure": [
         "图片任务队列：按 SKU、平台、模板、模型、状态、费用和负责人筛选。",
@@ -3378,7 +3378,7 @@
       "missingCapabilities": [
         "退货率与多履约方案对比仍需后续扩展"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ProfitScenario",
       "pageStructure": [
         "模拟参数：选择 SKU、店铺、仓配方式、币种、汇率、平台费率、税费和促销情景。",
@@ -3430,7 +3430,7 @@
       "missingCapabilities": [
         "平台写入仍关闭；当前门禁只控制待刊登商品包"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "PriceGuard",
       "pageStructure": [
         "门禁规则：按组织、店铺、类目、品牌和履约方式配置最低毛利、净利和售价边界。",
@@ -3481,7 +3481,7 @@
       "missingCapabilities": [
         "真实批量刊登仍未开放"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ListingCandidate",
       "pageStructure": [
         "候选池：按店铺、类目、商品、阻断状态、负责人和更新时间筛选刊登候选。",
@@ -3576,14 +3576,14 @@
       "downstream": [
         "刊登与在线商品"
       ],
-      "targetStage": "P0-S05",
+      "targetStage": "P1-S02",
       "availableFoundation": [
         "P0-S01 已验证的导入、快照、SKU 制作配置与实体审计底座"
       ],
       "missingCapabilities": [
-        "完整领域数据模型、权限、API、页面与端到端验证"
+        "真实 Ozon 写入保持关闭；生产发布将在独立受控阶段启用"
       ],
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ValidationRun",
       "pageStructure": [
         "运行配置：选择冻结商品包、测试店铺、目标 API 版本和仅校验模式。",
