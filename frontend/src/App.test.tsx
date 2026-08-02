@@ -148,7 +148,7 @@ describe("App", () => {
         name: "选品与采集：完整产品与开发需求",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "选品与采集" })).toHaveClass(
+    expect(screen.getByRole("link", { name: "选品与采集流程" })).toHaveClass(
       "active",
     );
   });
@@ -178,7 +178,7 @@ describe("App", () => {
         name: "候选商品与标准商品：完整产品与开发需求",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "候选与标准商品" })).toHaveClass(
+    expect(screen.getByRole("link", { name: "商品生产与发布流程" })).toHaveClass(
       "active",
     );
   });

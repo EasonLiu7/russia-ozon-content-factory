@@ -18,6 +18,7 @@ _MODEL_MODULES = (
     "app.modules.publication.models",
     "app.modules.operations.models",
     "app.modules.merchandising.models",
+    "app.modules.selection.models",
 )
 
 

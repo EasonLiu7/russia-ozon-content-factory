@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
 import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
+import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
 
 const collectionEntrances = [
   {
@@ -422,6 +423,8 @@ export function OpsSourcingRequirementsPage() {
         <AlertTriangle aria-hidden="true" />
         <div><strong>本页是完整开发需求，不是业务能力已完成的证明</strong><p>页面、服务接口、持久化、状态机、权限和端到端验收全部通过后，对应官网入口才允许标为“已实现”。</p></div>
       </div>
+
+      <OpsUnifiedProductFlowChange focus="discovery" />
 
       <nav className="gx-ops-requirements__toc" aria-label="页面目录">
         <a href="#goal">业务目标</a><a href="#architecture">功能树</a><a href="#workflow">业务流程</a><a href="#methods">十二种预设</a><a href="#entrances">采集入口</a>

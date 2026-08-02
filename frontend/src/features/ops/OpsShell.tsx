@@ -33,11 +33,11 @@ export function OpsShell() {
           </NavLink>
           <NavLink to="/ops/product-requirements/sourcing">
             <ClipboardList aria-hidden="true" size={18} />
-            选品与采集
+            选品与采集流程
           </NavLink>
           <NavLink to="/ops/product-requirements/candidate-products">
             <Boxes aria-hidden="true" size={18} />
-            候选与标准商品
+            商品生产与发布流程
           </NavLink>
           <NavLink to="/ops/account/security">
             <ShieldCheck aria-hidden="true" size={18} />

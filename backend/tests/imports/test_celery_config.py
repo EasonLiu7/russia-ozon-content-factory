@@ -442,6 +442,7 @@ def _factory_with_pending_dispatches(
                     status=UploadBatchStatus.CONFIRMED,
                     item_count=1,
                     total_byte_size=1,
+                    created_at=now,
                     cleanup_after=now + timedelta(days=7),
                 )
             )

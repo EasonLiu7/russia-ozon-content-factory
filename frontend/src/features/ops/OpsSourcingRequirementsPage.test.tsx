@@ -14,6 +14,15 @@ describe("OpsSourcingRequirementsPage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("PRD-SELECTION-SOURCING-002")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "本轮双入口商品生产链改造" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("链接采集 → 认领 → 智能编辑 → 发布")).toBeInTheDocument();
+    expect(screen.getByText("选品器 → 认领 → 智能编辑 → 发布")).toBeInTheDocument();
+    expect(screen.getByText("专业入口不再是主流程必经页")).toBeInTheDocument();
+    expect(screen.getByText(/选品结果认领后与链接采集共用同一套商品主数据/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "协作者应当在哪里看到什么" })).toBeInTheDocument();
+    expect(screen.getByText("POST /api/v1/selection/results/:id/claim")).toBeInTheDocument();
 
     const featureTree = screen.getByTestId("selection-sourcing-feature-tree");
     for (const name of [

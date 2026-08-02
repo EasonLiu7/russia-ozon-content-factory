@@ -13,6 +13,9 @@ type Props = {
   total: number;
   onCreate: () => void;
   onChanged: (productId: string) => Promise<MasterProduct | null>;
+  selectedProductId?: string | null;
+  initialPanel?: "overview" | "sources" | "mapping" | "pricing" | "content" | "package";
+  onProductSelectionChange?: (productId: string | null) => void;
 };
 type Stage = MasterProduct["production_summary"]["stage"];
 type QueueKey = "ALL" | Stage;
@@ -37,9 +40,18 @@ const blockerLabels: Record<string, string> = {
   LISTING_PACKAGE_REQUIRED: "尚未生成待刊登包",
 };
 
-export function CommercialProductWorkbench({ products, loading, total, onCreate, onChanged }: Props) {
+export function CommercialProductWorkbench({
+  products,
+  loading,
+  total,
+  onCreate,
+  onChanged,
+  selectedProductId,
+  initialPanel,
+  onProductSelectionChange,
+}: Props) {
   const [queue, setQueue] = useState<QueueKey>("ALL");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(selectedProductId ?? null);
   const [selectedProductIds, setSelectedProductIds] = useState<Key[]>([]);
 
   useEffect(() => {
@@ -47,6 +59,15 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
       setSelectedId(null);
     }
   }, [products, selectedId]);
+
+  useEffect(() => {
+    setSelectedId(selectedProductId ?? null);
+  }, [selectedProductId]);
+
+  const selectProduct = (productId: string | null) => {
+    setSelectedId(productId);
+    onProductSelectionChange?.(productId);
+  };
 
   const visibleProducts = useMemo(
     () => queue === "ALL" ? products : products.filter((product) => product.production_summary.stage === queue),
@@ -98,7 +119,7 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
             dataSource={visibleProducts}
             pagination={{ pageSize: 20, showSizeChanger: false }}
             rowClassName={(product) => product.id === selectedId ? "gx-production-row--selected" : ""}
-            onRow={(product) => ({ onClick: () => setSelectedId(product.id) })}
+            onRow={(product) => ({ onClick: () => selectProduct(product.id) })}
             rowSelection={{ selectedRowKeys: selectedProductIds, onChange: setSelectedProductIds, preserveSelectedRowKeys: true }}
             locale={{ emptyText: <Empty description="当前队列没有商品" /> }}
             scroll={{ x: 980 }}
@@ -135,7 +156,7 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
               {
                 title: "下一动作", key: "action", fixed: "right", width: 170,
                 render: (_, product) => (
-                  <Button type="primary" ghost icon={<ArrowRight size={15} />} iconPlacement="end" onClick={(event) => { event.stopPropagation(); setSelectedId(product.id); }}>
+                  <Button type="primary" ghost icon={<ArrowRight size={15} />} iconPlacement="end" onClick={(event) => { event.stopPropagation(); selectProduct(product.id); }}>
                     {product.production_summary.next_action.label}
                   </Button>
                 ),
@@ -151,7 +172,7 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
         className="gx-production-drawer"
         width="min(1120px, 92vw)"
         open={Boolean(selected)}
-        onClose={() => setSelectedId(null)}
+        onClose={() => selectProduct(null)}
         destroyOnHidden
         title={selected ? `${selected.product_code} · 商品自动化生产` : "商品自动化生产"}
       >
@@ -171,7 +192,7 @@ export function CommercialProductWorkbench({ products, loading, total, onCreate,
               </div>
               <ProductLifecyclePanel
                 product={selected}
-                initialStep={selected.production_summary.stage === "SOURCE" ? "sources" : selected.production_summary.stage === "MAPPING" ? "mapping" : selected.production_summary.stage === "PRICING" ? "pricing" : selected.production_summary.stage === "CONTENT" ? "content" : "package"}
+                initialStep={initialPanel && initialPanel !== "overview" ? initialPanel : selected.production_summary.stage === "SOURCE" ? "sources" : selected.production_summary.stage === "MAPPING" ? "mapping" : selected.production_summary.stage === "PRICING" ? "pricing" : selected.production_summary.stage === "CONTENT" ? "content" : "package"}
                 onChanged={async () => { const updated = await onChanged(selected.id); if (updated) setSelectedId(updated.id); }}
               />
             </>

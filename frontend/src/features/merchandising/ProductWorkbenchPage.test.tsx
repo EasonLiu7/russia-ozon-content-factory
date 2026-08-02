@@ -138,11 +138,11 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   expect(screen.getByText("刊登就绪")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "运行 Ozon Dry-run" }));
   expect(screen.getByText("商品生产进度")).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "1. 主备货源" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "2. Ozon 类目属性" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "3. 利润定价" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "4. 俄语内容与 AI 图片" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "5. 审核、冻结与 dry-run" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "来源与事实" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "平台版本与类目属性" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "利润与定价" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "目标市场内容与图片" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "发布准备与 Dry-run" })).toBeInTheDocument();
   expect(screen.getAllByText(/1688 · 供应商/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "创建标准商品" }));
   expect(screen.getByText("认领真实 1688 快照")).toBeInTheDocument();
@@ -201,9 +201,11 @@ it("商品认领入口直接展示标准化建档语义而不是总工作台标�
       supplier_product_id: "1688-9988",
       url: "https://detail.1688.com/offer/1688-9988.html",
       title: "1688 旅行收纳袋候选",
+      thumbnail_url: "https://img.example.test/1688-9988.webp",
       sku_count: 4,
       confirmed_at: "2026-07-31T00:00:00Z",
       claimed: false,
+      claimed_master_product_id: null,
     }],
   });
   const queryClient = new QueryClient({
@@ -221,6 +223,7 @@ it("商品认领入口直接展示标准化建档语义而不是总工作台标�
   expect(screen.getByRole("button", { name: "认领或创建商品" })).toBeInTheDocument();
   expect(screen.queryByText("P1-S02 全链路工作区")).not.toBeInTheDocument();
   expect(await screen.findByText("1688 旅行收纳袋候选")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "1688 旅行收纳袋候选商品图" })).toBeInTheDocument();
   expect(screen.getByText("货号 1688-9988")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "认领并预览标准化" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "认领并进入智能编辑" })).toBeEnabled();
 }, 15_000);

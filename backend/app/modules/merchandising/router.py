@@ -207,6 +207,31 @@ def _source_thumbnail(session: Session, sources: list[ProductSource]) -> str | N
     return asset.source_url_canonical if asset is not None else None
 
 
+def _snapshot_thumbnail(session: Session, snapshot: CaptureSnapshot) -> str | None:
+    manifest_images = snapshot.manifest_json.get("images") or snapshot.manifest_json.get(
+        "image_urls"
+    )
+    if isinstance(manifest_images, list):
+        for value in manifest_images:
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            if isinstance(value, dict):
+                for key in ("url", "source_url", "source_url_canonical"):
+                    candidate = value.get(key)
+                    if isinstance(candidate, str) and candidate.strip():
+                        return candidate.strip()
+    asset = session.scalar(
+        select(Asset)
+        .where(
+            Asset.snapshot_id == snapshot.id,
+            Asset.kind.in_(("product_image", "sku_image")),
+            Asset.source_url_canonical.is_not(None),
+        )
+        .order_by(Asset.kind, Asset.created_at, Asset.id)
+    )
+    return asset.source_url_canonical if asset is not None else None
+
+
 def _production_summary(
     session: Session,
     product: MasterProduct,
@@ -817,15 +842,16 @@ def list_intake_candidates(context: ReadContext, session: Db) -> dict[str, objec
             ).order_by(SourceProduct.updated_at.desc())
         )
     )
-    claimed_external_ids = set(
-        session.scalars(
-            select(ProductSource.external_id).where(
+    claimed_products = {
+        external_id: str(product_id)
+        for external_id, product_id in session.execute(
+            select(ProductSource.external_id, ProductSource.product_id).where(
                 ProductSource.organization_id == context.organization_id,
                 ProductSource.business_space_id == context.business_space_id,
                 ProductSource.source_type == "1688",
             )
         )
-    )
+    }
     items: list[dict[str, object]] = []
     for source_product in source_products:
         snapshot = session.scalar(
@@ -838,7 +864,12 @@ def list_intake_candidates(context: ReadContext, session: Db) -> dict[str, objec
         if snapshot is None:
             continue
         manifest = snapshot.manifest_json
-        title_value = manifest.get("title") or manifest.get("subject")
+        title_value = (
+            manifest.get("title")
+            or manifest.get("title_zh")
+            or manifest.get("subject")
+            or manifest.get("name")
+        )
         title = str(title_value) if title_value else f"1688 商品 {source_product.supplier_product_id}"
         sku_count = session.scalar(
             select(func.count()).select_from(SnapshotSku).where(
@@ -853,9 +884,13 @@ def list_intake_candidates(context: ReadContext, session: Db) -> dict[str, objec
                 "supplier_product_id": source_product.supplier_product_id,
                 "url": source_product.canonical_product_url,
                 "title": title,
+                "thumbnail_url": _snapshot_thumbnail(session, snapshot),
                 "sku_count": sku_count,
                 "confirmed_at": snapshot.confirmed_at.isoformat() if snapshot.confirmed_at else None,
-                "claimed": source_product.supplier_product_id in claimed_external_ids,
+                "claimed": source_product.supplier_product_id in claimed_products,
+                "claimed_master_product_id": claimed_products.get(
+                    source_product.supplier_product_id
+                ),
             }
         )
     return {"items": items, "total": len(items)}
