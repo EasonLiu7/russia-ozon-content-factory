@@ -195,6 +195,13 @@ const OpsSourcingRequirementsPage = lazy(async () => {
   return { default: module.OpsSourcingRequirementsPage };
 });
 
+const OpsCandidateProductRequirementsPage = lazy(async () => {
+  const module = await import(
+    "@/features/ops/OpsCandidateProductRequirementsPage"
+  );
+  return { default: module.OpsCandidateProductRequirementsPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -269,6 +276,14 @@ function OpsRouteTree() {
               element={
                 <LazyRoute label="正在加载采集产品需求…">
                   <OpsSourcingRequirementsPage />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="/ops/product-requirements/candidate-products"
+              element={
+                <LazyRoute label="正在加载候选商品与标准商品需求…">
+                  <OpsCandidateProductRequirementsPage />
                 </LazyRoute>
               }
             />

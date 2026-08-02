@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 96,
+  "revision": 98,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
-  "current_main_task_id": "P1-S02-T09",
+  "current_main_task_id": "P1-S02-T10",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -1363,6 +1363,21 @@
         {"from": "已批准待实施", "to": "实施中", "at": "2026-08-02T03:46:09Z", "evidence": "branch:codex/p1-s02-t09-ops-requirements; no production data or external writes"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-08-02T04:08:05Z", "evidence": "code:protected OPS sourcing requirement route, structured product truth, responsive page and navigation; focused tests, lint and production build passed"},
         {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-08-02T04:19:10Z", "evidence": "git:c6ba513b81a4b46c5d8bad9a1f8b4c3619832a95; focused 12 tests, isolated legacy timeout retry, lint, production build, public deploy, build identity, protected login redirect and healthy containers verified"}
+      ]
+    },
+    {
+      "id": "P1-S02-T10",
+      "parent_id": "P1-S02",
+      "plan_path": "docs/product/P1-S02-T10-OPS选品采集与候选标准商品需求中心升级任务卡.md",
+      "acceptance_path": "docs/product/P1-S02-T10-OPS选品采集与候选标准商品需求中心升级任务卡.md",
+      "status": "已实施待验证",
+      "status_updated_at": "2026-08-02T17:54:47Z",
+      "status_history": [
+        {"from": null, "to": "草拟中", "at": "2026-08-02T16:50:01Z", "evidence": "user:requested complete upgrade of the existing OPS sourcing requirement page and a separate candidate-to-standard-product requirement page"},
+        {"from": "草拟中", "to": "待批准", "at": "2026-08-02T16:50:02Z", "evidence": "assistant:confirmed two-page information architecture and complete developer-readable requirement depth"},
+        {"from": "待批准", "to": "已批准待实施", "at": "2026-08-02T16:50:03Z", "evidence": "user:explicitly authorized OPS page modification with level-one and level-two functions, detailed delivery requirements and visual explanations"},
+        {"from": "已批准待实施", "to": "实施中", "at": "2026-08-02T16:50:04Z", "evidence": "branch:codex/p1-s02-selection-final-requirements; requirement-center only, no sourcing execution API or production write"},
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-08-02T17:54:47Z", "evidence": "code:two protected OPS requirement pages, complete entry and object contracts, 38 stable E2E scenarios, responsive navigation and cross-page workflow; frontend full suite, focused tests, lint, build, diff check and independent product/code reviews passed"}
       ]
     }
   ]

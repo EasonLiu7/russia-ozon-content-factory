@@ -36,6 +36,16 @@ describe("responsive shell style contract", () => {
     expect(sidebar).toContain("height: calc(100dvh - 68px)");
     expect(navigation).toContain("max-height: calc(100dvh - 114px)");
   });
+
+  it("keeps every OPS requirement navigation entry reachable on narrow screens", () => {
+    const opsNav = cssRule(".gx-ops-header nav");
+    const opsNavLink = cssRule(".gx-ops-header nav a");
+
+    expect(opsNav).toContain("min-width: 0");
+    expect(opsNav).toContain("overflow-x: auto");
+    expect(opsNavLink).toContain("flex: 0 0 auto");
+    expect(opsNavLink).toContain("white-space: nowrap");
+  });
 });
 
 describe("public frontend build contract", () => {

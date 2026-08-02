@@ -145,10 +145,40 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "货源采集：产品功能与开发需求",
+        name: "选品与采集：完整产品与开发需求",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "采集需求" })).toHaveClass(
+    expect(screen.getByRole("link", { name: "选品与采集" })).toHaveClass(
+      "active",
+    );
+  });
+
+  it("exposes candidate and master product requirements through the protected ops navigation", async () => {
+    installMatchMedia();
+    vi.stubEnv("VITE_APP_CHANNEL", "ops");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+          email: "ops@yesri.fun",
+          roles: [],
+          capabilities: ["ops:access"],
+          organizations: [],
+          default_organization_id: null,
+        }),
+      ),
+    );
+
+    renderAppWithMemoryRouter("/ops/product-requirements/candidate-products");
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "候选商品与标准商品：完整产品与开发需求",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "候选与标准商品" })).toHaveClass(
       "active",
     );
   });

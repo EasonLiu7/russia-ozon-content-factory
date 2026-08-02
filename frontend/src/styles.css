@@ -912,6 +912,9 @@
   .gx-ops-header nav {
     display: flex;
     gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
 
   .gx-ops-header nav a {
@@ -919,11 +922,13 @@
     border-radius: 9px;
     color: #5e6b7c;
     display: inline-flex;
+    flex: 0 0 auto;
     font-size: 14px;
     font-weight: 650;
     gap: 7px;
     padding: 10px 13px;
     text-decoration: none;
+    white-space: nowrap;
   }
 
   .gx-ops-header nav a.active {
@@ -1300,8 +1305,123 @@
   .gx-ops-requirements__acceptance li { align-items: flex-start; border-top: 1px solid #dde3e9; display: flex; gap: 14px; padding: 17px 0; }
   .gx-ops-requirements__acceptance span { color: #d33c27; font-size: 11px; font-weight: 820; }
   .gx-ops-requirements__acceptance p { color: #4f5d70; font-size: 13px; line-height: 1.7; margin: 0; }
+  .gx-ops-requirements__scenario-links { display: flex; flex-wrap: wrap; gap: 6px; min-width: 150px; }
+  .gx-ops-requirements__scenario-links a { background: #fff0ec; border: 1px solid #f3c9bf; border-radius: 999px; color: #a83323; font-size: 11px; font-weight: 760; padding: 3px 7px; text-decoration: none; white-space: nowrap; }
+  .gx-ops-requirements__scenario-links a:hover, .gx-ops-requirements__scenario-links a:focus-visible { background: #fbded7; outline: 2px solid rgba(211, 60, 39, .24); outline-offset: 1px; }
+  .gx-ops-requirements__scenario-catalog { background: #f7f9fb; border: 1px solid #d7dfe8; border-radius: 13px; margin-top: 22px; padding: 0 20px; }
+  .gx-ops-requirements__scenario-catalog summary { color: #17263a; cursor: pointer; font-size: 14px; font-weight: 780; padding: 17px 0; }
+  .gx-ops-requirements__scenario-catalog ol { display: grid; gap: 0 22px; grid-template-columns: 1fr 1fr; list-style: none; margin: 0; padding: 0 0 18px; }
+  .gx-ops-requirements__scenario-catalog li { align-items: flex-start; border-top: 1px solid #dfe5eb; display: grid; gap: 10px; grid-template-columns: 58px minmax(0, 1fr); padding: 13px 0; scroll-margin-top: 18px; }
+  .gx-ops-requirements__scenario-catalog code { color: #a83323; font-size: 11px; font-weight: 800; }
+  .gx-ops-requirements__scenario-catalog p { color: #526174; font-size: 13px; line-height: 1.65; margin: 0; }
   .gx-ops-requirements__footer-note { background: #142033; border-radius: 13px; color: #fff; margin-top: 22px; padding: 26px; }
   .gx-ops-requirements__footer-note p { color: #cad3df; line-height: 1.75; margin: 8px 0 0; }
+
+  .gx-ops-requirements__scope-note {
+    align-items: flex-start;
+    background: #fff8e9;
+    border: 1px solid #e7c985;
+    border-radius: 13px;
+    display: flex;
+    gap: 13px;
+    margin-top: 18px;
+    padding: 18px 22px;
+  }
+
+  .gx-ops-requirements__scope-note svg { color: #b46917; flex: 0 0 auto; margin-top: 2px; }
+  .gx-ops-requirements__scope-note strong { color: #6e4515; font-size: 14px; }
+  .gx-ops-requirements__scope-note p { color: #745f43; font-size: 13px; line-height: 1.65; margin: 5px 0 0; }
+
+  .gx-ops-requirements__feature-tree { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+
+  .gx-ops-requirements__feature-tree > article {
+    background: linear-gradient(150deg, #fff 0%, #f5f7f9 100%);
+    border: 1px solid #d5dde6;
+    border-radius: 15px;
+    display: grid;
+    gap: 18px;
+    grid-template-columns: 46px minmax(0, 1fr);
+    padding: 24px;
+  }
+
+  .gx-ops-requirements__tree-index {
+    align-items: center;
+    background: #142033;
+    border-radius: 11px;
+    color: #fff;
+    display: flex;
+    font-size: 12px;
+    font-weight: 820;
+    height: 42px;
+    justify-content: center;
+    width: 42px;
+  }
+
+  .gx-ops-requirements__feature-tree article > div:last-child > span { color: #c43c28; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+  .gx-ops-requirements__feature-tree h3 { font-size: 20px; margin: 7px 0 17px; }
+  .gx-ops-requirements__feature-tree ul { display: grid; gap: 11px; list-style: none; margin: 0; padding: 0; }
+  .gx-ops-requirements__feature-tree li { align-items: flex-start; color: #4e5d70; display: flex; font-size: 13px; gap: 8px; line-height: 1.65; }
+  .gx-ops-requirements__feature-tree li svg { color: #218d6a; flex: 0 0 auto; height: 15px; margin-top: 4px; width: 15px; }
+  .gx-ops-requirements__feature-tree footer { border-top: 1px solid #d9e0e7; margin-top: 20px; padding-top: 15px; }
+  .gx-ops-requirements__feature-tree footer strong { color: #a33b2a; font-size: 10px; letter-spacing: .08em; }
+  .gx-ops-requirements__feature-tree footer p { color: #334357; font-size: 13px; line-height: 1.65; margin: 7px 0 0; }
+
+  .gx-ops-requirements__workflow--five { grid-template-columns: repeat(5, 1fr); }
+
+  .gx-ops-requirements__architecture-map { border: 1px solid #d6dde5; border-radius: 13px; overflow: hidden; }
+  .gx-ops-requirements__architecture-map article { display: grid; gap: 18px; grid-template-columns: 48px minmax(0, 1fr); padding: 20px 22px; }
+  .gx-ops-requirements__architecture-map article + article { border-top: 1px solid #dce2e9; }
+  .gx-ops-requirements__architecture-map article > span { color: #cf3b25; font-size: 11px; font-weight: 820; padding-top: 3px; }
+  .gx-ops-requirements__architecture-map h3 { font-size: 16px; margin: 0 0 7px; }
+  .gx-ops-requirements__architecture-map p { color: #586679; font-size: 13px; line-height: 1.7; margin: 0; }
+
+  .gx-ops-requirements__matrix-wrap {
+    border: 1px solid #d5dde6;
+    border-radius: 13px;
+    margin-top: 18px;
+    overflow-x: auto;
+  }
+
+  .gx-ops-requirements__matrix { border-collapse: collapse; min-width: 820px; width: 100%; }
+  .gx-ops-requirements__matrix--wide { min-width: 1100px; }
+  .gx-ops-requirements__matrix--contract { min-width: 2300px; }
+  .gx-ops-requirements__matrix thead { background: #142033; color: #fff; }
+  .gx-ops-requirements__matrix th,
+  .gx-ops-requirements__matrix td { border-bottom: 1px solid #dde3e9; font-size: 13px; line-height: 1.65; padding: 15px 17px; text-align: left; vertical-align: top; }
+  .gx-ops-requirements__matrix thead th { color: #fff; font-size: 12px; font-weight: 760; white-space: nowrap; }
+  .gx-ops-requirements__matrix tbody th { color: #243449; font-weight: 760; min-width: 150px; }
+  .gx-ops-requirements__matrix tbody td { color: #526175; }
+  .gx-ops-requirements__matrix tbody tr:nth-child(even) { background: #f7f9fa; }
+  .gx-ops-requirements__matrix tbody tr:last-child th,
+  .gx-ops-requirements__matrix tbody tr:last-child td { border-bottom: 0; }
+  .gx-ops-requirements__matrix code { color: #a83323; font-size: 12px; white-space: normal; }
+  .gx-ops-requirements__subheading { font-size: 19px; margin: 28px 0 14px; }
+
+  .gx-ops-requirements__field-grid--two { grid-template-columns: repeat(2, 1fr); }
+  .gx-ops-requirements__field-grid--two p { color: #566477; font-size: 13px; line-height: 1.75; margin: 0; }
+
+  .gx-ops-requirements__state-lanes { display: grid; gap: 11px; grid-template-columns: 1fr 1fr; }
+  .gx-ops-requirements__state-lanes article { border-left: 3px solid #e34b34; border-radius: 9px; background: #f5f7f9; padding: 18px 20px; }
+  .gx-ops-requirements__state-lanes h3 { font-size: 15px; margin: 0 0 7px; }
+  .gx-ops-requirements__state-lanes p { color: #566477; font-size: 12px; line-height: 1.7; margin: 0; }
+
+  .gx-ops-requirements__page-link {
+    align-items: center;
+    background: #fff;
+    border-radius: 9px;
+    color: #142033;
+    display: inline-flex;
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 760;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 10px 14px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .gx-ops-requirements__page-link:hover { background: #ffe5df; color: #9f2f20; }
 }
 
 @media (max-width: 900px) {
@@ -1325,15 +1445,18 @@
 
   .gx-ops-requirements__hero, .gx-ops-requirements__two-column { grid-template-columns: 1fr; }
   .gx-ops-requirements__workflow { grid-template-columns: repeat(2, 1fr); }
-  .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout { grid-template-columns: 1fr 1fr; }
+  .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout, .gx-ops-requirements__feature-tree, .gx-ops-requirements__state-lanes { grid-template-columns: 1fr 1fr; }
   .gx-ops-requirements__entrances article:first-child { grid-column: auto; }
   .gx-ops-requirements__capability-grid article:last-child { grid-column: auto; }
 }
 
 @media (max-width: 620px) {
   .gx-ops-main { padding-inline: 14px; }
-  .gx-ops-requirements__summary, .gx-ops-requirements__workflow, .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__constraints, .gx-ops-requirements__acceptance, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout, .gx-ops-requirements__filter-panel ul { grid-template-columns: 1fr; }
+  .gx-ops-requirements__summary, .gx-ops-requirements__workflow, .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__constraints, .gx-ops-requirements__acceptance, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout, .gx-ops-requirements__filter-panel ul, .gx-ops-requirements__feature-tree, .gx-ops-requirements__state-lanes { grid-template-columns: 1fr; }
+  .gx-ops-requirements__feature-tree > article { grid-template-columns: 38px minmax(0, 1fr); padding: 18px; }
+  .gx-ops-requirements__tree-index { height: 34px; width: 34px; }
   .gx-ops-requirements__object-table > div { align-items: flex-start; grid-template-columns: 1fr; gap: 5px; }
+  .gx-ops-requirements__scenario-catalog ol { grid-template-columns: 1fr; }
 }
 
 @layer components {

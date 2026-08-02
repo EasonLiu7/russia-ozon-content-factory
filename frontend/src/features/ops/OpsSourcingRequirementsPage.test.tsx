@@ -10,10 +10,38 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "货源采集：产品功能与开发需求",
+        name: "选品与采集：完整产品与开发需求",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText("PRD-SOURCING-001")).toBeInTheDocument();
+    expect(screen.getByText("PRD-SELECTION-SOURCING-002")).toBeInTheDocument();
+
+    const featureTree = screen.getByTestId("selection-sourcing-feature-tree");
+    for (const name of [
+      "选品项目与选品器",
+      "运行、机会信号与结果池",
+      "货源采集与来源商品",
+      "保留、清理与候选交接",
+    ]) {
+      expect(within(featureTree).getByRole("heading", { level: 3, name })).toBeInTheDocument();
+    }
+
+    const methodMatrix = screen.getByTestId("selection-method-matrix");
+    for (const name of [
+      "类目机会",
+      "关键词需求",
+      "热销复制与差异化",
+      "价格带空缺",
+      "新品与趋势",
+      "差评痛点",
+      "低竞争高需求",
+      "利润反推",
+      "物流友好型",
+      "供应商稳定性",
+      "跨平台价差",
+      "店铺经营数据扩品",
+    ]) {
+      expect(within(methodMatrix).getByText(name)).toBeInTheDocument();
+    }
 
     const entrances = screen.getByTestId("collection-entrances");
     for (const name of [
@@ -29,7 +57,7 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(screen.getByText("不可篡改的采集证据")).toBeInTheDocument();
     expect(screen.getByText("可修订的当前来源商品")).toBeInTheDocument();
     expect(screen.getByText("可运营的标准商品与市场版本")).toBeInTheDocument();
-    expect(screen.getByText("待人工接管")).toBeInTheDocument();
+    expect(screen.getAllByText(/待人工接管/).length).toBeGreaterThan(0);
     expect(screen.getByText("不得静默覆盖标准商品")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "选品能力必须形成经营闭环" }),
@@ -38,11 +66,11 @@ describe("OpsSourcingRequirementsPage", () => {
     for (const name of [
       "市场机会中心",
       "关键词与类目机会库",
-      "候选商品池",
+      "商品结果池与候选交接",
       "可解释评分引擎",
       "单品经济模型与选品门禁",
-      "小批量测试管理",
-      "Listing 优化闭环",
+      "下游反馈引用：小批量测试",
+      "下游反馈引用：Listing 优化",
     ]) {
       expect(within(selectionCapabilities).getByRole("heading", { level: 3, name })).toBeInTheDocument();
     }
@@ -58,5 +86,46 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "完成标准与验收场景" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "入口、对象与最终交付矩阵" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("market-selection-014.projects")).toBeInTheDocument();
+    for (const id of [
+      "market-selection-011",
+      "market-selection-012",
+      "market-selection-013",
+      "market-selection-015",
+      "source-hub-017",
+      "source-hub-018",
+      "source-hub-019",
+      "source-hub-020",
+      "source-hub-021",
+      "source-hub-022",
+      "source-collection-tasks",
+      "owned-product-import",
+    ]) {
+      expect(screen.getByText(id)).toBeInTheDocument();
+    }
+    expect(screen.getByText("source-hub-016")).toBeInTheDocument();
+    for (const route of ["/sourcing/intake", "/sourcing/adapter", "/sourcing/rules", "/sourcing/tasks", "/imports"]) {
+      expect(screen.getByText(route)).toBeInTheDocument();
+    }
+    for (const heading of ["必须完整实现的能力", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
+      expect(screen.getByRole("columnheader", { name: heading })).toBeInTheDocument();
+    }
+    expect(screen.getAllByText(/OpportunitySignal → SelectionProductResult → CandidateProduct/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/DiscoveryResult → SourceProduct → CandidateProduct/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("轻量结果不会直接创建候选商品、标准商品或 AI 任务"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("展开统一端到端验收场景（E2E-01—E2E-38）")).toBeInTheDocument();
+    const references = document.querySelectorAll<HTMLElement>("[data-scenario-reference]");
+    expect(references.length).toBeGreaterThan(0);
+    for (const reference of references) {
+      expect(document.getElementById(`scenario-${reference.dataset.scenarioReference}`)).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("link", { name: "继续阅读候选商品与标准商品需求" }),
+    ).toHaveAttribute("href", "/ops/product-requirements/candidate-products");
   });
 });
