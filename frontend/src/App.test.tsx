@@ -123,6 +123,36 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("exposes the sourcing product requirement through the protected ops navigation", async () => {
+    installMatchMedia();
+    vi.stubEnv("VITE_APP_CHANNEL", "ops");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          account_id: "8f776865-fffb-466e-97b6-b710781e66c1",
+          email: "ops@yesri.fun",
+          roles: [],
+          capabilities: ["ops:access"],
+          organizations: [],
+          default_organization_id: null,
+        }),
+      ),
+    );
+
+    renderAppWithMemoryRouter("/ops/product-requirements/sourcing");
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "货源采集：产品功能与开发需求",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "采集需求" })).toHaveClass(
+      "active",
+    );
+  });
+
   it("denies the ops console to an authenticated account without ops access", async () => {
     vi.stubEnv("VITE_APP_CHANNEL", "ops");
     vi.stubGlobal(

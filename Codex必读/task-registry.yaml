@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 93,
+  "revision": 95,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
-  "current_main_task_id": "P1-S02-T08",
+  "current_main_task_id": "P1-S02-T09",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -1347,6 +1347,21 @@
         {"from": "已批准待实施", "to": "实施中", "at": "2026-08-01T11:53:01Z", "evidence": "branch:codex/p1-s02; Ozon production writes remain disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-08-01T14:17:25Z", "evidence": "code:editable versioned sources, idempotent automation, Ozon category suggestions, Russian content, queued market image jobs, persisted pricing policies/routes/overrides and responsive workbench implemented; full local verification passed; production deployment pending"},
         {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-08-01T14:34:26Z", "evidence": "git:1aff82265f56e26d573498d1b11d860cc50351d1; backend 1033 passed/93 skipped; frontend 323 passed; Playwright 2 passed; Ruff/build/governance passed; public deploy and acceptance passed; app/ops build identities and database migration head verified; Ozon writes remain zero"}
+      ]
+    },
+    {
+      "id": "P1-S02-T09",
+      "parent_id": "P1-S02",
+      "plan_path": "docs/product/P1-S02-T09-OPS采集产品需求中心任务卡.md",
+      "acceptance_path": "docs/product/P1-S02-T09-OPS采集产品需求中心任务卡.md",
+      "status": "已实施待验证",
+      "status_updated_at": "2026-08-02T04:08:05Z",
+      "status_history": [
+        {"from": null, "to": "草拟中", "at": "2026-08-02T03:46:06Z", "evidence": "user:requested a complete readable sourcing requirement page embedded in OPS"},
+        {"from": "草拟中", "to": "待批准", "at": "2026-08-02T03:46:07Z", "evidence": "assistant:defined protected OPS product-requirement center scope"},
+        {"from": "待批准", "to": "已批准待实施", "at": "2026-08-02T03:46:08Z", "evidence": "user:explicitly requested implementation and publishing for collaborator access"},
+        {"from": "已批准待实施", "to": "实施中", "at": "2026-08-02T03:46:09Z", "evidence": "branch:codex/p1-s02-t09-ops-requirements; no production data or external writes"},
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-08-02T04:08:05Z", "evidence": "code:protected OPS sourcing requirement route, structured product truth, responsive page and navigation; focused tests, lint and production build passed"}
       ]
     }
   ]

@@ -190,6 +190,11 @@ const OpsSecurityPage = lazy(async () => {
   return { default: module.OpsSecurityPage };
 });
 
+const OpsSourcingRequirementsPage = lazy(async () => {
+  const module = await import("@/features/ops/OpsSourcingRequirementsPage");
+  return { default: module.OpsSourcingRequirementsPage };
+});
+
 function LazyRoute({
   children,
   label,
@@ -256,6 +261,14 @@ function OpsRouteTree() {
               element={
                 <LazyRoute label="正在加载运行概览……">
                   <OpsDashboardPage />
+                </LazyRoute>
+              }
+            />
+            <Route
+              path="/ops/product-requirements/sourcing"
+              element={
+                <LazyRoute label="正在加载采集产品需求…">
+                  <OpsSourcingRequirementsPage />
                 </LazyRoute>
               }
             />

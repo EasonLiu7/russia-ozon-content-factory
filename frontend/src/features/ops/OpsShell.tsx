@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, LogOut, ShieldCheck } from "lucide-react";
+import { Activity, ClipboardList, LogOut, ShieldCheck } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { sessionQueryKey } from "@/app/queryClient";
@@ -30,6 +30,10 @@ export function OpsShell() {
           <NavLink to="/ops" end>
             <Activity aria-hidden="true" size={18} />
             运行概览
+          </NavLink>
+          <NavLink to="/ops/product-requirements/sourcing">
+            <ClipboardList aria-hidden="true" size={18} />
+            采集需求
           </NavLink>
           <NavLink to="/ops/account/security">
             <ShieldCheck aria-hidden="true" size={18} />
