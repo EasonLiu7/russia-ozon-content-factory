@@ -23,7 +23,7 @@ REVISION = "0008_sku_production_configs"
 def test_sku_production_config_migration_is_registered_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
 
-    assert script.get_current_head() == "0028_merchandising_automation"
+    assert script.get_current_head() == "0029_selection_workbench"
     revision = script.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == "0007_import_outbox_retry"

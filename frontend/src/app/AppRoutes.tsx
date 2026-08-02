@@ -88,6 +88,11 @@ const SourceIntakePage = lazy(async () => {
   return { default: module.SourceIntakePage };
 });
 
+const SelectionWorkbenchPage = lazy(async () => {
+  const module = await import("@/features/selection/SelectionWorkbenchPage");
+  return { default: module.SelectionWorkbenchPage };
+});
+
 const CapabilityStatusPage = lazy(async () => {
   const module = await import("@/app-shell/CapabilityStatusPage");
   return { default: module.CapabilityStatusPage };
@@ -435,6 +440,20 @@ function ErpRouteTree() {
               element={
                 <LazyRoute label="正在加载商品事实证据…">
                   <FactWorkbenchPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
+              <RequireCapability navigationItemId="market-selection-014" />
+            }
+          >
+            <Route
+              path="selection/projects"
+              element={
+                <LazyRoute label="正在加载选品项目与结果池…">
+                  <SelectionWorkbenchPage />
                 </LazyRoute>
               }
             />

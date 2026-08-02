@@ -166,7 +166,7 @@ function PricingConfiguration({ product }: { product: MasterProduct }) {
 
 export function ProductLifecyclePanel({ product, onChanged, initialStep = "sources" }: Props) {
   const navigate = useNavigate();
-  const { organizationSlug, businessSpaceSlug } = useParams();
+  const { organizationSlug, workspaceSlug, businessSpaceSlug } = useParams();
   const queryClient = useQueryClient();
   const automationState = product.automation ?? {};
   const primarySource = product.sources.find((item) => item.is_primary);
@@ -363,7 +363,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
       .map((item) => item.source_snapshot.source_product_id)
       .find((value): value is string => typeof value === "string") ?? null;
   const path = (suffix: string) =>
-    `/o/${organizationSlug}/w/${businessSpaceSlug}/${suffix}`;
+    `/o/${organizationSlug}/w/${workspaceSlug ?? businessSpaceSlug}/${suffix}`;
   const numberFields = [
     ["weight_g", "实际重量（g）"],
     ["exchange_rate", "人民币→卢布汇率"],
@@ -417,7 +417,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
         items={[
           {
             key: "sources",
-            label: "1. 主备货源",
+            label: "来源与事实",
             children: (
               <Space orientation="vertical" style={{ width: "100%" }}>
                 {product.sources.map((item) => (
@@ -562,7 +562,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
           },
           {
             key: "mapping",
-            label: "2. Ozon 类目属性",
+            label: "平台版本与类目属性",
             children: (
               <Form
                 form={mappingForm}
@@ -627,7 +627,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
           },
           {
             key: "pricing",
-            label: "3. 利润定价",
+            label: "利润与定价",
             children: (
               <Space orientation="vertical" size={16} style={{ width: "100%" }}>
                 <PricingConfiguration product={product} />
@@ -683,7 +683,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
           },
           {
             key: "content",
-            label: "4. 俄语内容与 AI 图片",
+            label: "目标市场内容与图片",
             children: (
               <Space orientation="vertical" size={14} style={{ width: "100%" }}>
                 <Alert
@@ -759,7 +759,7 @@ export function ProductLifecyclePanel({ product, onChanged, initialStep = "sourc
           },
           {
             key: "package",
-            label: "5. 审核、冻结与 dry-run",
+            label: "发布准备与 Dry-run",
             children: (
               <Space orientation="vertical" style={{ width: "100%" }}>
                 <Alert type="info" showIcon title="刊登包读取上一步自动内容" description="这里是审核与冻结，不再要求从空白重复填写；必要时仍可在冻结前人工修订。" />

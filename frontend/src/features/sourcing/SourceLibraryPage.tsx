@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Card, Empty, Space, Statistic, Table, Tag, Typography } from "antd";
+import { Alert, Card, Empty, Image, Space, Statistic, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Link } from "react-router";
 
@@ -19,9 +19,19 @@ export function SourceLibraryPage() {
     {
       title: "来源商品",
       render: (_, item) => (
-        <Space orientation="vertical" size={0}>
-          <Text strong>{item.title || `1688 商品 ${item.supplier_product_id}`}</Text>
-          <Text type="secondary">1688 商品 ID：{item.supplier_product_id}</Text>
+        <Space size={12} align="center">
+          <Image
+            src={item.thumbnail_url ?? undefined}
+            width={56}
+            height={56}
+            preview={false}
+            alt={`${item.title}商品图`}
+            fallback="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Crect width='100%25' height='100%25' rx='8' fill='%23edf1f5'/%3E%3Ctext x='50%25' y='52%25' dominant-baseline='middle' text-anchor='middle' fill='%23718191' font-size='9'%3E暂无图片%3C/text%3E%3C/svg%3E"
+          />
+          <Space orientation="vertical" size={0}>
+            <Text strong>{item.title || `1688 商品 ${item.supplier_product_id}`}</Text>
+            <Text type="secondary">1688 商品 ID：{item.supplier_product_id}</Text>
+          </Space>
         </Space>
       ),
     },
@@ -44,8 +54,8 @@ export function SourceLibraryPage() {
       title: "下一步",
       width: 140,
       render: (_, item) => item.claimed
-        ? <Link to="../../products/master">查看标准商品</Link>
-        : <Link to={`../../products/intake?sourceProductId=${item.source_product_id}`}>认领并标准化</Link>,
+        ? <Link to={`../../products/master${item.claimed_master_product_id ? `?productId=${item.claimed_master_product_id}&origin=link&panel=overview` : ""}`}>打开智能编辑</Link>
+        : <Link to={`../../products/intake?sourceProductId=${item.source_product_id}&snapshotId=${item.snapshot_id}&origin=link`}>认领并进入智能编辑</Link>,
     },
   ];
 
@@ -60,7 +70,7 @@ export function SourceLibraryPage() {
           </Paragraph>
         </div>
         <CapabilityImplementationNotice capabilityId="source-hub-024" />
-        <WorkflowNavigator current="SOURCING" />
+        <WorkflowNavigator current="DISCOVERY" origin="link" />
         <Alert
           showIcon
           type="info"

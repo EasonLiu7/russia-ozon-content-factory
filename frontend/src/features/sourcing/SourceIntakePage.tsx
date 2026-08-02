@@ -101,9 +101,14 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
     {
       title: "下一步",
       key: "next",
-      render: (_, task) => task.accepted_count > 0
-        ? <Link to="../../products/intake">认领为标准商品</Link>
-        : <Text type="secondary">等待来源快照</Text>,
+      render: (_, task) => {
+        const accepted = task.items.find((item) => (
+          ["ACCEPTED", "REUSED"].includes(item.status) && item.source_product_id && item.snapshot_id
+        ));
+        return accepted
+          ? <Link to={`../../products/intake?sourceProductId=${accepted.source_product_id}&snapshotId=${accepted.snapshot_id}&origin=link`}>认领并进入智能编辑</Link>
+          : <Text type="secondary">等待来源快照</Text>;
+      },
     },
   ];
   const itemColumns: ColumnsType<SourceIntakeItem> = [
@@ -127,6 +132,13 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
       ),
     },
     { title: "失败代码", dataIndex: "failure_code", render: (value) => value ?? "—" },
+    {
+      title: "操作",
+      key: "action",
+      render: (_, item) => item.source_product_id && item.snapshot_id && ["ACCEPTED", "REUSED"].includes(item.status)
+        ? <Link to={`../../products/intake?sourceProductId=${item.source_product_id}&snapshotId=${item.snapshot_id}&origin=link`}>认领并进入智能编辑</Link>
+        : <Text type="secondary">等待采集完成</Text>,
+    },
   ];
 
   async function loadTextFile(file: File) {
@@ -153,7 +165,7 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
         <CapabilityImplementationNotice
           capabilityId={mode === "INTAKE" ? "source-hub-016" : mode === "TASKS" ? "source-collection-tasks" : "source-hub-020"}
         />
-        {mode === "INTAKE" ? <WorkflowNavigator current="SOURCING" /> : null}
+        {mode === "INTAKE" ? <WorkflowNavigator current="DISCOVERY" origin="link" /> : null}
         <Alert
           showIcon
           type="info"

@@ -7,30 +7,28 @@ import {
   Empty,
   Flex,
   Form,
+  Image,
   Input,
   InputNumber,
   Modal,
   Segmented,
   Space,
   Statistic,
-  Steps,
   Table,
   Tag,
   Typography,
   message,
 } from "antd";
 import {
-  Bot,
   Boxes,
   CircleDollarSign,
   Factory,
   GitCompareArrows,
   PackageCheck,
   ScanSearch,
-  ShieldCheck,
-  Store,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { CapabilityImplementationNotice } from "@/app-shell/CapabilityImplementationNotice";
 
@@ -51,9 +49,13 @@ type Props = { focus?: "overview" | "intake" };
 
 export function ProductWorkbenchPage({ focus = "overview" }: Props) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { organizationSlug, workspaceSlug, businessSpaceSlug } = useParams();
+  const [search, setSearch] = useSearchParams();
   const [selected, setSelected] = useState<MasterProduct | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [intakeMode, setIntakeMode] = useState<IntakeMode>("1688");
+  const [deepLinkApplied, setDeepLinkApplied] = useState(false);
   const [form] = Form.useForm();
   const products = useQuery({
     queryKey: ["merchandising", "master-products"],
@@ -72,9 +74,11 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
   };
   const claim = useMutation({
     mutationFn: claim1688Product,
-    onSuccess: async () => {
+    onSuccess: async (product) => {
       message.success("真实 1688 快照已认领为标准商品");
       await refresh();
+      const workspace = workspaceSlug ?? businessSpaceSlug;
+      navigate(`/o/${organizationSlug}/w/${workspace}/products/master?productId=${product.id}&origin=${search.get("origin") === "selection" ? "selection" : "link"}&panel=overview`);
     },
   });
   const selfOwned = useMutation({
@@ -115,14 +119,51 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
     }
   };
   const intakeFocused = focus === "intake";
+
+  useEffect(() => {
+    if (!intakeFocused || deepLinkApplied || !candidates.data?.items.length) return;
+    const sourceProductId = search.get("sourceProductId");
+    const snapshotId = search.get("snapshotId");
+    if (!sourceProductId) return;
+    const item = candidates.data.items.find((candidate) => (
+      candidate.source_product_id === sourceProductId && (!snapshotId || candidate.snapshot_id === snapshotId)
+    ));
+    if (!item || item.claimed) return;
+    setIntakeMode("1688");
+    form.setFieldsValue({
+      source_product_id: item.source_product_id,
+      snapshot_id: item.snapshot_id,
+      name: item.title,
+      product_code: `GX-${item.supplier_product_id}`,
+    });
+    setIntakeOpen(true);
+    setDeepLinkApplied(true);
+  }, [candidates.data?.items, deepLinkApplied, form, intakeFocused, search]);
+
   if (!intakeFocused) {
+    const selectedProductId = search.get("productId");
+    const panel = search.get("panel");
+    const initialPanel = (["overview", "sources", "mapping", "pricing", "content", "package"] as const).find((value) => value === panel) ?? "overview";
+    const origin = search.get("origin") === "selection" ? "selection" : "link";
     return (
       <>
+        <div style={{ padding: "20px clamp(18px, 3vw, 44px) 0" }}>
+          <WorkflowNavigator current="EDIT" origin={origin} />
+        </div>
         <CommercialProductWorkbench
           products={items}
           loading={products.isLoading}
           total={products.data?.total ?? 0}
           onCreate={() => setIntakeOpen(true)}
+          selectedProductId={selectedProductId}
+          initialPanel={initialPanel}
+          onProductSelectionChange={(productId) => {
+            const next = new URLSearchParams(search);
+            if (productId) next.set("productId", productId);
+            else next.delete("productId");
+            if (!productId) next.delete("panel");
+            setSearch(next, { replace: true });
+          }}
           onChanged={async (productId) => {
             const result = await queryClient.fetchQuery({
               queryKey: ["merchandising", "master-products"],
@@ -194,7 +235,7 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
         </Flex>
 
         <CapabilityImplementationNotice capabilityId={intakeFocused ? "product-hub-033" : "product-hub-032"} />
-        <WorkflowNavigator current="PRODUCT" />
+        <WorkflowNavigator current="CLAIM" origin={search.get("origin") === "selection" ? "selection" : "link"} />
 
         {intakeFocused ? (
           <Alert
@@ -231,20 +272,6 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
           </Card>
         </Flex>
 
-        <Card>
-          <Steps
-            responsive
-            items={[
-              { title: "商品建档", description: "1688 / 自有供应链", icon: <Factory size={18} /> },
-              { title: "货源治理", description: "主备货源与差异", icon: <GitCompareArrows size={18} /> },
-              { title: "平台适配", description: "Ozon 类目与必填属性", icon: <Store size={18} /> },
-              { title: "成本定价", description: "真实成本与利润门禁", icon: <CircleDollarSign size={18} /> },
-              { title: "内容与图片", description: "俄语内容、AI 与恢复", icon: <Bot size={18} /> },
-              { title: "审核预检", description: "人工冻结与 dry-run", icon: <ShieldCheck size={18} /> },
-            ]}
-          />
-        </Card>
-
         {intakeFocused ? (
           <Card
             title="已确认 1688 来源候选池"
@@ -258,11 +285,36 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
               scroll={{ x: 960 }}
               locale={{ emptyText: <Empty description="采集中心尚无已确认的 1688 快照" /> }}
               columns={[
-                { title: "1688 来源商品", width: 300, render: (_, item) => <><Typography.Text strong>{item.title}</Typography.Text><br /><Typography.Text type="secondary">货号 {item.supplier_product_id}</Typography.Text></> },
+                {
+                  title: "1688 来源商品",
+                  width: 360,
+                  render: (_, item) => (
+                    <Flex gap={12} align="center">
+                      <Image
+                        src={item.thumbnail_url ?? undefined}
+                        width={58}
+                        height={58}
+                        preview={false}
+                        alt={`${item.title}商品图`}
+                        fallback="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='58'%3E%3Crect width='100%25' height='100%25' rx='8' fill='%23edf1f5'/%3E%3Ctext x='50%25' y='52%25' dominant-baseline='middle' text-anchor='middle' fill='%23718191' font-size='9'%3E暂无图片%3C/text%3E%3C/svg%3E"
+                      />
+                      <div><Typography.Text strong>{item.title}</Typography.Text><br /><Typography.Text type="secondary">货号 {item.supplier_product_id}</Typography.Text></div>
+                    </Flex>
+                  ),
+                },
                 { title: "快照", width: 250, render: (_, item) => <><span>{item.snapshot_id.slice(0, 12)}…</span><br /><Typography.Text type="secondary">{item.confirmed_at ? new Date(item.confirmed_at).toLocaleString() : "已确认"}</Typography.Text></> },
                 { title: "来源 SKU", dataIndex: "sku_count", width: 110 },
                 { title: "认领状态", dataIndex: "claimed", width: 120, render: (claimed) => <Tag color={claimed ? "success" : "processing"}>{claimed ? "已认领" : "待认领"}</Tag> },
-                { title: "操作", fixed: "right", width: 160, render: (_, item) => <Button type="primary" size="small" disabled={item.claimed} onClick={() => { setIntakeMode("1688"); form.setFieldsValue({ source_product_id: item.source_product_id, snapshot_id: item.snapshot_id, name: item.title, product_code: `GX-${item.supplier_product_id}` }); setIntakeOpen(true); }}>认领并预览标准化</Button> },
+                {
+                  title: "操作",
+                  fixed: "right",
+                  width: 190,
+                  render: (_, item) => item.claimed && item.claimed_master_product_id ? (
+                    <Button type="link" size="small" onClick={() => navigate(`../master?productId=${item.claimed_master_product_id}&origin=link&panel=overview`)}>打开智能编辑</Button>
+                  ) : (
+                    <Button type="primary" size="small" disabled={item.claimed} onClick={() => { setIntakeMode("1688"); form.setFieldsValue({ source_product_id: item.source_product_id, snapshot_id: item.snapshot_id, name: item.title, product_code: `GX-${item.supplier_product_id}` }); setIntakeOpen(true); }}>认领并进入智能编辑</Button>
+                  ),
+                },
               ]}
             />
           </Card>

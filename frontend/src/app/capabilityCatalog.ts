@@ -14,6 +14,7 @@ const AVAILABLE_ROUTE_CONTRACT: Readonly<Record<string, string>> = {
   "workbench-007": "/dashboard",
   "workbench-008": "/dashboard",
   "owned-product-import": "/imports",
+  "market-selection-014": "/selection/projects",
   "product-hub-032": "/products/master",
   "product-hub-033": "/products/intake",
   "product-hub-035": "/products/sources",

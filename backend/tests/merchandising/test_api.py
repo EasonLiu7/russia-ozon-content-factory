@@ -764,7 +764,10 @@ def _seed_1688_snapshot(
                 account_id=ACCOUNT_ID,
                 source_product_id=source_id,
                 semantic_digest=attribute_digest,
-                manifest_json={"title_zh": "真实 1688 收纳袋"},
+                manifest_json={
+                    "title_zh": "真实 1688 收纳袋",
+                    "images": ["https://img.example.test/1688-storage-main.webp"],
+                },
                 status=SnapshotStatus.CONFIRMED,
                 first_captured_at=datetime.now(UTC),
                 confirmed_at=datetime.now(UTC),
@@ -814,6 +817,10 @@ def test_p1_s02_real_lifecycle_gates_and_zero_write(
     assert candidates.status_code == 200
     assert candidates.json()["items"][0]["source_product_id"] == str(source_id)
     assert candidates.json()["items"][0]["snapshot_id"] == str(snapshot_id)
+    assert candidates.json()["items"][0]["title"] == "真实 1688 收纳袋"
+    assert candidates.json()["items"][0]["thumbnail_url"].endswith(
+        "1688-storage-main.webp"
+    )
     assert candidates.json()["items"][0]["claimed"] is False
     claimed = post(
         client,
@@ -833,6 +840,7 @@ def test_p1_s02_real_lifecycle_gates_and_zero_write(
     )
     candidates = client.get("/api/v1/merchandising/products/intake-candidates")
     assert candidates.json()["items"][0]["claimed"] is True
+    assert candidates.json()["items"][0]["claimed_master_product_id"] == product["id"]
     duplicate_claim = post(
         client,
         "/api/v1/merchandising/products/claim-1688",

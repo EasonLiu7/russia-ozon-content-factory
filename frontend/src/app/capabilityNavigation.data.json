@@ -325,11 +325,11 @@
       "groupId": "market-selection-01",
       "groupLabel": "市场机会",
       "label": "选品项目与机会池",
-      "status": "PLANNED",
-      "implementationStatus": "NOT_IMPLEMENTED",
+      "status": "AVAILABLE",
+      "implementationStatus": "PARTIAL",
       "primaryBusinessObject": "选品项目",
-      "route": "/workspace/capabilities/market-selection-014",
-      "targetStage": "后续阶段（不代表已实现）"
+      "route": "/selection/projects",
+      "targetStage": "P1-S02-T11 部分实现"
     },
     {
       "id": "market-selection-015",
@@ -475,10 +475,10 @@
       "groupId": "source-hub-03",
       "groupLabel": "货源资产",
       "label": "货源商品库",
-      "status": "PLANNED",
-      "implementationStatus": "NOT_IMPLEMENTED",
+      "status": "AVAILABLE",
+      "implementationStatus": "PARTIAL",
       "primaryBusinessObject": "SourceProduct",
-      "route": "/workspace/capabilities/source-hub-024",
+      "route": "/sourcing/library",
       "targetStage": "后续阶段（不代表已实现）"
     },
     {
@@ -596,10 +596,10 @@
       "groupLabel": "标准商品中台",
       "label": "商品工作台",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "Product/SPU",
       "route": "/products/master",
-      "targetStage": "后续阶段（不代表已实现）"
+      "targetStage": "P1-S02"
     },
     {
       "id": "product-hub-033",
@@ -611,7 +611,7 @@
       "groupLabel": "标准商品中台",
       "label": "商品认领与标准化",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ProductClaim",
       "route": "/products/intake",
       "targetStage": "P1-S02"
@@ -641,7 +641,7 @@
       "groupLabel": "标准商品中台",
       "label": "货源配对",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "SourceBinding",
       "route": "/products/sources",
       "targetStage": "P1-S02"
@@ -656,7 +656,7 @@
       "groupLabel": "标准商品中台",
       "label": "类目与属性",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "Category",
       "route": "/products/mappings",
       "targetStage": "P1-S02"
@@ -716,7 +716,7 @@
       "groupLabel": "标准商品中台",
       "label": "商品质检与生命周期",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "QualityCheck",
       "route": "/products/quality",
       "targetStage": "P1-S02"
@@ -746,10 +746,10 @@
       "groupLabel": "内容资产工厂",
       "label": "多语言文案",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "TextAsset",
       "route": "/content/drafts",
-      "targetStage": "P0-S03-T04"
+      "targetStage": "P1-S02"
     },
     {
       "id": "content-ai-043",
@@ -776,10 +776,10 @@
       "groupLabel": "内容资产工厂",
       "label": "AI 图片工坊",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ImageAsset",
       "route": "/content/images",
-      "targetStage": "P0-S04"
+      "targetStage": "P1-S02"
     },
     {
       "id": "content-ai-045",
@@ -1001,7 +1001,7 @@
       "groupLabel": "定价与售前利润",
       "label": "利润模拟",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ProfitScenario",
       "route": "/pricing/simulator",
       "targetStage": "P1-S02"
@@ -1016,7 +1016,7 @@
       "groupLabel": "定价与售前利润",
       "label": "价格与利润门禁",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "PriceGuard",
       "route": "/pricing/gates",
       "targetStage": "P1-S02"
@@ -1031,7 +1031,7 @@
       "groupLabel": "刊登作业",
       "label": "刊登准备池",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ListingCandidate",
       "route": "/publication/readiness",
       "targetStage": "P1-S02"
@@ -1061,10 +1061,10 @@
       "groupLabel": "刊登作业",
       "label": "刊登校验与 Dry-run",
       "status": "AVAILABLE",
-      "implementationStatus": "PARTIAL",
+      "implementationStatus": "IMPLEMENTED",
       "primaryBusinessObject": "ValidationRun",
       "route": "/publication/dry-run",
-      "targetStage": "P0-S05"
+      "targetStage": "P1-S02"
     },
     {
       "id": "listing-online-products-064",

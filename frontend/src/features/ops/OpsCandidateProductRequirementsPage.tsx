@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
 import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
+import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
 
 const officialRoute = (id: string, fallback: string) => CAPABILITY_CATALOG.find((entry) => entry.id === id)?.route ?? fallback;
 
@@ -222,6 +223,8 @@ export function OpsCandidateProductRequirementsPage() {
         <AlertTriangle aria-hidden="true" />
         <div><strong>需求中心，不是虚假可用入口</strong><p>本页说明完整开发结果；是否已实现仍以正式业务路由、服务接口、数据库、权限和端到端测试为准。</p></div>
       </div>
+
+      <OpsUnifiedProductFlowChange focus="production" />
 
       <nav className="gx-ops-requirements__toc" aria-label="候选与标准商品页面目录">
         <a href="#candidate-flow">主链路</a><a href="#candidate-tree">功能树</a><a href="#candidate-page">候选页面</a>

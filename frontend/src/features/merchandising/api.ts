@@ -151,9 +151,11 @@ export type IntakeCandidate = {
   supplier_product_id: string;
   url: string;
   title: string;
+  thumbnail_url: string | null;
   sku_count: number;
   confirmed_at: string | null;
   claimed: boolean;
+  claimed_master_product_id: string | null;
 };
 
 export const listIntakeCandidates = (signal?: AbortSignal) =>

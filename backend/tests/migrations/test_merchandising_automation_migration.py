@@ -7,10 +7,11 @@ from alembic.script import ScriptDirectory
 
 
 REVISION = "0028_merchandising_automation"
+CURRENT_HEAD = "0029_selection_workbench"
 
 
 def test_merchandising_automation_is_reversible_current_head() -> None:
-    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == REVISION
+    assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == CURRENT_HEAD
     source = Path(f"migrations/versions/{REVISION}.py").read_text(encoding="utf-8")
     assert '"product_source_revisions"' in source
     assert 'op.drop_table("product_source_revisions")' in source
