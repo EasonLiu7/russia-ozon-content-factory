@@ -35,12 +35,12 @@ const collectionEntrances = [
   {
     title: "单商品采集",
     trigger: "粘贴 1688、供应商或其他货源商品链接",
-    process: "即时抓取商品、SKU、价格阶梯、属性、图片、供应商与履约信息",
-    result: "生成可校对、可修订的 SourceProduct；用户接纳后才可显式推送候选商品",
+    process: "即时抓取商品、商品规格（SKU）、价格阶梯、属性、图片、供应商与履约信息",
+    result: "生成可校对、可修订的来源商品；用户接纳后才可显式推送候选商品",
   },
   {
     title: "批量链接采集",
-    trigger: "逐行粘贴、表格上传或 API 提交多个商品链接",
+    trigger: "逐行粘贴、表格上传或接口提交多个商品链接",
     process: "去重、并发限流、失败隔离、断点续跑，不因单条失败中断整批",
     result: "输出逐商品结果、失败原因和可重试任务，而不是只给成功数量",
   },
@@ -48,19 +48,19 @@ const collectionEntrances = [
     title: "关键词、类目与店铺采集",
     trigger: "关键词、类目、店铺、供应商或榜单作为商品发现范围",
     process: "按价格、销量、上架时间、发货地、起批量等条件筛选与排序",
-    result: "先形成 DiscoveryResult；展开详情后形成 SourceProduct，不能直接创建 CandidateProduct",
+    result: "先形成采集发现结果；展开详情后形成来源商品，不能直接创建候选商品",
   },
   {
     title: "自动采集策略",
     trigger: "定时任务或事件触发，配置来源、范围、过滤、配额和去重规则",
     process: "增量扫描、预算与频率限制、风控熔断、验证码转人工、审计留痕",
-    result: "持续补充带范围和版本的发现结果/来源商品，不自动生成候选、标准商品或 AI 任务",
+    result: "持续补充带范围和版本的发现结果与来源商品，不自动生成候选商品、标准商品或人工智能任务",
   },
   {
     title: "自有供应链导入",
-    trigger: "Excel、CSV、开放 API、手工建档或自有供应商的 1688 链接",
-    process: "字段映射、SKU 拆分、图片归档、必填校验、供应商与仓库关系建立",
-    result: "形成 OwnedSourceProduct；用户可选择认领、标准化或保留为来源资产",
+    trigger: "Excel 或 CSV 文件、开放接口、手工建档或自有供应商的 1688 链接",
+    process: "字段映射、商品规格拆分、图片归档、必填校验、供应商与仓库关系建立",
+    result: "形成自有供应链来源商品；用户可选择认领、标准化或保留为来源资产",
   },
 ];
 
@@ -69,7 +69,7 @@ const selectionCapabilities = [
     icon: TrendingUp,
     title: "市场机会中心",
     goal: "回答哪个国家、平台、类目和价格带值得进入，而不是先采一堆商品再凭感觉判断。",
-    functions: ["国家、平台、类目与周期筛选", "搜索量、趋势、供给量和价格带", "TOP 商品销量、销售额与评论门槛", "品牌集中度、广告竞争度与风险", "高潜力、可测试、观察和暂缓机会榜"],
+    functions: ["国家、平台、类目与周期筛选", "搜索量、趋势、供给量和价格带", "头部商品销量、销售额与评论门槛", "品牌集中度、广告竞争度与风险", "高潜力、可测试、观察和暂缓机会榜"],
     result: "运营可从机会创建关键词监控、采集任务或商品展开任务；机会本身不得直接成为候选商品。",
   },
   {
@@ -82,9 +82,9 @@ const selectionCapabilities = [
   {
     icon: PackageSearch,
     title: "商品结果池与候选交接",
-    goal: "用图片和证据识别 SelectionProductResult，并由用户决定哪些结果值得长期保存为 CandidateProduct。",
+    goal: "用图片和证据识别具体的选品商品结果，并由用户决定哪些结果值得长期保存为候选商品。",
     functions: ["真实缩略图、来源标题与目标语言摘要", "市场商品、1688 来源与竞品证据", "市场分、利润先验、风险和数据完整度", "推荐/观察/淘汰原因与人工改判", "保存、7+7 天保留、版本比较、批量幂等推送"],
-    result: "运营能解释每个商品结果为何入选、缺什么数据，并显式完成 SelectionProductResult → CandidateProduct 或 SourceProduct → CandidateProduct 交接。",
+    result: "运营能解释每个商品结果为何入选、缺什么数据，并显式完成“选品商品结果 → 候选商品”或“来源商品 → 候选商品”的交接。",
   },
   {
     icon: Gauge,
@@ -97,7 +97,7 @@ const selectionCapabilities = [
     icon: Calculator,
     title: "单品经济模型与选品门禁",
     goal: "在采样和上架前算清真实成本、汇率风险和可承受广告空间。",
-    functions: ["采购、包材、国内和跨境物流成本", "佣金、服务费、广告、税费和退货准备", "乐观、基准、悲观三套测算", "单件利润、利润率、月利润和盈亏平衡 ROAS", "用户可选的低利润、超重、高退货和合规条件"],
+    functions: ["采购、包材、国内和跨境物流成本", "佣金、服务费、广告、税费和退货准备", "乐观、基准、悲观三套测算", "单件利润、利润率、月利润和盈亏平衡广告投入产出比", "用户可选的低利润、超重、高退货和合规条件"],
     result: "只有用户为本次项目主动启用的条件才影响推荐、观察或淘汰分级；未启用或未测算不阻止生成候选商品或标准商品草稿。",
   },
   {
@@ -109,10 +109,10 @@ const selectionCapabilities = [
   },
   {
     icon: BarChart3,
-    title: "下游反馈引用：Listing 优化",
+    title: "下游反馈引用：商品刊登优化",
     goal: "在本页读取下游经营异常和优化结论，用于验证选品假设；完整任务管理属于刊登与店铺运营入口。",
     functions: ["低加购、低转化、高取消、高退货和排名下降诊断", "同一商品允许多个问题标签并存", "主图、标题、价格、详情、评价、广告和履约任务", "优化前后版本、指标和归因对照", "有效策略沉淀为类目模板"],
-    result: "本页只显示关联商品、问题标签、前后指标和规则回写摘要，不在上游页面维护完整 Listing 优化任务。",
+    result: "本页只显示关联商品、问题标签、前后指标和规则回写摘要，不在上游页面维护完整的商品刊登优化任务。",
   },
 ];
 
@@ -120,25 +120,25 @@ const collectionDataDomains = [
   {
     title: "Ozon 市场端",
     source: "关键词、类目、榜单、搜索结果和竞品商品",
-    items: ["商品 ID、链接、标题、图片、品牌与卖家", "类目、属性、标价、折后价和价格带", "搜索量、趋势、在售商品数和自然/广告位置", "TOP20 销量、销售额、均价、评论中位数与评分均值", "品牌卖家占比、广告位占比、促销与配送承诺"],
+    items: ["商品编号、链接、标题、图片、品牌与卖家", "类目、属性、标价、折后价和价格带", "搜索量、趋势、在售商品数和自然/广告位置", "前 20 件商品的销量、销售额、均价、评论中位数与评分均值", "品牌卖家占比、广告位占比、促销与配送承诺"],
     output: "市场机会、竞品样本、价格带和关键词类目时间序列",
   },
   {
     title: "Ozon 店铺经营端",
-    source: "组织已授权的 Ozon Seller API、分析后台或合规导入",
-    items: ["访问量和商品卡访客", "加购率、下单率、订单数和销售额", "取消、退货、评分、评论和搜索排名", "广告消耗、ROAS、库存与履约表现", "统计周期、店铺、仓库和活动上下文"],
-    output: "单品经营时间序列、异常诊断和 Listing 优化复盘",
+    source: "组织已授权的 Ozon 卖家接口、分析后台或合规导入",
+    items: ["访问量和商品卡访客", "加购率、下单率、订单数和销售额", "取消、退货、评分、评论和搜索排名", "广告消耗、广告投入产出比、库存与履约表现", "统计周期、店铺、仓库和活动上下文"],
+    output: "单品经营时间序列、异常诊断和商品刊登优化复盘",
   },
   {
     title: "1688 货源端",
     source: "单链接、批量链接、关键词类目、供应商店铺和自有供应链",
-    items: ["商品 ID、URL、标题、图片、类目和 SKU", "阶梯价、MOQ、库存、活动价和计价单位", "重量、尺寸、材质、包装和装箱数量", "供应商、经营年限、所在地、响应与履约能力", "发货时效、退换、代发、定制、认证和更新时间"],
+    items: ["商品编号、商品链接、标题、图片、类目和商品规格", "阶梯价、最小起订量、库存、活动价和计价单位", "重量、尺寸、材质、包装和装箱数量", "供应商、经营年限、所在地、响应与履约能力", "发货时效、退换、代发、定制、认证和更新时间"],
     output: "可修订来源商品、供应商档案、主备货源和变化记录",
   },
   {
     title: "派生指标层",
     source: "由有版本的数据快照和规则计算，不作为外部采集字段伪造",
-    items: ["供需指数、市场容量和综合机会分", "下单转化率、客单价、取消率和退货率", "单件总成本、利润、利润率和盈亏平衡 ROAS", "八维选品评分、排名、结论和建议测试量", "数据完整度、可信度、风险和变化影响范围"],
+    items: ["供需指数、市场容量和综合机会分", "下单转化率、客单价、取消率和退货率", "单件总成本、利润、利润率和盈亏平衡广告投入产出比", "八维选品评分、排名、结论和建议测试量", "数据完整度、可信度、风险和变化影响范围"],
     output: "可解释的选品结论、门禁结果和下一步动作",
   },
 ];
@@ -148,23 +148,23 @@ const collectionFilters = [
   "一级、二级、叶子类目和中文/俄语关键词",
   "售价、采购价、销量、销售额、评论数和评分区间",
   "上架时间、趋势、自然排名、广告位和促销状态",
-  "发货地、重量、体积、物流属性、MOQ 和库存",
+  "发货地、重量、体积、物流属性、最小起订量和库存",
   "供应商所在地、经营年限、信用、履约和代发能力",
   "品牌、认证、敏感属性、知识产权和禁限售规则",
   "最大数量、翻页深度、刷新频率、预算、配额和去重策略",
 ];
 
 const rolloutPriorities = [
-  ["P0 · 选品决策基础", "市场任务与快照、指标字典、关键词类目机会库、候选池、利润模型、可解释评分和门禁。"],
-  ["P1 · 供应端连接", "1688 商品/SKU、供应商履约、主备货源、竞品匹配、图片识别、去重和变化监控。"],
-  ["P2 · 经营学习闭环", "店铺经营同步、小批量测试、多人优化任务、版本对照、归因与策略模板沉淀。"],
+  ["第一优先级 · 选品决策基础", "市场任务与快照、指标字典、关键词类目机会库、候选池、利润模型、可解释评分和门禁。"],
+  ["第二优先级 · 供应端连接", "1688 商品与商品规格、供应商履约、主备货源、竞品匹配、图片识别、去重和变化监控。"],
+  ["第三优先级 · 经营学习闭环", "店铺经营同步、小批量测试、多人优化任务、版本对照、归因与策略模板沉淀。"],
 ];
 
 const workflowSteps = [
   ["01", "保存选品项目", "冻结目标市场、预设、条件、权重、门禁、缺失策略和配额"],
   ["02", "试算与运行", "显示数据源、覆盖、预计商品数、调用量和费用后创建不可变运行"],
-  ["03", "机会信号", "保留类目、关键词、价格带、店铺或供应商机会，不伪造商品 SKU"],
-  ["04", "展开具体商品", "把机会展开为 MarketListing 或 SourceProduct；部分失败可续跑"],
+  ["03", "机会信号", "保留类目、关键词、价格带、店铺或供应商机会，不伪造具体商品规格"],
+  ["04", "展开具体商品", "把机会展开为市场商品或来源商品；部分失败可续跑"],
   ["05", "评分与分级", "以证据、规则版本和用户门禁给出推荐、观察或淘汰"],
   ["06", "保存或交接", "临时结果可保存、比较、导出或幂等推送候选商品"],
 ];
@@ -172,11 +172,11 @@ const workflowSteps = [
 const fieldGroups = [
   {
     title: "选品项目与版本",
-    items: ["项目 ID、名称、组织和业务空间", "目标国家、平台、站点与业务范围", "预设、条件、权重和用户硬门禁", "缺失数据策略与分级阈值", "版本、ETag、负责人和团队权限", "定时计划、额度、时区和启停状态"],
+    items: ["项目编号、名称、组织和业务空间", "目标国家、平台、站点与业务范围", "预设、条件、权重和用户硬门禁", "缺失数据策略与分级阈值", "业务版本、并发版本标记、负责人和团队权限", "定时计划、额度、时区和启停状态"],
   },
   {
     title: "运行与机会信号",
-    items: ["run_id、项目版本与冻结输入快照", "attempt/shard、覆盖率、费用与数据截止时间", "信号类型、范围、指标、来源与置信度", "信号保留与商品展开状态", "展开条件、数量/预算上限与结果关系", "失败分片、责任主体和恢复动作"],
+    items: ["运行编号、项目版本与冻结输入快照", "执行尝试、执行分片、覆盖率、费用与数据截止时间", "信号类型、范围、指标、来源与置信度", "信号保留与商品展开状态", "展开条件、数量/预算上限与结果关系", "失败分片、责任主体和恢复动作"],
   },
   {
     title: "商品结果与决策",
@@ -184,11 +184,11 @@ const fieldGroups = [
   },
   {
     title: "保留与候选交接",
-    items: ["completed_at、unsaved_at 与 UTC 到期时间", "临时/已保存/回收站/已清理", "保留锁、恢复时间与清理墓碑", "推送意图、幂等键和逐项结果", "候选关联、疑似重复与人工选择", "持久化素材、转换版本和下游引用"],
+    items: ["运行完成时间、取消保存时间与统一标准时间下的到期时间", "临时/已保存/回收站/已清理", "保留锁、恢复时间与清理墓碑", "推送意图、幂等键和逐项结果", "候选关联、疑似重复与人工选择", "持久化素材、转换版本和下游引用"],
   },
   {
     title: "商品与规格",
-    items: ["来源商品 ID 与 URL", "标题与类目路径", "SPU/SKU 关系", "销售属性与非销售属性", "阶梯价、活动价与单位", "库存与起批量"],
+    items: ["来源商品编号与链接", "标题与类目路径", "标准商品与商品规格关系", "销售属性与非销售属性", "阶梯价、活动价与单位", "库存与起批量"],
   },
   {
     title: "供应商与履约",
@@ -200,7 +200,7 @@ const fieldGroups = [
   },
   {
     title: "媒体与经营数据",
-    items: ["主图、详情图、SKU 图与视频", "原始文件地址与本地归档", "销量、评价与复购线索", "上架和更新时间", "价格与规格历史", "抓取时间、方式与执行主体"],
+    items: ["主图、详情图、规格图与视频", "原始文件地址与本地归档", "销量、评价与复购线索", "上架和更新时间", "价格与规格历史", "抓取时间、方式与执行主体"],
   },
 ];
 
@@ -221,30 +221,30 @@ const dataLayers = [
     icon: Layers3,
     title: "可运营的标准商品与市场版本",
     badge: "运营层",
-    body: "标准 SPU/SKU 与来源解耦，并派生 Ozon 等不同国家、语言和平台的类目、内容、图片、价格与刊登草稿。",
+    body: "标准商品单元与商品规格（SPU/SKU）与来源解耦，并派生 Ozon 等不同国家、语言和平台的类目、内容、图片、价格与刊登草稿。",
   },
 ];
 
 const upstreamStateLanes = [
   ["选品项目", "草稿 → 已启用 → 已暂停 → 已归档；归档恢复统一回到已暂停，计划不得自动启用。"],
-  ["选品运行", "待排队 → 运行中 → 已完成 / 部分成功 / 可重试失败 / 待人工接管 / 已取消；续跑新增 attempt，不改写成功分片。"],
+  ["选品运行", "待排队 → 运行中 → 已完成 / 部分成功 / 可重试失败 / 待人工接管 / 已取消；续跑新增一次执行尝试，不改写成功分片。"],
   ["机会信号", "保留：临时 / 已保存 / 回收站 / 已清理；展开：未执行 / 待排队 / 执行中 / 部分成功 / 已完成 / 可重试失败 / 待人工 / 已取消。"],
   ["商品结果", "业务分级：推荐 / 观察 / 淘汰；保留：临时 / 已保存 / 回收站 / 已清理；推送：未推送 / 推送中 / 已推送 / 部分失败。三组状态不得混用。"],
   ["采集任务", "待排队 / 采集中 / 待解析 / 待校对 / 已完成 / 部分成功 / 可重试失败 / 待人工接管 / 已取消；条目状态独立于批次。"],
 ];
 
 const retentionRules = [
-  ["正常结果期", "运行 completed_at 起 7 天；保存后停止临时清理计时。"],
+  ["正常结果期", "从运行完成时间起 7 天；保存后停止临时清理计时。"],
   ["回收站期", "第 7 天移入回收站，再保留 7 天；恢复后从恢复时间重新获得 7 天正常期。"],
-  ["取消保存", "从 unsaved_at 重新获得 7 天正常期，并保留保存/取消保存审计。"],
+  ["取消保存", "从取消保存时间起重新获得 7 天正常期，并保留保存/取消保存审计。"],
   ["第 14 天清理", "只清理允许重取的重载荷；永久保留强身份、版本、分级/评分/证据摘要、原因和清理墓碑。"],
   ["保留锁", "被审计、申诉、异常调查或下游引用的结果不得物理清理；解除最后一把锁后重新计算回收期。"],
-  ["时间与比较", "UTC 存储，按业务空间时区显示；已清理记录仍参与新增/消失和摘要比较，并明确标记重载荷已清理。"],
+  ["时间与比较", "统一使用协调世界时存储，按业务空间时区显示；已清理记录仍参与新增/消失和摘要比较，并明确标记重载荷已清理。"],
 ];
 
 const upstreamPermissionRows = [
   ["查看项目、运行、结果与证据", "选品专员/负责人/管理员/只读观察者；其他岗位受控", "组织、业务空间、国家/站点、平台、项目、资源所有者"],
-  ["创建、编辑、复制个人项目", "选品专员、负责人、管理员；其他岗位受控；只读观察者拒绝", "ETag、版本、范围与费用额度"],
+  ["创建、编辑、复制个人项目", "选品专员、负责人、管理员；其他岗位受控；只读观察者拒绝", "并发版本校验、业务版本、范围与费用额度"],
   ["发布团队模板或采集策略", "选品负责人或管理员", "职责分离、审核/灰度、并发修订与审计"],
   ["运行、取消、续跑与重试", "选品专员、负责人、管理员；其他岗位受控", "创建与实际执行时复核数据源授权、终端、配额和费用"],
   ["人工改判、保存、恢复与推送", "选品专员、负责人、管理员；商品/运营岗位受控", "逐对象归属、幂等键、影响数量和字段级审计"],
@@ -257,11 +257,11 @@ const developerObjects = [
   ["OpportunitySignal", "类目、关键词、价格带、店铺或供应商机会；必须展开成具体商品结果后才可推送候选"],
   ["SelectionProductResult / Score", "具体市场商品结果、评分证据、规则版本、人工修正、门禁与决策历史"],
   ["CollectionTask", "一次单条、批量或策略采集的执行、配额、进度和失败摘要"],
-  ["DiscoveryResult", "范围发现产生的轻量货源结果；必须展开详情成为 SourceProduct 后才可推送候选"],
+  ["DiscoveryResult", "范围发现产生的轻量货源结果；必须展开详情成为来源商品后才可推送候选"],
   ["CaptureSnapshot", "原始证据、抓取上下文、内容哈希与解析器版本"],
   ["MarketResearchSnapshot", "关键词、类目、竞品样本、统计周期、来源与市场聚合指标"],
   ["KeywordOpportunity", "关键词同义词、趋势、价格带、机会分、订阅和候选关联"],
-  ["SourceProduct / Variant", "可修订的来源商品、SKU、价格、属性、媒体和履约事实"],
+  ["SourceProduct / Variant", "可修订的来源商品、商品规格、价格、属性、媒体和履约事实"],
   ["Supplier / SourceSupplierRelation", "供应商事实及其与来源商品的关系；标准商品主备货源关系属于下游页面"],
   ["SourceChange", "价格、规格、库存、媒体或供应商变化的字段级差异与处置状态"],
   ["CandidateHandoff", "具体商品结果或来源商品显式推送候选时的幂等键、字段映射、逐项结果和审计"],
@@ -270,19 +270,19 @@ const developerObjects = [
 const featureTree = [
   {
     title: "选品项目与选品器",
-    object: "SelectionProject / SelectionProjectVersion",
+    object: "选品项目 / 选品项目版本",
     children: [
       "项目库：新建、复制、模板、版本、权限、归档恢复、最近运行和定时设置",
       "目标范围：国家、平台、站点、店铺、类目、关键词、价格带、履约和货源范围",
       "选品器：十二种预设可单选/多选，条件、权重、分级阈值和缺失策略可编辑",
-      "用户硬门禁：用户自行启用 AND/OR 规则；平台强制要求不混入选品门禁",
+      "用户硬门禁：用户自行启用全部满足或任一满足规则；平台强制要求不混入选品门禁",
       "试算：正式运行前展示数据源、覆盖范围、预计数量、调用量、费用和不确定性",
     ],
     result: "用户保存并长期复用一套可解释、可运行的选品条件，而不是每次从空白筛选器开始。",
   },
   {
     title: "运行、机会信号与结果池",
-    object: "SelectionRun / OpportunitySignal / SelectionProductResult",
+    object: "选品运行 / 机会信号 / 选品商品结果",
     children: [
       "运行中心：排队、执行、部分成功、失败、取消、分片重试、断点续跑和费用审计",
       "机会信号：类目、关键词、价格带、店铺和供应商机会有独立字段与展开状态",
@@ -294,11 +294,11 @@ const featureTree = [
   },
   {
     title: "货源采集与来源商品",
-    object: "CollectionTask / SourceProduct / CaptureSnapshot",
+    object: "采集任务 / 来源商品 / 原始采集证据",
     children: [
       "指定商品：单链接或批量链接先预检、去重，再形成可修订来源商品",
       "范围发现：关键词、类目、整店、供应商和自动策略先形成轻量发现结果",
-      "自有供应链：文件、API、手工或 1688 关联均保留自有供给身份",
+      "自有供应链：文件、接口、手工或 1688 关联均保留自有供给身份",
       "任务中心：进度、步骤、失败条目、验证码、限流、授权失效和人工接管统一可见",
       "三层真源：原始证据只追加；当前来源商品可编辑；标准商品与市场版本独立派生",
     ],
@@ -306,13 +306,13 @@ const featureTree = [
   },
   {
     title: "保留、清理与候选交接",
-    object: "RetentionPolicy / CandidateHandoff",
+    object: "结果保留策略 / 候选商品交接",
     children: [
       "临时结果：运行完成后 7 天留在正常结果池，随后进入可恢复回收站",
       "第 14 天清理：只清理允许清理的重载荷，永久保留身份、评分摘要、证据摘要和墓碑",
       "保存结果：用户保存的结果和已推送候选不参与临时清理",
       "幂等交接：重复推送不重复创建候选；部分失败可逐件恢复",
-      "字段转换：身份、来源、SKU、素材、市场、评分、版本和审计无损进入候选商品",
+      "字段转换：身份、来源、商品规格、素材、市场、评分、版本和审计无损进入候选商品",
     ],
     result: "用户可区分运行版本、恢复临时结果，并把确认保留的商品安全交给下游商品开发。",
   },
@@ -328,8 +328,8 @@ const selectionMethods = [
   ["低竞争高需求", "关键词需求、结果与卖家统计", "需求、有效卖家、集中度、广告、内容质量和供应可得性", "需求与低竞争证据必须同时成立；商品少但无需求不能判为蓝海"],
   ["利润反推", "目标售价与完整成本参数", "净利额/率、广告、采购、汇率、佣金、物流、税费和退货准备", "反推出最大可接受采购价和货源范围；缺关键成本时进入观察"],
   ["物流友好型", "来源重量尺寸与线路规则", "重量、体积、易碎、液体、粉末、带电、温控、包装和退货", "输出适配线路的商品并标记待人工确认的物流属性"],
-  ["供应商稳定性", "供应商经营与履约事实", "年限、类型、MOQ、阶梯价、交期、代发、认证、响应和复购", "输出可持续供货且具有主备货源潜力的商品；核心字段缺失则补采集"],
-  ["跨平台价差", "目标市场商品与 1688 来源", "售价、采购、图片/属性/SKU 相似、物流、卖家数和利润", "输出经过规格和成本校验的机会；图片相似不得直接确认同款"],
+  ["供应商稳定性", "供应商经营与履约事实", "年限、类型、最小起订量、阶梯价、交期、代发、认证、响应和复购", "输出可持续供货且具有主备货源潜力的商品；核心字段缺失则补采集"],
+  ["跨平台价差", "目标市场商品与 1688 来源", "售价、采购、图片/属性/规格相似、物流、卖家数和利润", "输出经过规格和成本校验的机会；图片相似不得直接确认同款"],
   ["店铺经营数据扩品", "获授权自有店铺经营数据", "曝光、点击、加购、订单、退货、缺货、关联购买和复购", "输出相邻款、替代款、配件、耗材或改良款；无授权或样本不足则不运行"],
 ];
 
@@ -337,9 +337,9 @@ const contractRows = [
   { id: "market-selection-011", page: "平台热销与趋势", capability: "查看平台热销、趋势、范围和数据可信度；把市场范围或具体商品加入选品项目。", object: "MarketSnapshot / TrendSignal", api: "/market-snapshots · /trend-signals · /selection-project-links", states: "快照、信号、交接状态", permissions: "市场数据范围、加入项目", recovery: "数据源超时或缺失时显示覆盖率、截止时间、代理指标和刷新入口。", acceptance: "场景 3、38", result: "可信市场范围或具体商品被版本化加入选品项目。" },
   { id: "market-selection-012", page: "关键词与类目机会", capability: "维护关键词、类目机会、版本和证据；把机会条件加入选品项目。", object: "KeywordOpportunity / CategoryOpportunity", api: "/keyword-opportunities · /category-opportunities · /selection-project-links", states: "机会、版本、交接状态", permissions: "关键词范围、加入项目", recovery: "无真实搜索量时标明代理口径；版本失效可重新采样但不覆盖历史。", acceptance: "场景 3、35、38", result: "可复用的机会条件与证据进入项目，而非伪造商品。" },
   { id: "market-selection-013", page: "竞品监控", capability: "监控竞品商品/店铺和变化证据；把具体商品加入选品项目。", object: "CompetitorMonitor / CompetitorEvent", api: "/competitor-monitors · /competitor-events · /selection-project-links", states: "监控、事件、交接状态", permissions: "竞品范围、加入项目", recovery: "失效链接、权限不足和数据波动均保留最后成功快照与重试原因。", acceptance: "场景 31、38", result: "竞品变化形成可追溯事件和明确项目输入。" },
-  { id: "market-selection-014.projects", page: "选品项目库", capability: "CRUD、复制、模板、版本、权限、启停、归档恢复和定时设置。", object: "SelectionProject", api: "/selection-projects · /versions · /permissions · /schedules", states: "项目生命周期、版本、并发修订", permissions: "项目查看/编辑、团队模板、计划管理", recovery: "ETag 冲突展示字段差异；删除改为归档，历史运行仍绑定原版本。", acceptance: "场景 1、2、16、21、25、29、36", result: "团队可长期复用且不会被后续编辑改写的选品项目。" },
+  { id: "market-selection-014.projects", page: "选品项目库", capability: "新增、查询、编辑、复制、模板、版本、权限、启停、归档恢复和定时设置。", object: "SelectionProject", api: "/selection-projects · /versions · /permissions · /schedules", states: "项目生命周期、版本、并发修订", permissions: "项目查看/编辑、团队模板、计划管理", recovery: "并发版本冲突时展示字段差异；删除改为归档，历史运行仍绑定原版本。", acceptance: "场景 1、2、16、21、25、29、36", result: "团队可长期复用且不会被后续编辑改写的选品项目。" },
   { id: "market-selection-014.designer", page: "选品器", capability: "十二预设、默认配置、组合、条件、权重、用户硬门禁、试算和保存。", object: "SelectionProjectVersion", api: "/selection-presets · /condition-dictionary · /simulations", states: "草稿配置、已保存版本、试算结果", permissions: "项目编辑、付费试算额度", recovery: "条件冲突、数据不可得和预算超限在试算阶段阻止正式运行并给出修正项。", acceptance: "场景 1、21、22", result: "形成可单选/多选、可解释、可运行的冻结条件版本。" },
-  { id: "market-selection-014.runs", page: "运行中心", capability: "创建、排队、执行、覆盖、取消、续跑、分片重试、费用和异常管理。", object: "SelectionRun", api: "/selection-runs · /attempts · /shards · /coverage", states: "运行状态、attempt 与 shard 状态", permissions: "运行/取消/重试、数据源授权", recovery: "部分成功先展示成功分片；失败分片可幂等重试，取消不丢失已取得证据。", acceptance: "场景 3、4、17、19、25、27", result: "一次运行的覆盖、费用、结果和失败边界全部可追溯。" },
+  { id: "market-selection-014.runs", page: "运行中心", capability: "创建、排队、执行、覆盖、取消、续跑、分片重试、费用和异常管理。", object: "SelectionRun", api: "/selection-runs · /attempts · /shards · /coverage", states: "运行状态、执行尝试与执行分片状态", permissions: "运行/取消/重试、数据源授权", recovery: "部分成功先展示成功分片；失败分片可幂等重试，取消不丢失已取得证据。", acceptance: "场景 3、4、17、19、25、27", result: "一次运行的覆盖、费用、结果和失败边界全部可追溯。" },
   { id: "market-selection-014.results", page: "机会信号与商品结果", capability: "机会/商品分栏、证据、评分、分级、保存、版本比较、导出、展开和推送。", object: "OpportunitySignal / SelectionProductResult", api: "/selection-runs/:id/signals · /results · /expansions · /decisions · /exports", states: "机会保留/展开、商品分级/保留/推送", permissions: "改判、保存、导出、展开、推送", recovery: "未展开信号不能推送；7+7 天保留、回收、恢复和清理墓碑均可见。", acceptance: "场景 5—10、15、22、28、32、35", result: "具体商品结果经用户显式幂等操作后才成为候选商品。" },
   { id: "market-selection-015", page: "准入与风险初筛", capability: "提供独立风险初筛与证据；允许跳过，不形成强制流水线。", object: "RiskCheck / RiskEvidence", api: "/risk-checks · /risk-evidence", states: "未执行、执行中、完成、待人工、失败", permissions: "启动检查、人工裁决", recovery: "外部数据不足时进入待人工；保留已完成证据并只重试失败检查。", acceptance: "场景 11、12、31、34", result: "用户取得可选的风险结论，不执行时明确显示未执行。" },
   { id: "source-hub-016", page: "单个 / 多链接采集", capability: "单个/多链接预检、采集、去重、逐项结果、接纳去向和恢复。", object: "CollectionTask / SourceProduct", api: "/collection-tasks · /collection-items · /source-products", states: "任务、条目、接纳状态", permissions: "创建采集、运行控制、结果接纳", recovery: "重复、限流、验证码、解析失败逐条显示；单条失败不终止整批，可重试或人工接管。", acceptance: "场景 14、17、26、33", result: "形成可修订来源商品；不直接创建候选或标准商品。" },
@@ -350,7 +350,7 @@ const contractRows = [
   { id: "source-hub-021", page: "智能条件采集", capability: "智能条件、样本预估、定时计划、预算/数量上限和运行效果。", object: "CollectionStrategy / Schedule", api: "/collection-strategies · /simulations · /schedules · /runs", states: "策略、试算、计划、运行状态", permissions: "规则编辑、计划启停、额度", recovery: "预算耗尽、风控、无结果或重复率过高触发熔断，可调整后从新版本恢复。", acceptance: "场景 25、26、27", result: "按冻结策略持续产出发现结果，不进行无边界爬取。" },
   { id: "source-hub-022", page: "采集策略", capability: "策略版本、比较、灰度、启停、克隆和职责分离。", object: "CollectionStrategyVersion", api: "/collection-strategies · /versions · /releases", states: "草稿、审核、灰度、启用、暂停、归档", permissions: "策略发布、职责分离", recovery: "发布冲突拒绝覆盖；回退创建新发布记录，历史任务仍绑定原版本。", acceptance: "场景 16、25、29", result: "规则变更可审计、可灰度、可回退且不改写历史运行。" },
   { id: "source-collection-tasks", page: "采集任务中心", capability: "统一查看全部采集任务、步骤、结果、快照、失败与人工接管。", object: "CollectionTask / CaptureSnapshot", api: "/collection-tasks · /steps · /artifacts · /exceptions", states: "任务与步骤状态", permissions: "查看、暂停、继续、取消、重试", recovery: "暂停/继续/取消/重试均幂等；失败项定位到来源、步骤和恢复动作。", acceptance: "场景 17、19、26、27", result: "协作者可从一个入口诊断和恢复所有真实采集任务。" },
-  { id: "owned-product-import", page: "自有商品导入", capability: "文件/手工/API 导入、字段映射、预检、部分成功、错误修正和批次追溯。", object: "ImportBatch / OwnedSourceProduct", api: "/import-batches · /mappings · /rows · /owned-source-products", states: "批次、行校验、接纳状态", permissions: "导入、修正、接纳、受控撤销", recovery: "错误行隔离且不污染成功行；支持下载错误、修正重检和幂等续跑。", acceptance: "场景 15、16、19、26", result: "形成可追溯的自有来源商品，后续标准化由用户选择。" },
+  { id: "owned-product-import", page: "自有商品导入", capability: "文件、手工或接口导入、字段映射、预检、部分成功、错误修正和批次追溯。", object: "ImportBatch / OwnedSourceProduct", api: "/import-batches · /mappings · /rows · /owned-source-products", states: "批次、行校验、接纳状态", permissions: "导入、修正、接纳、受控撤销", recovery: "错误行隔离且不污染成功行；支持下载错误、修正重检和幂等续跑。", acceptance: "场景 15、16、19、26", result: "形成可追溯的自有来源商品，后续标准化由用户选择。" },
 ];
 
 const businessRouteById: Record<string, string> = {
@@ -374,22 +374,22 @@ const businessRouteById: Record<string, string> = {
 };
 
 const acceptance = [
-  "单链接能获得带真实缩略图、SKU、属性、价格、供应商和履约信息的来源商品。",
+  "单链接能获得带真实缩略图、商品规格、属性、价格、供应商和履约信息的来源商品。",
   "批量任务中单条失败不会中断整批，失败项可单独重试且不会重复创建商品。",
   "关键词、类目或店铺采集必须先经过可配置筛选，能解释商品为何入选或被排除。",
   "系统能识别重复商品与同款候选，给出置信度和证据；低置信度必须人工确认。",
-  "采集完成后自动生成标准 SPU/SKU、目标平台类目与属性建议；未经显式推送或获批规则不得创建下游对象。",
+  "采集完成后自动生成标准商品与商品规格、目标平台类目与属性建议；未经显式推送或获批规则不得创建下游对象。",
   "来源中文事实、俄语市场内容和新市场图片并排可对照，所有自动结果允许人工修订并保留版本。",
   "来源价格或规格变化只生成字段级差异与影响范围，不得静默覆盖标准商品。",
   "验证码、限流、登录失效、页面改版和解析不完整均有明确状态、日志、恢复入口和人工接管路径。",
   "任何任务都受组织、业务空间、角色、数据范围、并发和配额隔离，并留下审计记录。",
-  "选品阶段的利润/风险门禁由用户选择；真正 Dry-run/刊登阶段的平台必填与合规要求仍不可绕过。",
+  "选品阶段的利润/风险门禁由用户选择；真正进入刊登预检或正式刊登阶段时，平台必填与合规要求仍不可绕过。",
   "市场机会页能追溯关键词、类目、竞品样本、统计周期、数据来源和指标计算口径。",
   "商品结果池以真实缩略图为主识别信息，并显示市场、利润先验、风险、完整度、入选原因和下一步动作。",
   "选品自动分、人工修正分和最终结论分别保存；规则变更不覆盖历史评分和测试决策。",
   "利润先验覆盖采购、包装、全程物流、平台费、广告、税费、退货准备与汇率情景；只有用户启用相应选品门禁时才影响结果分级。",
   "本页能读取下游小批量测试的关联状态、预算摘要、关键指标和复盘结论，并把结论转成待确认的选品规则建议；不能创建或维护完整实验。",
-  "本页能读取下游 Listing 优化的关联商品、问题标签、前后指标和归因摘要，并把有效结论转成待确认的规则建议；不能创建或维护完整优化任务。",
+  "本页能读取下游商品刊登优化的关联商品、问题标签、前后指标和归因摘要，并把有效结论转成待确认的规则建议；不能创建或维护完整优化任务。",
 ];
 
 export function OpsSourcingRequirementsPage() {
@@ -420,7 +420,7 @@ export function OpsSourcingRequirementsPage() {
 
       <div className="gx-ops-requirements__scope-note">
         <AlertTriangle aria-hidden="true" />
-        <div><strong>本页是完整开发需求，不是业务能力已完成的证明</strong><p>页面、API、持久化、状态机、权限和端到端验收全部通过后，对应官网入口才允许标为“已实现”。</p></div>
+        <div><strong>本页是完整开发需求，不是业务能力已完成的证明</strong><p>页面、服务接口、持久化、状态机、权限和端到端验收全部通过后，对应官网入口才允许标为“已实现”。</p></div>
       </div>
 
       <nav className="gx-ops-requirements__toc" aria-label="页面目录">
@@ -436,7 +436,7 @@ export function OpsSourcingRequirementsPage() {
           <div className="gx-ops-requirements__two-column">
             <article className="gx-ops-requirements__panel gx-ops-requirements__panel--success">
               <h3>必须解决</h3>
-              <ul><li>让运营快速获得符合条件的真实商品结果与来源事实，而非逐页复制。</li><li>自动识别商品、SKU、属性、价格、履约和媒体，降低人工录入。</li><li>通过用户显式、幂等交接把值得长期保留的结果推送为候选商品。</li><li>持续发现价格、规格和供应商变化，支持有依据的运营决策。</li></ul>
+              <ul><li>让运营快速获得符合条件的真实商品结果与来源事实，而非逐页复制。</li><li>自动识别商品、商品规格、属性、价格、履约和媒体，降低人工录入。</li><li>通过用户显式、幂等交接把值得长期保留的结果推送为候选商品。</li><li>持续发现价格、规格和供应商变化，支持有依据的运营决策。</li></ul>
             </article>
             <article className="gx-ops-requirements__panel gx-ops-requirements__panel--warning">
               <h3>明确不是</h3>
@@ -462,19 +462,19 @@ export function OpsSourcingRequirementsPage() {
 
         <section className="gx-ops-requirements__section" id="methods">
           <div className="gx-ops-requirements__section-heading"><SlidersHorizontal /><div><span>04 · 选品器</span><h2>十二种可组合、可编辑、可运行的选品预设</h2></div></div>
-          <p className="gx-ops-requirements__section-intro">预设必须自带默认数据范围、条件、权重、建议门禁和缺失策略；用户可单选、多选、修改或关闭。多预设默认取具体商品并集，也可选交集或至少命中 N 种。</p>
+          <p className="gx-ops-requirements__section-intro">预设必须自带默认数据范围、条件、权重、建议门禁和缺失策略；用户可单选、多选、修改或关闭。多预设默认取具体商品并集，也可选交集或至少命中用户指定数量的预设。</p>
           <div className="gx-ops-requirements__matrix-wrap" data-testid="selection-method-matrix">
             <table className="gx-ops-requirements__matrix gx-ops-requirements__matrix--wide"><thead><tr><th>预设</th><th>默认数据源</th><th>可编辑条件</th><th>最终必须产出</th></tr></thead><tbody>
               {selectionMethods.map(([name, source, conditions, result]) => <tr key={name}><th scope="row">{name}</th><td>{source}</td><td>{conditions}</td><td>{result}</td></tr>)}
             </tbody></table>
           </div>
-          <div className="gx-ops-requirements__rule"><AlertTriangle /><div><strong>机会信号和范围发现都不能冒充商品</strong><p>市场机会必须按 <code>OpportunitySignal → SelectionProductResult → CandidateProduct</code> 展开；货源范围发现必须按 <code>DiscoveryResult → SourceProduct → CandidateProduct</code> 展开。两个轻量对象都不能直接生成候选商品。</p></div></div>
+          <div className="gx-ops-requirements__rule"><AlertTriangle /><div><strong>机会信号和范围发现都不能冒充商品</strong><p>市场机会必须按“机会信号 → 选品商品结果 → 候选商品”展开；货源范围发现必须按“采集发现结果 → 来源商品 → 候选商品”展开。两个轻量对象都不能直接生成候选商品。</p></div></div>
         </section>
 
         <section className="gx-ops-requirements__section" id="entrances">
           <div className="gx-ops-requirements__section-heading"><Link2 /><div><span>05 · 采集</span><h2>五类采集方式必须共用同一事实底座</h2></div></div>
           <div className="gx-ops-requirements__entrances" data-testid="collection-entrances">
-            {collectionEntrances.map((item, index) => <article key={item.title}><span>ENTRY-{String(index + 1).padStart(2, "0")}</span><h3>{item.title}</h3><dl><div><dt>输入</dt><dd>{item.trigger}</dd></div><div><dt>系统处理</dt><dd>{item.process}</dd></div><div><dt>产出</dt><dd>{item.result}</dd></div></dl></article>)}
+            {collectionEntrances.map((item, index) => <article key={item.title}><span>入口 {String(index + 1).padStart(2, "0")}</span><h3>{item.title}</h3><dl><div><dt>输入</dt><dd>{item.trigger}</dd></div><div><dt>系统处理</dt><dd>{item.process}</dd></div><div><dt>产出</dt><dd>{item.result}</dd></div></dl></article>)}
           </div>
         </section>
 
@@ -522,14 +522,14 @@ export function OpsSourcingRequirementsPage() {
         <section className="gx-ops-requirements__section" id="automation">
           <div className="gx-ops-requirements__section-heading"><Bot /><div><span>09 · 自动化边界</span><h2>安全预处理自动执行，下游加工只建议或按授权启动</h2></div></div>
           <div className="gx-ops-requirements__automation-grid">
-            <article><Filter /><h3>解析、清洗与置信度</h3><p>统一单位与数值，拆分 SPU/SKU，识别销售属性、重量尺寸和价格口径；每个推断字段都保留来源与置信度。</p></article>
-            <article><PackageSearch /><h3>去重与同款识别</h3><p>结合来源 ID、标题、属性、图片指纹和型号识别重复与同款；只给建议，不在证据不足时强行合并。</p></article>
-            <article><Store /><h3>候选与标准商品建议</h3><p>可计算候选交接、标准 SPU/SKU 和主备货源建议，但必须由用户显式推送或由已获批自动化规则启动；不得自动写入。</p></article>
+            <article><Filter /><h3>解析、清洗与置信度</h3><p>统一单位与数值，拆分标准商品单元与商品规格，识别销售属性、重量尺寸和价格口径；每个推断字段都保留来源与置信度。</p></article>
+            <article><PackageSearch /><h3>去重与同款识别</h3><p>结合来源标识、标题、属性、图片指纹和型号识别重复与同款；只给建议，不在证据不足时强行合并。</p></article>
+            <article><Store /><h3>候选与标准商品建议</h3><p>可计算候选交接、标准商品单元、商品规格和主备货源建议，但必须由用户显式推送或由已获批自动化规则启动；不得自动写入。</p></article>
             <article><Braces /><h3>类目与属性建议</h3><p>可以基于来源事实给出目标平台类目和属性建议；只有候选/标准商品存在后，用户才可在下游入口确认并保存。</p></article>
             <article><Bot /><h3>目标市场内容任务</h3><p>采集页只显示“可启动”的建议与输入完整度，不自动创建付费任务；用户进入候选页选择后才生成可编辑内容版本。</p></article>
             <article><Image /><h3>目标市场图片任务</h3><p>来源媒体先归档并保留授权线索；生成图片是独立可选任务，必须复核权限与额度，失败不改变来源商品。</p></article>
           </div>
-          <div className="gx-ops-requirements__rule"><AlertTriangle /><div><strong>轻量结果不会直接创建候选商品、标准商品或 AI 任务</strong><p>仅允许两条交接链：<code>OpportunitySignal → SelectionProductResult → CandidateProduct</code>，以及 <code>DiscoveryResult → SourceProduct → CandidateProduct</code>。推送必须由用户显式幂等操作或已批准自动化规则触发，后续工具仍保持独立状态。</p></div></div>
+          <div className="gx-ops-requirements__rule"><AlertTriangle /><div><strong>轻量结果不会直接创建候选商品、标准商品或人工智能任务</strong><p>仅允许两条交接链：“机会信号 → 选品商品结果 → 候选商品”，以及“采集发现结果 → 来源商品 → 候选商品”。推送必须由用户显式幂等操作或已批准自动化规则触发，后续工具仍保持独立状态。</p></div></div>
         </section>
 
         <section className="gx-ops-requirements__section" id="rules">
@@ -548,7 +548,7 @@ export function OpsSourcingRequirementsPage() {
             <article>
               <h3>用户启用的选品门禁</h3>
               <p>利润、物流和风险条件只有在用户为当前项目启用后才参与推荐/观察/淘汰；它们不强制候选商品执行利润或合规工具。</p>
-              <dl><div><dt>可选输入</dt><dd>售价、汇率、采购、包装、物流、平台费、广告、税费和退货准备</dd></div><div><dt>边界</dt><dd>选品门禁只影响本次结果分级；真正 Dry-run/刊登仍执行平台不可绕过要求</dd></div></dl>
+              <dl><div><dt>可选输入</dt><dd>售价、汇率、采购、包装、物流、平台费、广告、税费和退货准备</dd></div><div><dt>边界</dt><dd>选品门禁只影响本次结果分级；真正进入刊登预检或正式刊登时仍执行平台不可绕过要求</dd></div></dl>
             </article>
           </div>
           <div className="gx-ops-requirements__filter-panel">
@@ -572,7 +572,7 @@ export function OpsSourcingRequirementsPage() {
             <article><h3>选品项目与选品器</h3><p>项目库负责复用、版本和计划；选品器负责十二预设、条件、权重、门禁、覆盖试算和运行确认。</p></article>
             <article><h3>机会信号与商品结果</h3><p>两个页签承载不同对象；结果以真实缩略图、来源、评分、分级、证据、保留状态和候选交接为核心。</p></article>
             <article><h3>任务中心</h3><p>支持筛选、暂停、继续、取消、失败重试和人工接管；批次可展开到单商品，展示进度和机器可读错误码。</p></article>
-            <article><h3>来源商品详情</h3><p>固定展示原始证据、可修订当前来源、SKU、供应商、媒体和变化历史；候选与标准商品只显示关联摘要及跨页入口。</p></article>
+            <article><h3>来源商品详情</h3><p>固定展示原始证据、可修订当前来源、商品规格、供应商、媒体和变化历史；候选与标准商品只显示关联摘要及跨页入口。</p></article>
             <article><h3>保留与候选交接</h3><p>结果页展示保存、回收站、恢复、到期时间和保留锁；批量推送预览数量、重复关系、逐件结果与恢复动作。</p></article>
           </div>
           <h3 className="gx-ops-requirements__subheading">正交状态模型</h3>
@@ -598,9 +598,9 @@ export function OpsSourcingRequirementsPage() {
 
         <section className="gx-ops-requirements__section" id="contracts">
           <div className="gx-ops-requirements__section-heading"><ClipboardCheck /><div><span>14 · 交付</span><h2>入口、对象与最终交付矩阵</h2></div></div>
-          <p className="gx-ops-requirements__section-intro">路由存在或页面能打开不代表功能完成。每个入口必须同时具备独立对象、API、持久化、状态、权限、异常恢复和验收结果。</p>
+          <p className="gx-ops-requirements__section-intro">路由存在或页面能打开不代表功能完成。每个入口必须同时具备独立对象、服务接口、持久化、状态、权限、异常恢复和验收结果。</p>
           <div className="gx-ops-requirements__matrix-wrap">
-            <table className="gx-ops-requirements__matrix gx-ops-requirements__matrix--contract"><thead><tr><th>稳定入口 ID</th><th>页面/二级入口</th><th>正式业务路由后缀</th><th>必须完整实现的能力</th><th>核心对象</th><th>API 资源族</th><th>关键状态</th><th>关键权限</th><th>异常与恢复</th><th>对应验收场景</th><th>完成后的最终结果</th></tr></thead><tbody>
+            <table className="gx-ops-requirements__matrix gx-ops-requirements__matrix--contract"><thead><tr><th>稳定入口 ID</th><th>页面/二级入口</th><th>正式业务路由后缀</th><th>必须完整实现的能力</th><th>核心对象</th><th>接口资源族</th><th>关键状态</th><th>关键权限</th><th>异常与恢复</th><th>对应验收场景</th><th>完成后的最终结果</th></tr></thead><tbody>
               {contractRows.map((row) => <tr key={row.id}><th scope="row"><code>{row.id}</code></th><td>{row.page}</td><td><code>{businessRouteById[row.id]}</code></td><td>{row.capability}</td><td><code>{row.object}</code></td><td><code>{row.api}</code></td><td>{row.states}</td><td>{row.permissions}</td><td>{row.recovery}</td><td><OpsScenarioReferences spec={row.acceptance} /></td><td>{row.result}</td></tr>)}
             </tbody></table>
           </div>
@@ -611,7 +611,7 @@ export function OpsSourcingRequirementsPage() {
         </section>
 
         <section className="gx-ops-requirements__section" id="acceptance">
-          <div className="gx-ops-requirements__section-heading"><CheckCircle2 /><div><span>15 · DoD</span><h2>完成标准与验收场景</h2></div></div>
+          <div className="gx-ops-requirements__section-heading"><CheckCircle2 /><div><span>15 · 完成定义</span><h2>完成标准与验收场景</h2></div></div>
           <ol className="gx-ops-requirements__acceptance">
             {acceptance.map((item, index) => <li key={item}><span>{String(index + 1).padStart(2, "0")}</span><p>{item}</p></li>)}
           </ol>

@@ -70,7 +70,7 @@ describe("OpsSourcingRequirementsPage", () => {
       "可解释评分引擎",
       "单品经济模型与选品门禁",
       "下游反馈引用：小批量测试",
-      "下游反馈引用：Listing 优化",
+      "下游反馈引用：商品刊登优化",
     ]) {
       expect(within(selectionCapabilities).getByRole("heading", { level: 3, name })).toBeInTheDocument();
     }
@@ -113,12 +113,22 @@ describe("OpsSourcingRequirementsPage", () => {
     for (const heading of ["必须完整实现的能力", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
       expect(screen.getByRole("columnheader", { name: heading })).toBeInTheDocument();
     }
-    expect(screen.getAllByText(/OpportunitySignal → SelectionProductResult → CandidateProduct/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/DiscoveryResult → SourceProduct → CandidateProduct/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/机会信号 → 选品商品结果 → 候选商品/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/采集发现结果 → 来源商品 → 候选商品/).length).toBeGreaterThan(0);
     expect(
-      screen.getByText("轻量结果不会直接创建候选商品、标准商品或 AI 任务"),
+      screen.getByText("轻量结果不会直接创建候选商品、标准商品或人工智能任务"),
     ).toBeInTheDocument();
-    expect(screen.getByText("展开统一端到端验收场景（E2E-01—E2E-38）")).toBeInTheDocument();
+    expect(within(featureTree).queryByText(/SelectionProject|SelectionRun|OpportunitySignal|SourceProduct|CandidateHandoff/)).not.toBeInTheDocument();
+    expect(within(entrances).queryByText(/DiscoveryResult|SourceProduct|CandidateProduct|OwnedSourceProduct/)).not.toBeInTheDocument();
+    const businessFlow = screen.getByTestId("selection-sourcing-flow");
+    expect(within(businessFlow).queryByText(/MarketListing|SourceProduct/)).not.toBeInTheDocument();
+    const scenarioCatalog = document.querySelector(".gx-ops-requirements__scenario-catalog");
+    expect(scenarioCatalog).toHaveTextContent("全部满足或任一满足");
+    expect(scenarioCatalog).toHaveTextContent("刊登预检或正式刊登");
+    expect(scenarioCatalog).toHaveTextContent("机会信号");
+    expect(scenarioCatalog).not.toHaveTextContent(/OpportunitySignal|source-hub-|market-selection-|Dry-run/);
+    expect(screen.getByText("展开统一端到端验收场景（场景 01—38）")).toBeInTheDocument();
+    expect(screen.queryByText(/^E2E-/)).not.toBeInTheDocument();
     const references = document.querySelectorAll<HTMLElement>("[data-scenario-reference]");
     expect(references.length).toBeGreaterThan(0);
     for (const reference of references) {

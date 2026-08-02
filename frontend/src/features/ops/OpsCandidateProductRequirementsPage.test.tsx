@@ -29,9 +29,10 @@ describe("OpsCandidateProductRequirementsPage", () => {
     ]) {
       expect(within(featureTree).getByRole("heading", { level: 3, name })).toBeInTheDocument();
     }
+    expect(within(featureTree).queryByText(/CandidateProduct|CandidateTask|MasterProduct|MasterVariant/)).not.toBeInTheDocument();
 
     const flow = screen.getByTestId("candidate-master-flow");
-    for (const name of ["结果推送", "候选建档", "人工加工", "标准 SPU/SKU", "市场版本交接"]) {
+    for (const name of ["结果推送", "候选建档", "人工加工", "标准商品主数据", "市场版本交接"]) {
       expect(within(flow).getByRole("heading", { level: 3, name })).toBeInTheDocument();
     }
 
@@ -42,7 +43,7 @@ describe("OpsCandidateProductRequirementsPage", () => {
       screen.getByRole("heading", { level: 2, name: "标准商品编辑器与主数据契约" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "入口、API、状态、权限与交付矩阵" }),
+      screen.getByRole("heading", { level: 2, name: "入口、接口、状态、权限与交付矩阵" }),
     ).toBeInTheDocument();
     expect(screen.getByText("market-selection-014.candidates")).toBeInTheDocument();
     for (const id of [
@@ -70,20 +71,23 @@ describe("OpsCandidateProductRequirementsPage", () => {
     ]) {
       expect(screen.queryByText(invalidId)).not.toBeInTheDocument();
     }
-    expect(screen.getAllByText("CandidateProduct").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("MasterProduct / MasterVariant").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("CandidateProduct / CandidateMarketIntent")).toBeInTheDocument();
+    expect(screen.getByText("MasterProduct / MasterVariant")).toBeInTheDocument();
     expect(screen.getByText("未执行不等于不合格")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "候选商品如何安全生成或关联标准 SPU/SKU" }),
+      screen.getByRole("heading", { level: 2, name: "候选商品如何安全生成或关联标准商品主数据" }),
     ).toBeInTheDocument();
     expect(screen.getByText("最低生成条件")).toBeInTheDocument();
-    expect(screen.getByText("candidate_lifecycle：ACTIVE / ARCHIVED / MERGED；归档可恢复，MERGED 只保留墓碑和主记录引用")).toBeInTheDocument();
-    expect(screen.getByText(/standard_relation_status：NONE \/ DRAFT_CREATED \/ LINKED \/ DETACHED/)).toBeInTheDocument();
+    expect(screen.getByText("候选生命周期：有效、已归档、已合并；归档可恢复，合并后只保留墓碑和主记录引用")).toBeInTheDocument();
+    expect(screen.getByText("标准商品关系：无关联、已创建草稿、已关联、已解除；当前关系与关系历史分开保存")).toBeInTheDocument();
     expect(screen.getByText(/action=CREATE_DRAFT/)).toBeInTheDocument();
     expect(screen.getByText(/action=LINK_EXISTING/)).toBeInTheDocument();
     expect(screen.getByText(/action=SPLIT_CREATE/)).toBeInTheDocument();
     expect(screen.getByText(/允许：商品专员；受控：选品负责人/)).toBeInTheDocument();
-    expect(screen.getByText("展开统一端到端验收场景（E2E-01—E2E-38）")).toBeInTheDocument();
+    expect(screen.getByText(/真正进入平台刊登预检或正式刊登时/)).toBeInTheDocument();
+    expect(screen.getByText("10 · 完成定义")).toBeInTheDocument();
+    expect(screen.getByText("展开统一端到端验收场景（场景 01—38）")).toBeInTheDocument();
+    expect(screen.queryByText(/^E2E-/)).not.toBeInTheDocument();
     const references = document.querySelectorAll<HTMLElement>("[data-scenario-reference]");
     expect(references.length).toBeGreaterThan(0);
     for (const reference of references) {
