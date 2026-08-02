@@ -1196,6 +1196,7 @@
 
   .gx-ops-requirements__section-heading span { color: #cb3c27; font-size: 10px; font-weight: 820; letter-spacing: .12em; }
   .gx-ops-requirements__section-heading h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.035em; margin: 4px 0 0; }
+  .gx-ops-requirements__section-intro { color: var(--ops-muted); font-size: 14px; line-height: 1.8; margin: -10px 0 24px; max-width: 960px; }
   .gx-ops-requirements__two-column { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
   .gx-ops-requirements__panel { border-left: 3px solid; border-radius: 10px; padding: 24px 26px; }
   .gx-ops-requirements__panel--success { background: #edf8f3; border-color: #21966f; }
@@ -1220,6 +1221,44 @@
   .gx-ops-requirements__entrances dl div { display: grid; gap: 12px; grid-template-columns: 68px 1fr; }
   .gx-ops-requirements__entrances dt { color: #8a95a4; font-size: 11px; font-weight: 750; }
   .gx-ops-requirements__entrances dd { color: #4d5b6d; font-size: 13px; line-height: 1.65; }
+
+  .gx-ops-requirements__capability-grid { display: grid; gap: 13px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gx-ops-requirements__capability-grid article { border: 1px solid #d8dfe7; border-radius: 13px; display: flex; flex-direction: column; min-width: 0; padding: 24px; }
+  .gx-ops-requirements__capability-grid article:last-child { grid-column: 1 / -1; }
+  .gx-ops-requirements__card-title { align-items: center; display: flex; gap: 10px; }
+  .gx-ops-requirements__card-title svg { color: #d33c27; height: 20px; width: 20px; }
+  .gx-ops-requirements__card-title h3 { font-size: 18px; margin: 0; }
+  .gx-ops-requirements__capability-grid article > p { color: #566477; font-size: 13px; line-height: 1.7; margin: 15px 0; }
+  .gx-ops-requirements__capability-grid ul { display: grid; gap: 9px; list-style: none; margin: 0 0 20px; padding: 0; }
+  .gx-ops-requirements__capability-grid li { align-items: flex-start; color: #48566a; display: flex; font-size: 12px; gap: 8px; line-height: 1.55; }
+  .gx-ops-requirements__capability-grid li svg { color: #249270; flex: 0 0 auto; height: 14px; margin-top: 2px; width: 14px; }
+  .gx-ops-requirements__capability-grid footer { background: #f3f6f8; border-radius: 9px; display: grid; gap: 5px; margin-top: auto; padding: 13px 15px; }
+  .gx-ops-requirements__capability-grid footer strong { color: #8a5660; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+  .gx-ops-requirements__capability-grid footer span { color: #26364b; font-size: 12px; line-height: 1.55; }
+
+  .gx-ops-requirements__data-domains { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gx-ops-requirements__data-domains article { background: #f5f7f9; border: 1px solid #dbe1e8; border-radius: 13px; overflow: hidden; }
+  .gx-ops-requirements__data-domains article > div { border-bottom: 1px solid #dce2e9; padding: 20px 22px 15px; }
+  .gx-ops-requirements__data-domains h3 { font-size: 18px; margin: 0 0 7px; }
+  .gx-ops-requirements__data-domains article > div span { color: #6d7989; font-size: 11px; line-height: 1.5; }
+  .gx-ops-requirements__data-domains ul { color: #4d5b6d; display: grid; font-size: 12px; gap: 9px; line-height: 1.55; margin: 18px 22px; padding-left: 18px; }
+  .gx-ops-requirements__data-domains article > p { background: #fff; border-top: 1px solid #dce2e9; color: #556275; font-size: 12px; line-height: 1.6; margin: 0; padding: 14px 22px; }
+
+  .gx-ops-requirements__rules-layout { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gx-ops-requirements__rules-layout > article { border: 1px solid #d8dfe7; border-radius: 12px; padding: 22px; }
+  .gx-ops-requirements__rules-layout h3 { font-size: 17px; margin: 0 0 12px; }
+  .gx-ops-requirements__rules-layout p { color: #5a687a; font-size: 12px; line-height: 1.7; }
+  .gx-ops-requirements__rules-layout dl { display: grid; gap: 10px; margin: 18px 0 0; }
+  .gx-ops-requirements__rules-layout dl div { background: #f4f6f8; border-radius: 8px; padding: 12px; }
+  .gx-ops-requirements__rules-layout dt { color: #9a483b; font-size: 10px; font-weight: 800; margin-bottom: 5px; }
+  .gx-ops-requirements__rules-layout dd { color: #465469; font-size: 11px; line-height: 1.55; margin: 0; }
+  .gx-ops-requirements__filter-panel { background: #142033; border-radius: 13px; color: #fff; margin-top: 14px; padding: 24px; }
+  .gx-ops-requirements__filter-panel > div { align-items: flex-start; display: flex; gap: 13px; }
+  .gx-ops-requirements__filter-panel > div svg { color: #ff806b; flex: 0 0 auto; }
+  .gx-ops-requirements__filter-panel strong { font-size: 16px; }
+  .gx-ops-requirements__filter-panel p { color: #bfc9d6; font-size: 12px; margin: 5px 0 0; }
+  .gx-ops-requirements__filter-panel ul { display: grid; gap: 8px 28px; grid-template-columns: 1fr 1fr; margin: 22px 0 0; padding-left: 20px; }
+  .gx-ops-requirements__filter-panel li { color: #d8e0ea; font-size: 12px; line-height: 1.55; }
 
   .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid { display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); }
   .gx-ops-requirements__field-grid article, .gx-ops-requirements__automation-grid article, .gx-ops-requirements__ui-grid article { border: 1px solid #dae0e7; border-radius: 12px; padding: 22px; }
@@ -1251,6 +1290,12 @@
   .gx-ops-requirements__object-table p { color: #586678; font-size: 13px; margin: 0; }
   .gx-ops-requirements__constraints { display: grid; gap: 0 22px; grid-template-columns: 1fr 1fr; margin-top: 18px; }
   .gx-ops-requirements__constraints p { color: #59677a; font-size: 13px; line-height: 1.7; }
+  .gx-ops-requirements__priority-list { border: 1px solid #d8dfe7; border-radius: 12px; overflow: hidden; }
+  .gx-ops-requirements__priority-list article { align-items: flex-start; display: grid; gap: 18px; grid-template-columns: 42px 1fr; padding: 20px; }
+  .gx-ops-requirements__priority-list article + article { border-top: 1px solid #dfe4ea; }
+  .gx-ops-requirements__priority-list article > span { color: #d33c27; font-size: 11px; font-weight: 820; padding-top: 3px; }
+  .gx-ops-requirements__priority-list h3 { font-size: 16px; margin: 0 0 7px; }
+  .gx-ops-requirements__priority-list p { color: #59677a; font-size: 13px; line-height: 1.7; margin: 0; }
   .gx-ops-requirements__acceptance { display: grid; gap: 0 18px; grid-template-columns: 1fr 1fr; list-style: none; margin: 0; padding: 0; }
   .gx-ops-requirements__acceptance li { align-items: flex-start; border-top: 1px solid #dde3e9; display: flex; gap: 14px; padding: 17px 0; }
   .gx-ops-requirements__acceptance span { color: #d33c27; font-size: 11px; font-weight: 820; }
@@ -1280,13 +1325,14 @@
 
   .gx-ops-requirements__hero, .gx-ops-requirements__two-column { grid-template-columns: 1fr; }
   .gx-ops-requirements__workflow { grid-template-columns: repeat(2, 1fr); }
-  .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers { grid-template-columns: 1fr 1fr; }
+  .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout { grid-template-columns: 1fr 1fr; }
   .gx-ops-requirements__entrances article:first-child { grid-column: auto; }
+  .gx-ops-requirements__capability-grid article:last-child { grid-column: auto; }
 }
 
 @media (max-width: 620px) {
   .gx-ops-main { padding-inline: 14px; }
-  .gx-ops-requirements__summary, .gx-ops-requirements__workflow, .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__constraints, .gx-ops-requirements__acceptance { grid-template-columns: 1fr; }
+  .gx-ops-requirements__summary, .gx-ops-requirements__workflow, .gx-ops-requirements__entrances, .gx-ops-requirements__field-grid, .gx-ops-requirements__automation-grid, .gx-ops-requirements__ui-grid, .gx-ops-requirements__layers, .gx-ops-requirements__constraints, .gx-ops-requirements__acceptance, .gx-ops-requirements__capability-grid, .gx-ops-requirements__data-domains, .gx-ops-requirements__rules-layout, .gx-ops-requirements__filter-panel ul { grid-template-columns: 1fr; }
   .gx-ops-requirements__object-table > div { align-items: flex-start; grid-template-columns: 1fr; gap: 5px; }
 }
 

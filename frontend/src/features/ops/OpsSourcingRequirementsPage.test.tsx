@@ -32,6 +32,30 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(screen.getByText("待人工接管")).toBeInTheDocument();
     expect(screen.getByText("不得静默覆盖标准商品")).toBeInTheDocument();
     expect(
+      screen.getByRole("heading", { level: 2, name: "选品能力必须形成经营闭环" }),
+    ).toBeInTheDocument();
+    const selectionCapabilities = screen.getByTestId("selection-capabilities");
+    for (const name of [
+      "市场机会中心",
+      "关键词与类目机会库",
+      "候选商品池",
+      "可解释评分引擎",
+      "单品经济模型与选品门禁",
+      "小批量测试管理",
+      "Listing 优化闭环",
+    ]) {
+      expect(within(selectionCapabilities).getByRole("heading", { level: 3, name })).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("heading", { level: 2, name: "采集数据必须覆盖市场、经营与供应端" }),
+    ).toBeInTheDocument();
+    for (const name of ["Ozon 市场端", "Ozon 店铺经营端", "1688 货源端", "派生指标层"]) {
+      expect(screen.getByRole("heading", { level: 3, name })).toBeInTheDocument();
+    }
+    expect(screen.getByText("采集任务筛选条件")).toBeInTheDocument();
+    expect(screen.getByText("落地优先级")).toBeInTheDocument();
+    expect(screen.getAllByText("自动计算分与人工修正分必须分开显示")).toHaveLength(2);
+    expect(
       screen.getByRole("heading", { level: 2, name: "完成标准与验收场景" }),
     ).toBeInTheDocument();
   });
