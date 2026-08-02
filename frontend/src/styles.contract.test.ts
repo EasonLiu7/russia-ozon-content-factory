@@ -46,6 +46,23 @@ describe("responsive shell style contract", () => {
     expect(opsNavLink).toContain("flex: 0 0 auto");
     expect(opsNavLink).toContain("white-space: nowrap");
   });
+
+  it("contains wide OPS requirement matrices without widening the page", () => {
+    const requirements = cssRule(".gx-ops-requirements");
+    const content = cssRule(".gx-ops-requirements__content");
+    const section = cssRule(".gx-ops-requirements__section");
+    const matrixWrap = cssRule(".gx-ops-requirements__matrix-wrap");
+
+    expect(requirements).toContain("min-width: 0");
+    expect(requirements).toContain("max-width: 100%");
+    expect(content).toContain("min-width: 0");
+    expect(content).toContain("grid-template-columns: minmax(0, 1fr)");
+    expect(section).toContain("min-width: 0");
+    expect(matrixWrap).toContain("min-width: 0");
+    expect(matrixWrap).toContain("max-width: 100%");
+    expect(matrixWrap).toContain("width: 100%");
+    expect(matrixWrap).toContain("overflow-x: auto");
+  });
 });
 
 describe("public frontend build contract", () => {

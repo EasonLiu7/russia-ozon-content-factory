@@ -1062,6 +1062,8 @@
     --ops-muted: #667386;
     --ops-line: #cbd4df;
     --ops-accent: #e8472d;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .gx-ops-requirements__hero {
@@ -1173,12 +1175,18 @@
   }
 
   .gx-ops-requirements__toc a:hover { background: #f2f5f8; color: #c53622; }
-  .gx-ops-requirements__content { display: grid; gap: 18px; }
+  .gx-ops-requirements__content {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
 
   .gx-ops-requirements__section {
     background: #fff;
     border: 1px solid var(--ops-line);
     border-radius: 18px;
+    min-width: 0;
     padding: clamp(24px, 4vw, 42px);
     scroll-margin-top: 142px;
   }
@@ -1379,7 +1387,10 @@
     border: 1px solid #d5dde6;
     border-radius: 13px;
     margin-top: 18px;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
+    width: 100%;
   }
 
   .gx-ops-requirements__matrix { border-collapse: collapse; min-width: 820px; width: 100%; }
