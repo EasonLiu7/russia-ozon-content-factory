@@ -152,7 +152,7 @@ export function ImageStudioPage() {
     <main style={{ padding: 24, width: "100%" }}>
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Typography.Text type="secondary">商品与内容 / 内容资产工厂</Typography.Text>
+          <Typography.Text type="secondary">AI工作台 / 智能图片</Typography.Text>
           <Typography.Title level={2} style={{ margin: "6px 0" }}>
             AI 图片工坊
           </Typography.Title>

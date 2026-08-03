@@ -16,6 +16,9 @@ import {
   message,
 } from "antd";
 import { RefreshCw } from "lucide-react";
+import { useLocation, useSearchParams } from "react-router";
+
+import { sharedRouteViewId } from "@/app/sharedRouteFocus";
 
 import {
   getFulfillmentObservation,
@@ -31,7 +34,36 @@ const formatTime = (value: string | null) =>
     ? new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
     : "—";
 
+const orderViews = {
+  "orders-after-sales-074": {
+    defaultTab: "orders",
+    description: "聚合 Ozon FBS/FBO 销售订单、状态、取消原因与履约进度。",
+    title: "订单中心",
+  },
+  "orders-after-sales-083": {
+    defaultTab: "returns",
+    description: "聚合退货、退款状态、原因、金额及其关联订单。",
+    title: "退货与退款",
+  },
+} as const;
+
 export function FulfillmentPage() {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const isFulfillmentRoute = location.pathname
+    .replace(/\/+$/u, "")
+    .endsWith("/fulfillment");
+  const orderViewId = sharedRouteViewId(
+    "orders",
+    searchParams,
+  ) as keyof typeof orderViews;
+  const view = isFulfillmentRoute
+    ? {
+        defaultTab: "orders",
+        description: "聚合 Ozon FBS/FBO 订单、取消、退货与退款观测。",
+        title: "履约工作台",
+      }
+    : orderViews[orderViewId];
   const queryClient = useQueryClient();
   const [messageApi, contextHolder] = message.useMessage();
   const observation = useQuery({
@@ -56,9 +88,9 @@ export function FulfillmentPage() {
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <Flex justify="space-between" align="flex-start" gap={16} wrap>
           <div>
-            <Typography.Title level={2} style={{ marginBottom: 4 }}>订单、履约与售后</Typography.Title>
+            <Typography.Title level={2} style={{ marginBottom: 4 }}>{view.title}</Typography.Title>
             <Typography.Text type="secondary">
-              聚合 Ozon FBS/FBO 订单、取消、退货与退款观测。
+              {view.description}
             </Typography.Text>
           </div>
           <Button type="primary" icon={<RefreshCw size={16} />} loading={sync.isPending} onClick={() => sync.mutate()}>
@@ -73,7 +105,7 @@ export function FulfillmentPage() {
           <Col xs={12} lg={6}><Card><Statistic title="退货/退款" value={data.returns.length} /></Card></Col>
         </Row>
         <Card>
-          <Tabs items={[
+          <Tabs key={`${isFulfillmentRoute ? "fulfillment" : orderViewId}:${view.defaultTab}`} defaultActiveKey={view.defaultTab} items={[
             {
               key: "orders",
               label: `订单 (${data.orders.length})`,

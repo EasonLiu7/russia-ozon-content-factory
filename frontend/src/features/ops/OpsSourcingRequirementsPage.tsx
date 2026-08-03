@@ -29,9 +29,9 @@ import {
   Workflow,
 } from "lucide-react";
 import { StickyAnchorNavigation } from "@/shared/components/StickyAnchorNavigation";
-import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
+import { OpsDeliveryContractCards } from "./OpsDeliveryContractCards";
 import { OpsNavigationArchitectureRequirements } from "./OpsNavigationArchitectureRequirements";
-import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
+import { OpsRequirementScenarioCatalog } from "./OpsRequirementScenarioCatalog";
 import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
 
 const sourcingRequirementSections = [
@@ -132,7 +132,7 @@ const selectionCapabilities = [
   {
     icon: BarChart3,
     title: "下游反馈引用：商品刊登优化",
-    goal: "在本页读取下游经营异常和优化结论，用于验证选品假设；完整任务管理属于刊登与店铺运营入口。",
+    goal: "在本页读取下游经营异常和优化结论，用于验证选品假设；完整任务管理属于运营域的店铺经营入口。",
     functions: ["低加购、低转化、高取消、高退货和排名下降诊断", "同一商品允许多个问题标签并存", "主图、标题、价格、详情、评价、广告和履约任务", "优化前后版本、指标和归因对照", "有效策略沉淀为类目模板"],
     result: "本页只显示关联商品、问题标签、前后指标和规则回写摘要，不在上游页面维护完整的商品刊登优化任务。",
   },
@@ -265,12 +265,12 @@ const retentionRules = [
 ];
 
 const upstreamPermissionRows = [
-  ["查看项目、运行、结果与证据", "选品专员/负责人/管理员/只读观察者；其他岗位受控", "组织、业务空间、国家/站点、平台、项目、资源所有者"],
-  ["创建、编辑、复制个人项目", "选品专员、负责人、管理员；其他岗位受控；只读观察者拒绝", "并发版本校验、业务版本、范围与费用额度"],
-  ["发布团队模板或采集策略", "选品负责人或管理员", "职责分离、审核/灰度、并发修订与审计"],
-  ["运行、取消、续跑与重试", "选品专员、负责人、管理员；其他岗位受控", "创建与实际执行时复核数据源授权、终端、配额和费用"],
-  ["人工改判、保存、恢复与推送", "选品专员、负责人、管理员；商品/运营岗位受控", "逐对象归属、幂等键、影响数量和字段级审计"],
-  ["导出结果", "负责人/管理员；其他岗位受控；只读观察者拒绝", "字段脱敏、数据范围、数量上限、短期地址；撤权后地址立即失效"],
+  ["查看项目、运行、结果与证据", "selection.read、evidence.read", "组织、业务空间、国家/站点、平台、项目、资源所有者"],
+  ["创建、编辑、复制个人项目", "selection.project.write", "并发版本校验、业务版本、范围与费用额度"],
+  ["发布团队模板或采集策略", "selection.template.publish、collection.policy.publish", "职责分离、审核/灰度、并发修订与审计"],
+  ["运行、取消、续跑与重试", "selection.run.execute、collection.run.control", "创建与实际执行时复核数据源授权、终端、配额和费用"],
+  ["人工改判、保存、恢复与推送", "selection.decision.write、candidate.handoff", "逐对象归属、幂等键、影响数量和字段级审计"],
+  ["导出结果", "selection.export", "字段脱敏、数据范围、数量上限、短期地址；撤权后地址立即失效"],
 ];
 
 const developerObjects = [
@@ -359,10 +359,10 @@ const contractRows = [
   { id: "market-selection-011", page: "平台热销与趋势", capability: "查看平台热销、趋势、范围和数据可信度；把市场范围或具体商品加入选品项目。", object: "MarketSnapshot / TrendSignal", api: "/market-snapshots · /trend-signals · /selection-project-links", states: "快照、信号、交接状态", permissions: "市场数据范围、加入项目", recovery: "数据源超时或缺失时显示覆盖率、截止时间、代理指标和刷新入口。", acceptance: "场景 3、38", result: "可信市场范围或具体商品被版本化加入选品项目。" },
   { id: "market-selection-012", page: "关键词与类目机会", capability: "维护关键词、类目机会、版本和证据；把机会条件加入选品项目。", object: "KeywordOpportunity / CategoryOpportunity", api: "/keyword-opportunities · /category-opportunities · /selection-project-links", states: "机会、版本、交接状态", permissions: "关键词范围、加入项目", recovery: "无真实搜索量时标明代理口径；版本失效可重新采样但不覆盖历史。", acceptance: "场景 3、35、38", result: "可复用的机会条件与证据进入项目，而非伪造商品。" },
   { id: "market-selection-013", page: "竞品监控", capability: "监控竞品商品/店铺和变化证据；把具体商品加入选品项目。", object: "CompetitorMonitor / CompetitorEvent", api: "/competitor-monitors · /competitor-events · /selection-project-links", states: "监控、事件、交接状态", permissions: "竞品范围、加入项目", recovery: "失效链接、权限不足和数据波动均保留最后成功快照与重试原因。", acceptance: "场景 31、38", result: "竞品变化形成可追溯事件和明确项目输入。" },
-  { id: "market-selection-014.projects", page: "选品项目库", capability: "新增、查询、编辑、复制、模板、版本、权限、启停、归档恢复和定时设置。", object: "SelectionProject", api: "/selection-projects · /versions · /permissions · /schedules", states: "项目生命周期、版本、并发修订", permissions: "项目查看/编辑、团队模板、计划管理", recovery: "并发版本冲突时展示字段差异；删除改为归档，历史运行仍绑定原版本。", acceptance: "场景 1、2、16、21、25、29、36", result: "团队可长期复用且不会被后续编辑改写的选品项目。" },
-  { id: "market-selection-014.designer", page: "选品器", capability: "十二预设、默认配置、组合、条件、权重、用户硬门禁、试算和保存。", object: "SelectionProjectVersion", api: "/selection-presets · /condition-dictionary · /simulations", states: "草稿配置、已保存版本、试算结果", permissions: "项目编辑、付费试算额度", recovery: "条件冲突、数据不可得和预算超限在试算阶段阻止正式运行并给出修正项。", acceptance: "场景 1、21、22", result: "形成可单选/多选、可解释、可运行的冻结条件版本。" },
-  { id: "market-selection-014.runs", page: "运行中心", capability: "创建、排队、执行、覆盖、取消、续跑、分片重试、费用和异常管理。", object: "SelectionRun", api: "/selection-runs · /attempts · /shards · /coverage", states: "运行状态、执行尝试与执行分片状态", permissions: "运行/取消/重试、数据源授权", recovery: "部分成功先展示成功分片；失败分片可幂等重试，取消不丢失已取得证据。", acceptance: "场景 3、4、17、19、25、27", result: "一次运行的覆盖、费用、结果和失败边界全部可追溯。" },
-  { id: "market-selection-014.results", page: "机会信号与商品结果", capability: "机会/商品分栏、证据、评分、分级、保存、版本比较、导出、展开和推送。", object: "OpportunitySignal / SelectionProductResult", api: "/selection-runs/:id/signals · /results · /expansions · /decisions · /exports", states: "机会保留/展开、商品分级/保留/推送", permissions: "改判、保存、导出、展开、推送", recovery: "未展开信号不能推送；7+7 天保留、回收、恢复和清理墓碑均可见。", acceptance: "场景 5—10、15、22、28、32、35", result: "具体商品结果经用户显式幂等操作后才成为候选商品。" },
+  { id: "market-selection-014", samePageSection: "选品项目库", page: "选品项目库", capability: "新增、查询、编辑、复制、模板、版本、权限、启停、归档恢复和定时设置。", object: "SelectionProject", api: "/selection-projects · /versions · /permissions · /schedules", states: "项目生命周期、版本、并发修订", permissions: "项目查看/编辑、团队模板、计划管理", recovery: "并发版本冲突时展示字段差异；删除改为归档，历史运行仍绑定原版本。", acceptance: "场景 1、2、16、21、25、29、36", result: "团队可长期复用且不会被后续编辑改写的选品项目。" },
+  { id: "market-selection-014", samePageSection: "选品器", page: "选品器", capability: "十二预设、默认配置、组合、条件、权重、用户硬门禁、试算和保存。", object: "SelectionProjectVersion", api: "/selection-presets · /condition-dictionary · /simulations", states: "草稿配置、已保存版本、试算结果", permissions: "项目编辑、付费试算额度", recovery: "条件冲突、数据不可得和预算超限在试算阶段阻止正式运行并给出修正项。", acceptance: "场景 1、21、22", result: "形成可单选/多选、可解释、可运行的冻结条件版本。" },
+  { id: "market-selection-014", samePageSection: "运行中心", page: "运行中心", capability: "创建、排队、执行、覆盖、取消、续跑、分片重试、费用和异常管理。", object: "SelectionRun", api: "/selection-runs · /attempts · /shards · /coverage", states: "运行状态、执行尝试与执行分片状态", permissions: "运行/取消/重试、数据源授权", recovery: "部分成功先展示成功分片；失败分片可幂等重试，取消不丢失已取得证据。", acceptance: "场景 3、4、17、19、25、27", result: "一次运行的覆盖、费用、结果和失败边界全部可追溯。" },
+  { id: "market-selection-014", samePageSection: "机会信号与商品结果", page: "机会信号与商品结果", capability: "机会/商品分栏、证据、评分、分级、保存、版本比较、导出、展开和推送。", object: "OpportunitySignal / SelectionProductResult", api: "/selection-runs/:id/signals · /results · /expansions · /decisions · /exports", states: "机会保留/展开、商品分级/保留/推送", permissions: "改判、保存、导出、展开、推送", recovery: "未展开信号不能推送；7+7 天保留、回收、恢复和清理墓碑均可见。", acceptance: "场景 5—10、15、22、28、32、35", result: "具体商品结果经用户显式幂等操作后才成为候选商品。" },
   { id: "market-selection-015", page: "准入与风险初筛", capability: "提供独立风险初筛与证据；允许跳过，不形成强制流水线。", object: "RiskCheck / RiskEvidence", api: "/risk-checks · /risk-evidence", states: "未执行、执行中、完成、待人工、失败", permissions: "启动检查、人工裁决", recovery: "外部数据不足时进入待人工；保留已完成证据并只重试失败检查。", acceptance: "场景 11、12、31、34", result: "用户取得可选的风险结论，不执行时明确显示未执行。" },
   { id: "source-hub-016", page: "单个 / 多链接采集", capability: "单个/多链接预检、采集、去重、逐项结果、接纳去向和恢复。", object: "CollectionTask / SourceProduct", api: "/collection-tasks · /collection-items · /source-products", states: "任务、条目、接纳状态", permissions: "创建采集、运行控制、结果接纳", recovery: "重复、限流、验证码、解析失败逐条显示；单条失败不终止整批，可重试或人工接管。", acceptance: "场景 14、17、26、33", result: "形成可修订来源商品；不直接创建候选或标准商品。" },
   { id: "source-hub-017", page: "关键词 / 类目采集", capability: "维护查询条件、候选预览、范围、版本、去重和运行历史。", object: "CollectionStrategy / DiscoveryResult", api: "/collection-strategies · /discovery-results · /source-products", states: "策略、运行、发现、详情状态", permissions: "来源范围、创建/运行策略", recovery: "翻页中断、无结果、重复和风控按分片恢复；历史范围版本不可变。", acceptance: "场景 26、27、29", result: "先形成轻量发现结果，用户展开后才生成来源商品。" },
@@ -374,26 +374,6 @@ const contractRows = [
   { id: "source-collection-tasks", page: "采集任务中心", capability: "统一查看全部采集任务、步骤、结果、快照、失败与人工接管。", object: "CollectionTask / CaptureSnapshot", api: "/collection-tasks · /steps · /artifacts · /exceptions", states: "任务与步骤状态", permissions: "查看、暂停、继续、取消、重试", recovery: "暂停/继续/取消/重试均幂等；失败项定位到来源、步骤和恢复动作。", acceptance: "场景 17、19、26、27", result: "协作者可从一个入口诊断和恢复所有真实采集任务。" },
   { id: "owned-product-import", page: "自有商品导入", capability: "文件、手工或接口导入、字段映射、预检、部分成功、错误修正和批次追溯。", object: "ImportBatch / OwnedSourceProduct", api: "/import-batches · /mappings · /rows · /owned-source-products", states: "批次、行校验、接纳状态", permissions: "导入、修正、接纳、受控撤销", recovery: "错误行隔离且不污染成功行；支持下载错误、修正重检和幂等续跑。", acceptance: "场景 15、16、19、26", result: "形成可追溯的自有来源商品，后续标准化由用户选择。" },
 ];
-
-const businessRouteById: Record<string, string> = {
-  "market-selection-011": "/workspace/capabilities/market-selection-011",
-  "market-selection-012": "/workspace/capabilities/market-selection-012",
-  "market-selection-013": "/workspace/capabilities/market-selection-013",
-  "market-selection-014.projects": "/selection/projects",
-  "market-selection-014.designer": "/selection/projects/:projectId/designer",
-  "market-selection-014.runs": "/selection/runs",
-  "market-selection-014.results": "/selection/results",
-  "market-selection-015": "/workspace/capabilities/market-selection-015",
-  "source-hub-016": CAPABILITY_CATALOG.find(({ id }) => id === "source-hub-016")?.route ?? "/sourcing/intake",
-  "source-hub-017": "/workspace/capabilities/source-hub-017",
-  "source-hub-018": "/workspace/capabilities/source-hub-018",
-  "source-hub-019": "/workspace/capabilities/source-hub-019",
-  "source-hub-020": CAPABILITY_CATALOG.find(({ id }) => id === "source-hub-020")?.route ?? "/sourcing/adapter",
-  "source-hub-021": CAPABILITY_CATALOG.find(({ id }) => id === "source-hub-021")?.route ?? "/sourcing/rules",
-  "source-hub-022": "/workspace/capabilities/source-hub-022",
-  "source-collection-tasks": CAPABILITY_CATALOG.find(({ id }) => id === "source-collection-tasks")?.route ?? "/sourcing/tasks",
-  "owned-product-import": CAPABILITY_CATALOG.find(({ id }) => id === "owned-product-import")?.route ?? "/imports",
-};
 
 const acceptance = [
   "单链接能获得带真实缩略图、商品规格、属性、价格、供应商和履约信息的来源商品。",
@@ -425,7 +405,7 @@ export function OpsSourcingRequirementsPage() {
             <span>开发契约</span>
             <span>非功能实现证明</span>
           </div>
-          <p className="gx-ops-eyebrow"><PackageSearch size={15} /> 选品与货源 · 采集中心</p>
+          <p className="gx-ops-eyebrow"><PackageSearch size={15} /> 产品 · 主入口 · 选品与采集</p>
           <h1 id="ops-sourcing-title">选品与采集：完整产品与开发需求</h1>
           <p className="gx-ops-requirements__lead">
             本页定义如何保存可复用选品项目、组合十二种选品方法、运行并解释结果，再通过五类采集取得真实来源商品。
@@ -467,7 +447,7 @@ export function OpsSourcingRequirementsPage() {
 
         <section className="gx-ops-requirements__section" id="architecture">
           <div className="gx-ops-requirements__section-heading"><Route /><div><span>02 · 信息架构</span><h2>一级与二级功能入口</h2></div></div>
-          <p className="gx-ops-requirements__section-intro">四个一级能力域共用项目、运行和来源上下文，但每个二级入口必须有独立对象、页面状态和完成标准，不能用一张万能表格换标题。</p>
+          <p className="gx-ops-requirements__section-intro">四组页面功能区共用项目、运行和来源上下文，但每项功能必须有独立对象、页面状态和完成标准，不能用一张万能表格换标题。</p>
           <div className="gx-ops-requirements__feature-tree" data-testid="selection-sourcing-feature-tree">
             {featureTree.map((branch, index) => <article key={branch.title}><div className="gx-ops-requirements__tree-index">0{index + 1}</div><div><span>{branch.object}</span><h3>{branch.title}</h3><ul>{branch.children.map((child) => <li key={child}><CheckCircle2 />{child}</li>)}</ul><footer><strong>最终交付结果</strong><p>{branch.result}</p></footer></div></article>)}
           </div>
@@ -606,8 +586,9 @@ export function OpsSourcingRequirementsPage() {
           <div className="gx-ops-requirements__object-table" role="table" aria-label="核心业务对象">
             {developerObjects.map(([name, description]) => <div role="row" key={name}><code role="cell">{name}</code><p role="cell">{description}</p></div>)}
           </div>
-          <h3 className="gx-ops-requirements__subheading">角色、动作与数据范围</h3>
-          <div className="gx-ops-requirements__matrix-wrap"><table className="gx-ops-requirements__matrix"><thead><tr><th>动作</th><th>默认授权</th><th>强制控制</th></tr></thead><tbody>{upstreamPermissionRows.map(([action, roles, control]) => <tr key={action}><th scope="row">{action}</th><td>{roles}</td><td>{control}</td></tr>)}</tbody></table></div>
+          <h3 className="gx-ops-requirements__subheading">自定义权限、动作与数据范围</h3>
+          <p className="gx-ops-requirements__section-intro">权限以可自定义的能力项与数据范围为真源；岗位名称只作为可编辑权限预设示例，不能成为导航或接口授权的固定依据。</p>
+          <div className="gx-ops-requirements__matrix-wrap"><table className="gx-ops-requirements__matrix"><thead><tr><th>动作</th><th>所需能力与数据范围</th><th>强制控制</th></tr></thead><tbody>{upstreamPermissionRows.map(([action, abilities, control]) => <tr key={action}><th scope="row">{action}</th><td>{abilities}</td><td>{control}</td></tr>)}</tbody></table></div>
           <div className="gx-ops-requirements__constraints">
             <p><strong>隔离：</strong>所有对象必须包含组织和业务空间归属，查询、任务与媒体存储不得跨租户。</p>
             <p><strong>幂等：</strong>相同来源、同一任务重试不得重复建档；批量导入需提供幂等键与冲突结果。</p>
@@ -619,11 +600,7 @@ export function OpsSourcingRequirementsPage() {
         <section className="gx-ops-requirements__section" id="contracts">
           <div className="gx-ops-requirements__section-heading"><ClipboardCheck /><div><span>14 · 交付</span><h2>入口、对象与最终交付矩阵</h2></div></div>
           <p className="gx-ops-requirements__section-intro">路由存在或页面能打开不代表功能完成。每个入口必须同时具备独立对象、服务接口、持久化、状态、权限、异常恢复和验收结果。</p>
-          <div className="gx-ops-requirements__matrix-wrap">
-            <table className="gx-ops-requirements__matrix gx-ops-requirements__matrix--contract"><thead><tr><th>稳定入口 ID</th><th>页面/二级入口</th><th>正式业务路由后缀</th><th>必须完整实现的能力</th><th>核心对象</th><th>接口资源族</th><th>关键状态</th><th>关键权限</th><th>异常与恢复</th><th>对应验收场景</th><th>完成后的最终结果</th></tr></thead><tbody>
-              {contractRows.map((row) => <tr key={row.id}><th scope="row"><code>{row.id}</code></th><td>{row.page}</td><td><code>{businessRouteById[row.id]}</code></td><td>{row.capability}</td><td><code>{row.object}</code></td><td><code>{row.api}</code></td><td>{row.states}</td><td>{row.permissions}</td><td>{row.recovery}</td><td><OpsScenarioReferences spec={row.acceptance} /></td><td>{row.result}</td></tr>)}
-            </tbody></table>
-          </div>
+          <OpsDeliveryContractCards rows={contractRows} />
           <h3 className="gx-ops-requirements__subheading">落地优先级</h3>
           <div className="gx-ops-requirements__priority-list">
             {rolloutPriorities.map(([title, body], index) => <article key={title}><span>{String(index + 1).padStart(2, "0")}</span><div><h3>{title}</h3><p>{body}</p></div></article>)}

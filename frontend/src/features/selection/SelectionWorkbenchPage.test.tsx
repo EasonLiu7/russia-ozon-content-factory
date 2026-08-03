@@ -122,6 +122,7 @@ it("用可复用项目和版本化结果池承载选品入口，并认领进入�
   );
 
   expect(await screen.findByRole("heading", { name: "选品项目与结果池" })).toBeVisible();
+  expect(screen.getByText("产品 / 市场选品")).toBeVisible();
   expect(await screen.findByText("俄罗斯收纳用品机会")).toBeVisible();
   expect(await screen.findByText("1688 大容量旅行收纳袋")).toBeVisible();
   expect(screen.getByRole("img", { name: "1688 大容量旅行收纳袋商品图" })).toBeVisible();

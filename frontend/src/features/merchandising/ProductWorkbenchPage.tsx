@@ -217,7 +217,7 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <Flex justify="space-between" align="end" gap={16} wrap>
           <div>
-            <Typography.Text type="secondary">商品与内容 / 标准商品中台</Typography.Text>
+            <Typography.Text type="secondary">产品 / 商品生产</Typography.Text>
             <Typography.Title level={2} style={{ margin: "6px 0" }}>
               {intakeFocused ? "商品认领与标准化" : "商品工作台"}
             </Typography.Title>

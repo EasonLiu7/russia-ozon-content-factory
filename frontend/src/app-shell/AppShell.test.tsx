@@ -198,8 +198,17 @@ describe("final ERP AppShell", () => {
     expect(within(panel).getByRole("link", { name: /集成中心/u })).toBeVisible();
     expect(within(panel).getByRole("link", { name: /安全中心/u })).toBeVisible();
 
-    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
-    expect(within(sidebar).queryByText("组织资料")).not.toBeInTheDocument();
-    expect(within(sidebar).queryByText("软件订阅")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "ERP 主导航" }),
+    ).not.toBeInTheDocument();
+    const managementNavigation = screen.getByRole("navigation", {
+      name: "账户与组织管理导航",
+    });
+    expect(
+      within(managementNavigation).getByRole("link", { name: /组织资料/u }),
+    ).toBeVisible();
+    expect(
+      within(managementNavigation).getByRole("link", { name: /软件订阅/u }),
+    ).toBeVisible();
   });
 });

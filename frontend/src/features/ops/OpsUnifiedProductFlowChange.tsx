@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
+import { OpsOfficialWebsiteEntryReference } from "./OpsOfficialWebsiteEntryReference";
 
 type OpsUnifiedProductFlowChangeProps = {
   focus: "discovery" | "production";
@@ -33,49 +34,56 @@ const changeRows = [
   ["选品入口", "只有能力目录和需求说明", "新增选品项目、运行、结果池、评分证据、保留期限与认领动作"],
   ["链接入口", "采集任务与商品认领入口割裂", "任务或来源商品可携带来源商品与快照上下文直接进入认领"],
   ["认领结果", "认领后停留在来源列表", "成功后直接进入对应标准商品的智能编辑抽屉"],
-  ["商品编辑", "多个专业入口反复打开相似页面", "一个商品上下文内完成事实、平台类目、定价、内容图片和发布准备"],
-  ["专业入口", "容易被误解为必经流水线", "改为规则配置、批量治理、异常队列和高级运营中心"],
+  ["商品编辑", "多个进阶工具反复打开相似页面", "一个商品上下文内完成事实、平台类目、定价、内容图片和发布准备"],
+  ["进阶工具", "容易被误解为必经流水线", "改为规则配置、批量治理、异常队列和高级运营中心"],
   ["发布边界", "预检与真实写入容易混淆", "继续保持零写入预检；真实 Ozon 写入仍未开放"],
 ];
 
 const deliveryRows = [
-  [
+  {
+    scope:
     "选品项目",
-    "选品与货源 → 市场与选品（/selection/projects）",
-    "创建、编辑并复用选品条件；每次运行冻结项目版本",
-    "已接入当前落库的真实 1688 确认快照；全市场数据源待接入",
-  ],
-  [
+    capabilityId: "market-selection-014",
+    section: "选品项目库与选品器",
+    delivered: "创建、编辑并复用选品条件；每次运行冻结项目版本",
+    status: "已接入当前落库的真实 1688 确认快照；全市场数据源待接入",
+  },
+  {
+    scope:
     "选品结果池",
-    "同一页面的推荐 / 观察 / 淘汰结果池",
-    "展示商品图、来源、价格、评分证据和七天保留期；结果可幂等认领",
-    "当前数据范围可用；不会用静态样例补足结果",
-  ],
-  [
+    capabilityId: "market-selection-014",
+    section: "运行、机会信号与商品结果",
+    delivered: "展示商品图、来源、价格、评分证据和七天保留期；结果可幂等认领",
+    status: "当前数据范围可用；不会用静态样例补足结果",
+  },
+  {
+    scope:
     "链接采集认领",
-    "选品与货源 → 单个 / 多链接采集、采集任务、货源商品库",
-    "已完成快照携带来源商品和快照上下文直达认领；认领后打开对应商品",
-    "上下文直达已完成；本地采集执行终端仍待接入",
-  ],
-  [
+    capabilityId: "source-hub-016",
+    delivered: "已完成快照携带来源商品和快照上下文直达认领；认领后打开对应商品",
+    status: "上下文直达已完成；本地采集执行终端仍待接入",
+  },
+  {
+    scope:
     "统一智能编辑",
-    "商品与内容 → 商品自动化生产工作台（/products/master）",
-    "在同一商品上下文处理来源事实、平台版本、类目属性、定价、目标市场内容图片和人工修订",
-    "现有 P1-S02 能力已汇流；URL 可恢复当前商品和作业区域",
-  ],
-  [
+    capabilityId: "product-hub-032",
+    delivered: "在同一商品上下文处理来源事实、平台版本、类目属性、定价、目标市场内容图片和人工修订",
+    status: "现有 P1-S02 能力已汇流；URL 可恢复当前商品和作业区域",
+  },
+  {
+    scope:
     "发布准备",
-    "商品工作台 → 发布准备与预检",
-    "冻结待刊登商品包并执行字段级 Dry-run，保留审计与上游过期标记",
-    "零外部写入可用；真实店铺发布、批量发布与失败恢复待后续接入",
-  ],
-  [
-    "专业中心",
-    "货源、类目、内容、定价、刊登等独立入口",
-    "继续承载规则配置、批量治理、异常队列与高级运营，不再要求单品逐页通关",
-    "路由保留，业务定位已调整",
-  ],
-];
+    capabilityId: "listing-online-products-061",
+    delivered: "冻结待刊登商品包并执行字段级预检，保留审计与上游过期标记",
+    status: "零外部写入可用；真实店铺发布、批量发布与失败恢复待后续接入",
+  },
+  {
+    scope: "进阶工具",
+    capabilityId: "product-hub-035",
+    delivered: "货源、类目、内容、定价、刊登等入口继续承载规则配置、批量治理、异常队列与高级运营",
+    status: "路由保留，业务定位已调整；不再要求单品逐页通关",
+  },
+] as const;
 
 function FlowLane({ title, summary, steps }: { title: string; summary: string; steps: string[][] }) {
   return (
@@ -119,7 +127,7 @@ export function OpsUnifiedProductFlowChange({ focus }: OpsUnifiedProductFlowChan
 
       <div className="gx-ops-flow-change__comparison">
         <article>
-          <CircleDot aria-hidden="true" /><div><h3>原来的使用方式</h3><p>把货源、类目、内容、定价、刊登准备等专业入口当成固定步骤，用户需要反复查找同一商品并重新理解上下文。</p></div>
+          <CircleDot aria-hidden="true" /><div><h3>原来的使用方式</h3><p>把货源、类目、内容、定价、刊登准备等进阶工具当成固定步骤，用户需要反复查找同一商品并重新理解上下文。</p></div>
         </article>
         <article>
           <CheckCircle2 aria-hidden="true" /><div><h3>改造后的使用方式</h3><p>普通运营在一个商品生产工作台连续完成主任务；专业人员仍可进入独立中心配置规则、批量处理和解决异常。</p></div>
@@ -128,7 +136,7 @@ export function OpsUnifiedProductFlowChange({ focus }: OpsUnifiedProductFlowChan
 
       <div className="gx-ops-flow-change__principle">
         <Sparkles aria-hidden="true" />
-        <div><strong>专业入口不再是主流程必经页</strong><p>货源配对、类目属性、内容图片、利润门禁和刊登校验保留，但定位改为规则配置、批量治理、异常处理和高级运营，而不是迫使每件商品逐页通关。</p></div>
+        <div><strong>进阶工具不再是主流程必经页</strong><p>货源配对、类目属性、内容图片、利润门禁和刊登校验保留，但定位改为规则配置、批量治理、异常处理和高级运营，而不是迫使每件商品逐页通关。</p></div>
       </div>
 
       <div className="gx-ops-flow-change__changes">
@@ -146,7 +154,7 @@ export function OpsUnifiedProductFlowChange({ focus }: OpsUnifiedProductFlowChan
         <div className="gx-ops-flow-change__table-wrap">
           <table>
             <thead><tr><th>改造对象</th><th>官网入口</th><th>本轮落地能力</th><th>真实状态与边界</th></tr></thead>
-            <tbody>{deliveryRows.map(([scope, entry, delivered, status]) => <tr key={scope}><th scope="row">{scope}</th><td>{entry}</td><td>{delivered}</td><td>{status}</td></tr>)}</tbody>
+            <tbody>{deliveryRows.map((row) => <tr key={`${row.scope}-${row.capabilityId}`}><th scope="row">{row.scope}</th><td><OpsOfficialWebsiteEntryReference capabilityId={row.capabilityId} samePageSection={"section" in row ? row.section : undefined} /></td><td>{row.delivered}</td><td>{row.status}</td></tr>)}</tbody>
           </table>
         </div>
         <div className="gx-ops-flow-change__api-notes">

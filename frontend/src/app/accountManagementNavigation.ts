@@ -1,3 +1,5 @@
+import { Bell, LockKeyhole, UserRound, type LucideIcon } from "lucide-react";
+
 import {
   resolveNavigationItems,
   type ResolvedNavigationItem,
@@ -12,6 +14,7 @@ export type AccountManagementEntryState =
 
 export type AccountManagementEntry = {
   id: string;
+  icon?: LucideIcon;
   label: string;
   route?: string;
   state: AccountManagementEntryState;
@@ -66,15 +69,16 @@ const SECURITY_ENTRY_IDS = [
 ] as const;
 
 const ACCOUNT_ENTRIES: readonly AccountManagementEntry[] = [
-  { id: "account-profile", label: "个人资料", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
-  { id: "account-security", label: "账号安全", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
-  { id: "account-notifications", label: "通知偏好", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
+  { id: "account-profile", icon: UserRound, label: "个人资料", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
+  { id: "account-security", icon: LockKeyhole, label: "账号安全", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
+  { id: "account-notifications", icon: Bell, label: "通知偏好", state: "NOT_IMPLEMENTED", stateLabel: "规划中" },
 ];
 
 function toManagementEntry(item: ResolvedNavigationItem): AccountManagementEntry {
   if (item.implementationStatus === "NOT_IMPLEMENTED") {
     return {
       id: item.id,
+      icon: item.icon,
       label: item.label,
       route: item.route,
       state: "NOT_IMPLEMENTED",
@@ -84,6 +88,7 @@ function toManagementEntry(item: ResolvedNavigationItem): AccountManagementEntry
   if (item.disabledReason === "当前账号能力不足") {
     return {
       id: item.id,
+      icon: item.icon,
       label: item.label,
       route: undefined,
       state: "UNAVAILABLE",
@@ -93,6 +98,7 @@ function toManagementEntry(item: ResolvedNavigationItem): AccountManagementEntry
   if (item.availability === "CONTEXTUAL") {
     return {
       id: item.id,
+      icon: item.icon,
       label: item.label,
       route: undefined,
       state: "CONTEXTUAL",
@@ -102,6 +108,7 @@ function toManagementEntry(item: ResolvedNavigationItem): AccountManagementEntry
   if (item.implementationStatus === "PARTIAL") {
     return {
       id: item.id,
+      icon: item.icon,
       label: item.label,
       route: item.route,
       state: "PARTIAL",
@@ -110,6 +117,7 @@ function toManagementEntry(item: ResolvedNavigationItem): AccountManagementEntry
   }
   return {
     id: item.id,
+    icon: item.icon,
     label: item.label,
     route: item.route,
     state: "IMPLEMENTED",

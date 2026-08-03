@@ -47,6 +47,7 @@ describe("货源采集入口", () => {
   it("把创建、任务和执行终端拆成三个业务语义不同的页面", async () => {
     const intake = renderPage(<SourceIntakePage />);
     expect(await screen.findByRole("heading", { name: "单个 / 多链接采集" })).toBeVisible();
+    expect(screen.getByText("产品 / 采集与货源")).toBeVisible();
     expect(screen.getByText("创建链接采集任务")).toBeVisible();
     intake.unmount();
 
@@ -80,6 +81,7 @@ describe("货源采集入口", () => {
     });
     renderPage(<SourceLibraryPage />);
     expect(await screen.findByRole("heading", { name: "货源商品库" })).toBeVisible();
+    expect(screen.getByText("产品 / 采集与货源")).toBeVisible();
     expect(await screen.findByText("真实货源商品")).toBeVisible();
     expect(screen.getByRole("img", { name: "真实货源商品商品图" })).toBeVisible();
     expect(screen.getByText("已确认不可变快照")).toBeVisible();

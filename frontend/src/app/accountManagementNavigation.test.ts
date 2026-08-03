@@ -72,7 +72,9 @@ describe("resolveAccountManagementSections", () => {
       routePrefix: "/o/acme/w/global",
     }).find(({ id }) => id === "account");
 
-    expect(account?.entries).toEqual([
+    expect(
+      account?.entries.map(({ icon: _icon, ...entry }) => entry),
+    ).toEqual([
       {
         id: "account-profile",
         label: "个人资料",

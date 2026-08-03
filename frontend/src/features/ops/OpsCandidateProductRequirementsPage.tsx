@@ -19,9 +19,9 @@ import {
   Workflow,
 } from "lucide-react";
 import { StickyAnchorNavigation } from "@/shared/components/StickyAnchorNavigation";
-import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
+import { OpsDeliveryContractCards } from "./OpsDeliveryContractCards";
 import { OpsNavigationArchitectureRequirements } from "./OpsNavigationArchitectureRequirements";
-import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
+import { OpsRequirementScenarioCatalog } from "./OpsRequirementScenarioCatalog";
 import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
 
 const candidateRequirementSections = [
@@ -37,8 +37,6 @@ const candidateRequirementSections = [
   { id: "candidate-contract", label: "开发矩阵" },
   { id: "candidate-acceptance", label: "完成标准" },
 ] as const;
-
-const officialRoute = (id: string, fallback: string) => CAPABILITY_CATALOG.find((entry) => entry.id === id)?.route ?? fallback;
 
 const featureTree = [
   {
@@ -171,26 +169,29 @@ const stateLanes = [
 ];
 
 const permissionRows = [
-  ["查看候选与来源证据", "选品/商品/采购/运营（按数据范围）", "组织、业务空间、国家/平台、项目和负责人范围"],
-  ["编辑、分派和人工改判", "允许：商品专员、选品负责人；受控：商品负责人、管理员；拒绝：只读观察者", "后端校验权限、并发版本标记和字段级审计"],
-  ["合并、归档与受控拆分", "允许：选品负责人、商品负责人；受控：管理员；拒绝：只读观察者", "显示下游引用；存在不可安全迁移引用时禁止直接撤销"],
-  ["启动付费或第三方任务", "具有对应工具权限和额度的角色", "创建和真正执行时都复核授权、配额与费用"],
-  ["新建、关联、拆分或改绑标准商品", "允许：商品专员；受控：选品负责人、商品负责人、运营、管理员；拒绝：只读观察者", "允许跳过可选任务，但必须校验最低身份、并发版本、幂等键和关系影响"],
-  ["导出与批量操作", "按授权角色", "字段脱敏、数量上限、短期下载地址和完整审计"],
-  ["只读观察", "只读观察者", "只允许查看获授权项目、结果、候选和证据；拒绝运行、编辑、保存、推送、改判、导出和启动任务"],
+  ["查看候选与来源证据", "candidate.read、evidence.read", "组织、业务空间、国家/平台、项目和负责人数据范围"],
+  ["编辑、分派和人工改判", "candidate.write、candidate.assign、candidate.decision.write", "后端校验能力、数据范围、并发版本标记和字段级审计"],
+  ["合并、归档与受控拆分", "candidate.merge、candidate.archive、candidate.split", "显示下游引用；存在不可安全迁移引用时禁止直接撤销"],
+  ["启动付费或第三方任务", "ai.execute 或 integration.execute，并具备资源额度", "创建和真正执行时都复核授权、配额与费用"],
+  ["新建、关联、拆分或改绑标准商品", "product.master.write、product.relation.write", "允许跳过可选任务，但必须校验最低身份、并发版本、幂等键和关系影响"],
+  ["导出与批量操作", "candidate.export、candidate.batch", "字段脱敏、数量上限、短期下载地址和完整审计"],
+  ["只读观察", "candidate.read（只读能力集合）", "只允许查看获授权项目、结果、候选和证据；拒绝运行、编辑、保存、推送、改判、导出和启动任务"],
 ];
 
 const contractRows = [
-  { id: "market-selection-014.candidates", page: "候选商品工作区", route: "/selection/candidates", capability: "完整候选信息、真实缩略图、版本、分派、合并、市场意向、可选任务和标准商品关系。", object: "CandidateProduct / CandidateMarketIntent", api: "/candidate-products · /versions · /relations · /tasks", states: "生命周期、业务处置、标准关系、各工具状态", permissions: "编辑、合并、创建标准商品、启动付费任务", recovery: "幂等推送、疑似重复人工裁决、批量部分失败、ETag 冲突和撤权后任务停止。", acceptance: "场景 10—16、23、24、30、31、33", result: "形成长期可维护、可自由加工并可关联标准商品的候选资产。" },
-  { id: "product-hub-033", page: "商品认领与标准化", route: "/products/intake", capability: "统一待认领队列、来源对照、查重、单位与规格标准化，新建、关联、合并或拒绝。", object: "ProductClaim / Normalization", api: "/product-claims · /normalizations · /duplicate-cases", states: "待认领、处理中、冲突、已认领、已拒绝", permissions: "商品专员；负责人和管理员受控", recovery: "缺关键身份、规格或单位时阻止认领完成；冲突可逐字段裁决，拒绝可审计恢复。", acceptance: "场景 11、13、14、16、19、23、30", result: "候选商品在不破坏来源证据的前提下，新建或关联标准商品单元与商品规格。" },
-  { id: "product-hub-032", page: "商品工作台", route: "/products/master", capability: "标准商品单元和商品规格列表、详情、规格矩阵、属性、媒体、包装、货源、版本、批量工作区和生命周期。", object: "MasterProduct / MasterVariant", api: "/master-products · /variants · /versions · /lifecycle", states: "草稿、审核中、已冻结、停用、归档；版本与生命周期正交", permissions: "商品专员、负责人和管理员；其他岗位按范围只读或受控", recovery: "并发冲突返回差异；有下游引用的商品规格禁止删除，改为受控停用或新版本。", acceptance: "场景 11、13、14、16、19、23、24、30", result: "形成可刷新恢复、平台无关且完整可审计的企业商品主数据。" },
-  { id: "product-hub-035", page: "货源配对", route: "/products/sources", capability: "按标准商品规格维护一个主货源、多个有序备用货源、规格换算、最小起订量、优先级、有效期和切换模拟。", object: "SourceBinding / ProductSourceRelation", api: "/master-products/:id/sources · /source-differences · /switch-simulations", states: "待验证、有效、暂停、失效；主备关系版本", permissions: "商品和采购岗位；主备切换受控", recovery: "来源价格、库存、规格变化只生成差异；切换前展示成本、库存、利润和下游影响。", acceptance: "场景 13、14、16、19", result: "每个标准商品规格拥有可校验、可切换、可追溯的主备货源。" },
-  { id: "product-hub-036", page: "类目与属性", route: "/products/mappings", capability: "搜索真实平台类目树，维护标准商品单元与商品规格的属性映射、单位和枚举，显示必填属性、条件属性及字段级校验。", object: "Category / AttributeMapping", api: "/platform-categories · /attribute-definitions · /product-mappings · /validations", states: "未映射、部分映射、待确认、有效、失效", permissions: "商品和刊登岗位；平台范围受控", recovery: "平台类目版本变化生成差异和过期提示；缺必填属性阻止进入刊登准备但不阻止标准草稿。", acceptance: "场景 13、14、16、18、19", result: "标准商品获得带版本的目标平台类目和属性映射。" },
-  { id: "product-hub-040", page: "商品质检与生命周期", route: "/products/quality", capability: "检查身份、货源、属性、包装、内容、合规、定价和平台适配；定位字段、规则、证据和修复入口。", object: "QualityCheck / Lifecycle", api: "/quality-checks · /issues · /rechecks · /lifecycle-transitions", states: "错误/警告/提示；待整改、待复检、已通过、已冻结、已过期", permissions: "商品审核；生命周期迁移需职责授权", recovery: "复检不删除历史；冻结后上游变化生成新问题或过期标记，非法迁移被后端拒绝。", acceptance: "场景 14、15、16、18、19", result: "商品质量问题可定位、可整改、可复检并真实控制下游状态。" },
+  { id: "product-hub-033", samePageSection: "候选商品工作区", page: "候选商品工作区", capability: "完整候选信息、真实缩略图、版本、分派、合并、市场意向、可选任务和标准商品关系。", object: "CandidateProduct / CandidateMarketIntent", api: "/candidate-products · /versions · /relations · /tasks", states: "生命周期、业务处置、标准关系、各工具状态", permissions: "candidate.read/write/merge、product.master.write，并受数据范围和资源额度约束", recovery: "幂等推送、疑似重复人工裁决、批量部分失败、并发版本冲突和撤权后任务停止。", acceptance: "场景 10—16、23、24、30、31、33", result: "形成长期可维护、可自由加工并可关联标准商品的候选资产。" },
+  { id: "product-hub-033", samePageSection: "认领与标准化", page: "商品认领与标准化", capability: "统一待认领队列、来源对照、查重、单位与规格标准化，新建、关联、合并或拒绝。", object: "ProductClaim / Normalization", api: "/product-claims · /normalizations · /duplicate-cases", states: "待认领、处理中、冲突、已认领、已拒绝", permissions: "product.intake.write，并受组织、业务空间和商品范围约束", recovery: "缺关键身份、规格或单位时阻止认领完成；冲突可逐字段裁决，拒绝可审计恢复。", acceptance: "场景 11、13、14、16、19、23、30", result: "候选商品在不破坏来源证据的前提下，新建或关联标准商品单元与商品规格。" },
+  { id: "product-hub-032", page: "商品工作台", route: "/products/master", capability: "标准商品单元和商品规格列表、详情、规格矩阵、属性、媒体、包装、货源、版本、批量工作区和生命周期。", object: "MasterProduct / MasterVariant", api: "/master-products · /variants · /versions · /lifecycle", states: "草稿、审核中、已冻结、停用、归档；版本与生命周期正交", permissions: "product.master.read/write/lifecycle，并受组织、业务空间和商品数据范围约束", recovery: "并发冲突返回差异；有下游引用的商品规格禁止删除，改为受控停用或新版本。", acceptance: "场景 11、13、14、16、19、23、24、30", result: "形成可刷新恢复、平台无关且完整可审计的企业商品主数据。" },
+  { id: "product-hub-035", page: "货源配对", route: "/products/sources", capability: "按标准商品规格维护一个主货源、多个有序备用货源、规格换算、最小起订量、优先级、有效期和切换模拟。", object: "SourceBinding / ProductSourceRelation", api: "/master-products/:id/sources · /source-differences · /switch-simulations", states: "待验证、有效、暂停、失效；主备关系版本", permissions: "product.source.read/write/switch，并受供应商、仓库和商品范围约束", recovery: "来源价格、库存、规格变化只生成差异；切换前展示成本、库存、利润和下游影响。", acceptance: "场景 13、14、16、19", result: "每个标准商品规格拥有可校验、可切换、可追溯的主备货源。" },
+  { id: "product-hub-036", page: "类目与属性", route: "/products/mappings", capability: "搜索真实平台类目树，维护标准商品单元与商品规格的属性映射、单位和枚举，显示必填属性、条件属性及字段级校验。", object: "Category / AttributeMapping", api: "/platform-categories · /attribute-definitions · /product-mappings · /validations", states: "未映射、部分映射、待确认、有效、失效", permissions: "product.mapping.read/write，并受平台、站点与商品范围约束", recovery: "平台类目版本变化生成差异和过期提示；缺必填属性阻止进入刊登准备但不阻止标准草稿。", acceptance: "场景 13、14、16、18、19", result: "标准商品获得带版本的目标平台类目和属性映射。" },
+  { id: "product-hub-040", page: "商品质检与生命周期", route: "/products/quality", capability: "检查身份、货源、属性、包装、内容、合规、定价和平台适配；定位字段、规则、证据和修复入口。", object: "QualityCheck / Lifecycle", api: "/quality-checks · /issues · /rechecks · /lifecycle-transitions", states: "错误/警告/提示；待整改、待复检、已通过、已冻结、已过期", permissions: "product.quality.review、product.lifecycle.transition，两个能力可分离配置", recovery: "复检不删除历史；冻结后上游变化生成新问题或过期标记，非法迁移被后端拒绝。", acceptance: "场景 14、15、16、18、19", result: "商品质量问题可定位、可整改、可复检并真实控制下游状态。" },
   { id: "content-ai-042", page: "多语言文案", route: "/content/drafts", capability: "基于已审核事实、类目规则和店铺风格生成/翻译标题、卖点、描述和搜索词，并支持人工编辑、审核、回退。", object: "TextAsset / Localization", api: "/content-jobs · /text-assets · /versions · /reviews", states: "未执行、排队、生成中、部分成功、待审核、已冻结、可重试失败", permissions: "内容运营；付费调用与审核分离", recovery: "超时、余额不足、限流或供应商失败保留已完成产物，只重试失败步骤或人工接管。", acceptance: "场景 12—14、17、19、31", result: "形成与来源事实可对照、可编辑、可版本化的目标语言内容。" },
   { id: "content-ai-044", page: "人工智能图片工坊", route: "/content/images", capability: "按商品规格、平台和模板批量生成、编辑、质检、计费、重试和人工审核主图、场景图、卖点图和尺寸图。", object: "ImageAsset / GenerationJob", api: "/image-jobs · /image-assets · /quality-checks · /reviews", states: "未执行、排队、生成中、部分成功、待审核、已冻结、可重试失败", permissions: "视觉内容；素材范围、付费额度与审核权限", recovery: "不覆盖原图；超时、余额不足、内容审核或串图时保留血缘和成功结果，支持人工上传。", acceptance: "场景 12—14、17、19、31", result: "形成符合目标市场规范且全程可追溯的图片候选与冻结资产。" },
   { id: "pricing-profit-059", page: "利润模拟", route: "/pricing/simulator", capability: "按真实重量、采购、汇率、仓配、平台费、广告、税费和退货准备比较乐观/基准/悲观情景。", object: "ProfitScenario", api: "/profit-scenarios · /cost-components · /exchange-rates · /quotes", states: "未测算、草稿、有效、过期、不可用于生产", permissions: "定价/运营；保存报价受控", recovery: "缺成本或汇率过期时标为不可用于生产，允许补值重算，不以 0 代替。", acceptance: "场景 12—14、16、19、31", result: "形成可编辑、可版本化、可解释的利润情景与报价输入。" },
   { id: "pricing-profit-060", page: "价格与利润门禁", route: "/pricing/gates", capability: "按组织、店铺、类目和履约配置最低利润/售价边界，评估报价、审批限时例外并追踪规则影响。", object: "PriceGuard / Approval", api: "/price-guards · /evaluations · /exceptions · /approvals", states: "通过、阻断、待审批、例外有效、例外过期", permissions: "定价负责人；审批职责分离", recovery: "规则变化使旧报价/刊登包过期；例外限定范围与有效期，不能永久绕过。", acceptance: "场景 12、14、16、18、19", result: "用户选择运行时获得真实门禁结果；进入刊登准备后门禁在后端生效。" },
+  { id: "content-ai-048", page: "内容版本与审核", route: "/content/review", capability: "对目标市场文案和图片进行版本对照、字段级审核、退回修订、冻结和回退，保留人工修改与人工智能产物血缘。", object: "ContentReview / ContentVersion", api: "/content-reviews · /content-versions · /review-decisions", states: "待审核、审核中、已通过、已退回、已冻结、已过期", permissions: "content.review、content.freeze，审核与生成能力可分离配置", recovery: "撤权、并发修订或上游事实变化时拒绝旧版本冻结并返回差异；历史审核不可改写。", acceptance: "场景 12—14、16、17、19、31", result: "形成可审计、可回退且可被刊登准备引用的冻结内容版本。" },
+  { id: "listing-online-products-061", page: "刊登准备池", route: "/publication/readiness", capability: "汇总类目属性、内容图片、价格利润、平台店铺和合规检查；按平台与店铺冻结待刊登商品包。", object: "ListingReadiness / ListingPackage", api: "/listing-readiness · /listing-packages · /freeze", states: "未准备、被阻断、待审核、可冻结、已冻结、已过期", permissions: "listing.prepare、listing.freeze，并受平台与店铺数据范围约束", recovery: "缺必填或低利润时字段级阻断；上游成本、属性或内容变化使旧包过期，不静默重写。", acceptance: "场景 12—19、24、31", result: "每个平台与店铺得到可追溯的冻结待刊登商品包。" },
+  { id: "listing-online-products-063", page: "刊登校验与 Dry-run", route: "/publication/dry-run", capability: "以冻结商品包运行目标平台字段级预检，返回通过、警告、阻断和修复入口；当前严格零真实写入。", object: "PublicationDryRun / FieldValidation", api: "/publication-dry-runs · /field-validations", states: "待运行、运行中、通过、被阻断、可重试失败、结果过期", permissions: "listing.dry_run，并受平台、店铺和商品范围约束", recovery: "平台限流或字段变化时保留已完成结果，只重试失败步骤；真实写入能力与预检能力分离。", acceptance: "场景 14、16—19、24、31、34", result: "得到字段级、可修复、可审计且不会产生真实 Ozon 写入的预检结果。" },
 ];
 
 const acceptance = [
@@ -222,7 +223,7 @@ export function OpsCandidateProductRequirementsPage() {
           <div className="gx-ops-requirements__meta">
             <span>PRD-SELECTION-SOURCING-002 · 第 14—18 章</span><span>产品真源投影</span><span>开发契约</span><span>非功能实现证明</span>
           </div>
-          <p className="gx-ops-eyebrow"><Boxes size={15} /> 商品与内容 · 商品主数据</p>
+          <p className="gx-ops-eyebrow"><Boxes size={15} /> 产品 · 主入口 · 商品生产</p>
           <h1 id="ops-candidate-title">候选商品与标准商品：完整产品与开发需求</h1>
           <p className="gx-ops-requirements__lead">
             本页定义“值得继续开发的商品”如何变成长期可维护的候选资产，再成为平台无关的标准商品单元与商品规格（SPU/SKU）。
@@ -230,7 +231,7 @@ export function OpsCandidateProductRequirementsPage() {
           </p>
         </div>
         <div className="gx-ops-requirements__summary" aria-label="候选与标准商品需求摘要">
-          <span><strong>4</strong> 个一级能力域</span><span><strong>6</strong> 类独立工具</span>
+          <span><strong>4</strong> 组页面功能区</span><span><strong>6</strong> 类独立工具</span>
           <span><strong>8</strong> 组主数据编辑区</span><span><strong>0</strong> 条强制加工流水线</span>
         </div>
       </header>
@@ -256,7 +257,7 @@ export function OpsCandidateProductRequirementsPage() {
 
         <section className="gx-ops-requirements__section" id="candidate-tree">
           <div className="gx-ops-requirements__section-heading"><Route /><div><span>02 · 信息架构</span><h2>一级与二级功能入口</h2></div></div>
-          <p className="gx-ops-requirements__section-intro">四个一级能力域共享同一候选商品上下文，但每个二级能力操作独立对象和状态，不能用同一张页面换标题。</p>
+          <p className="gx-ops-requirements__section-intro">四组页面功能区共享同一候选商品上下文，但每项能力操作独立对象和状态，不能用同一张页面换标题。</p>
           <div className="gx-ops-requirements__feature-tree" data-testid="candidate-master-feature-tree">
             {featureTree.map((branch, index) => <article key={branch.title}><div className="gx-ops-requirements__tree-index">0{index + 1}</div><div><span>{branch.object}</span><h3>{branch.title}</h3><ul>{branch.children.map((child) => <li key={child}><CheckCircle2 />{child}</li>)}</ul><footer><strong>最终交付结果</strong><p>{branch.result}</p></footer></div></article>)}
           </div>
@@ -314,20 +315,17 @@ export function OpsCandidateProductRequirementsPage() {
             {stateLanes.map(([lane, states]) => <article key={lane}><h3>{lane}</h3><p>{states}</p></article>)}
           </div>
           <div className="gx-ops-requirements__matrix-wrap">
-            <table className="gx-ops-requirements__matrix"><thead><tr><th>动作</th><th>默认角色</th><th>强制控制</th></tr></thead><tbody>
-              {permissionRows.map(([action, roles, control]) => <tr key={action}><th scope="row">{action}</th><td>{roles}</td><td>{control}</td></tr>)}
+            <table className="gx-ops-requirements__matrix"><thead><tr><th>动作</th><th>所需能力与数据范围</th><th>强制控制</th></tr></thead><tbody>
+              {permissionRows.map(([action, abilities, control]) => <tr key={action}><th scope="row">{action}</th><td>{abilities}</td><td>{control}</td></tr>)}
             </tbody></table>
           </div>
+          <p className="gx-ops-requirements__section-intro">岗位名称只作为可编辑权限预设示例；正式授权由自定义角色包含的能力项与组织、业务空间、国家、平台、店铺、项目和商品数据范围共同决定。</p>
         </section>
 
         <section className="gx-ops-requirements__section" id="candidate-contract">
           <div className="gx-ops-requirements__section-heading"><Layers3 /><div><span>09 · 工程契约</span><h2>入口、接口、状态、权限与交付矩阵</h2></div></div>
           <p className="gx-ops-requirements__section-intro">一个入口只有页面、服务接口、持久化、状态、权限和验收全部成立，才允许从“部分实现”升级为“已实现”。</p>
-          <div className="gx-ops-requirements__matrix-wrap">
-            <table className="gx-ops-requirements__matrix gx-ops-requirements__matrix--contract"><thead><tr><th>稳定入口 ID</th><th>页面/二级入口</th><th>正式业务路由后缀</th><th>必须完整实现的能力</th><th>核心对象</th><th>接口资源族</th><th>关键状态</th><th>关键权限</th><th>异常与恢复</th><th>对应验收场景</th><th>完成后的最终结果</th></tr></thead><tbody>
-              {contractRows.map((row) => <tr key={row.id}><th scope="row"><code>{row.id}</code></th><td>{row.page}</td><td><code>{officialRoute(row.id, row.route)}</code></td><td>{row.capability}</td><td><code>{row.object}</code></td><td><code>{row.api}</code></td><td>{row.states}</td><td>{row.permissions}</td><td>{row.recovery}</td><td><OpsScenarioReferences spec={row.acceptance} /></td><td>{row.result}</td></tr>)}
-            </tbody></table>
-          </div>
+          <OpsDeliveryContractCards rows={contractRows} />
         </section>
 
         <section className="gx-ops-requirements__section" id="candidate-acceptance">

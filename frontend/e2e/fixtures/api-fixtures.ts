@@ -192,6 +192,20 @@ export async function installManagementApiFixtures(
       );
       return;
     }
+    if (
+      pathname === "/api/v1/organizations/current/members" &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, []);
+      return;
+    }
+    if (
+      pathname === "/api/v1/organizations/current/invitations" &&
+      method === "GET"
+    ) {
+      await fulfillJson(route, []);
+      return;
+    }
     if (pathname === "/api/v1/imports" && method === "GET") {
       listRequests += 1;
       const initialActiveItem = options.initialImportStatus

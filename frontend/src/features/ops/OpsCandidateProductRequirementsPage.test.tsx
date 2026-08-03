@@ -28,7 +28,7 @@ describe("OpsCandidateProductRequirementsPage", () => {
     expect(screen.getByText("改造后的使用方式")).toBeInTheDocument();
     expect(screen.getByText(/真实 Ozon 写入仍未开放/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "协作者应当在哪里看到什么" })).toBeInTheDocument();
-    expect(screen.getByText("商品与内容 → 商品自动化生产工作台（/products/master）")).toBeInTheDocument();
+    expect(screen.getAllByText("产品 → 主入口 → 商品工作台").length).toBeGreaterThan(0);
     expect(
       screen.getByRole("link", { name: "官网信息架构" }),
     ).toHaveAttribute("href", "#navigation-architecture");
@@ -59,7 +59,9 @@ describe("OpsCandidateProductRequirementsPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "入口、接口、状态、权限与交付矩阵" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("market-selection-014.candidates")).toBeInTheDocument();
+    expect(screen.queryByText("market-selection-014.candidates")).not.toBeInTheDocument();
+    expect(screen.getAllByText("product-hub-033").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("/products/intake").length).toBeGreaterThan(0);
     for (const id of [
       "product-hub-032",
       "product-hub-033",
@@ -70,12 +72,22 @@ describe("OpsCandidateProductRequirementsPage", () => {
       "content-ai-044",
       "pricing-profit-059",
       "pricing-profit-060",
+      "content-ai-048",
+      "listing-online-products-061",
+      "listing-online-products-063",
     ]) {
-      expect(screen.getByText(id)).toBeInTheDocument();
+      expect(screen.getAllByText(id).length).toBeGreaterThan(0);
     }
-    for (const heading of ["必须完整实现的能力", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
-      expect(screen.getByRole("columnheader", { name: heading })).toBeInTheDocument();
+    const deliveryContract = document.getElementById("candidate-contract");
+    expect(deliveryContract).not.toBeNull();
+    expect(deliveryContract?.querySelector(".gx-ops-requirements__matrix--contract")).toBeNull();
+    const deliveryCards = deliveryContract?.querySelectorAll<HTMLElement>("[data-delivery-contract]") ?? [];
+    expect(deliveryCards.length).toBeGreaterThan(0);
+    const firstDeliveryCard = deliveryCards[0];
+    for (const heading of ["核心业务对象", "接口资源族", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
+      expect(within(firstDeliveryCard).getByText(heading)).toBeInTheDocument();
     }
+    expect(within(firstDeliveryCard).getByText("完成后的最终结果")).toBeInTheDocument();
     for (const invalidId of [
       "candidate-product.tasks",
       "candidate-product.markets",
@@ -97,9 +109,11 @@ describe("OpsCandidateProductRequirementsPage", () => {
     expect(screen.getByText(/action=CREATE_DRAFT/)).toBeInTheDocument();
     expect(screen.getByText(/action=LINK_EXISTING/)).toBeInTheDocument();
     expect(screen.getByText(/action=SPLIT_CREATE/)).toBeInTheDocument();
-    expect(screen.getByText(/允许：商品专员；受控：选品负责人/)).toBeInTheDocument();
+    expect(screen.getByText(/product\.master\.write、product\.relation\.write/)).toBeInTheDocument();
     expect(screen.getByText(/真正进入平台刊登预检或正式刊登时/)).toBeInTheDocument();
     expect(screen.getByText("10 · 完成定义")).toBeInTheDocument();
+    expect(screen.getByText("所需能力与数据范围")).toBeInTheDocument();
+    expect(screen.getByText(/岗位名称只作为可编辑权限预设示例/)).toBeInTheDocument();
     expect(screen.getByText("展开统一端到端验收场景（场景 01—38）")).toBeInTheDocument();
     expect(screen.queryByText(/^E2E-/)).not.toBeInTheDocument();
     const references = document.querySelectorAll<HTMLElement>("[data-scenario-reference]");

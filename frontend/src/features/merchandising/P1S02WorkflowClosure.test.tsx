@@ -73,6 +73,7 @@ function renderPage(node: React.ReactNode, url = "/?productId=master-1") {
 
 it("内容工作台从标准商品选择冻结事实包，不要求运营人员复制内部 ID", async () => {
   renderPage(<ContentStudioPage />);
+  expect(screen.getByText("AI工作台 / 智能内容")).toBeInTheDocument();
   expect(await screen.findByLabelText("标准商品")).toBeInTheDocument();
   expect(await screen.findByText("GX-001 / 旅行收纳袋")).toBeInTheDocument();
   expect(await screen.findByLabelText("冻结事实包")).toBeInTheDocument();
@@ -85,6 +86,7 @@ it("内容工作台从标准商品选择冻结事实包，不要求运营人员�
 
 it("图片工坊自动关联标准商品与冻结内容包", async () => {
   renderPage(<ImageStudioPage />);
+  expect(screen.getByText("AI工作台 / 智能图片")).toBeInTheDocument();
   expect(await screen.findByLabelText("标准商品")).toBeInTheDocument();
   expect(await screen.findByText("GX-001 / 旅行收纳袋")).toBeInTheDocument();
   expect(await screen.findByLabelText("冻结内容包")).toBeInTheDocument();

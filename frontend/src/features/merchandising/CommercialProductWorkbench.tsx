@@ -1,6 +1,7 @@
 import { Button, Card, Drawer, Empty, Progress, Space, Table, Tabs, Tag, Typography } from "antd";
 import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { type Key, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
 
 import type { MasterProduct } from "./api";
 import { BatchActionBar } from "./BatchActionBar";
@@ -50,6 +51,8 @@ export function CommercialProductWorkbench({
   initialPanel,
   onProductSelectionChange,
 }: Props) {
+  const { organizationSlug, workspaceSlug, businessSpaceSlug } = useParams();
+  const workspace = workspaceSlug ?? businessSpaceSlug;
   const [queue, setQueue] = useState<QueueKey>("ALL");
   const [selectedId, setSelectedId] = useState<string | null>(selectedProductId ?? null);
   const [selectedProductIds, setSelectedProductIds] = useState<Key[]>([]);
@@ -81,7 +84,7 @@ export function CommercialProductWorkbench({
     <main className="gx-product-production-page">
       <header className="gx-product-production-header">
         <div>
-          <Typography.Text type="secondary">商品与内容 / 商品自动化生产</Typography.Text>
+          <Typography.Text type="secondary">产品 / 商品生产</Typography.Text>
           <Typography.Title level={2}>商品生产工作台</Typography.Title>
           <Typography.Paragraph type="secondary">
             按异常和下一动作处理商品；详情、门禁和专业操作保持在同一工作面板，不再反复跳转页面。
@@ -184,6 +187,19 @@ export function CommercialProductWorkbench({
           {selected ? (
             <>
               <ProductIdentity product={selected} compact />
+              {selected.catalog_product_id && organizationSlug && workspace ? (
+                <Space wrap aria-label="商品实体入口">
+                  <Typography.Text type="secondary">实体入口</Typography.Text>
+                  <Link to={`/o/${organizationSlug}/w/${workspace}/products/${encodeURIComponent(selected.catalog_product_id)}/skus`}>
+                    SKU 制作配置
+                  </Link>
+                  <Link to={`/o/${organizationSlug}/w/${workspace}/products/${encodeURIComponent(selected.catalog_product_id)}/facts`}>
+                    事实证据
+                  </Link>
+                </Space>
+              ) : (
+                <Typography.Text type="secondary">该商品尚未建立可追溯商品对象，暂不能进入 SKU 制作配置或事实证据。</Typography.Text>
+              )}
               <div className="gx-production-stage-rail" aria-label="生产阶段">
                 {stages.map((stage, index) => {
                   const currentIndex = stages.indexOf(selected.production_summary.stage);

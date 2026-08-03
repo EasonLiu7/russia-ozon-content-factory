@@ -2,6 +2,7 @@ import { CircleDashed } from "lucide-react";
 import { Link } from "react-router";
 
 import { CAPABILITY_CATALOG } from "@/app/capabilityCatalog";
+import { officialWebsiteEntryById } from "@/app/officialWebsiteEntryProjection";
 
 function StringList({ values }: { values: readonly string[] }) {
   return (
@@ -21,8 +22,9 @@ export function CapabilityStatusPage({
   const capability = CAPABILITY_CATALOG.find(
     (candidate) => candidate.id === capabilityId,
   );
+  const officialEntry = officialWebsiteEntryById(capabilityId);
 
-  if (!capability || capability.status !== "PLANNED") {
+  if (!capability || !officialEntry || capability.status !== "PLANNED") {
     return (
       <main className="gx-capability-status" role="status">
         <div className="gx-capability-status__eyebrow">
@@ -51,15 +53,19 @@ export function CapabilityStatusPage({
       </p>
       <dl>
         <div>
-          <dt>顶部容器</dt>
-          <dd>{capability.containerLabel}</dd>
+          <dt>顶部业务域</dt>
+          <dd>{officialEntry.areaLabel}</dd>
         </div>
         <div>
-          <dt>领域</dt>
+          <dt>入口层级</dt>
+          <dd>{officialEntry.entryLayerLabel}</dd>
+        </div>
+        <div>
+          <dt>专业领域</dt>
           <dd>{capability.domainLabel}</dd>
         </div>
         <div>
-          <dt>分组</dt>
+          <dt>专业分组</dt>
           <dd>{capability.groupLabel}</dd>
         </div>
         <div>
@@ -75,8 +81,12 @@ export function CapabilityStatusPage({
           <dd>{capability.positioning}</dd>
         </div>
         <div>
-          <dt>适用岗位</dt>
-          <dd>
+          <dt>推荐职责 / 可编辑角色模板</dt>
+          <dd className="gx-capability-status__qualified-fact">
+            <p>
+              注册账号默认是主账号；以下职责只用于创建角色时的可编辑预设，
+              不会生成固定导航，也不替代自定义权限与数据范围。
+            </p>
             <StringList values={capability.roles} />
           </dd>
         </div>

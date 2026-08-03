@@ -63,7 +63,7 @@ export function SourceLibraryPage() {
     <main style={{ padding: 24, width: "100%" }}>
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Text type="secondary">选品与货源 / 货源资产</Text>
+          <Text type="secondary">产品 / 采集与货源</Text>
           <Title level={2} style={{ margin: "6px 0" }}>货源商品库</Title>
           <Paragraph type="secondary">
             查看已进入光序 ERP 的来源商品、最新不可变快照和标准化去向。来源商品保留原始事实，不直接覆盖企业标准商品。

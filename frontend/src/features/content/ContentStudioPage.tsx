@@ -67,7 +67,7 @@ export function ContentStudioPage() {
     <main style={{ padding: 24, width: "100%" }}>
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Text type="secondary">商品与内容 / AI 内容中心</Text>
+          <Text type="secondary">AI工作台 / 智能内容</Text>
           <Title level={2} style={{ margin: "6px 0" }}>俄语内容工作台</Title>
           <Paragraph type="secondary">基于已确认并冻结的商品事实生成可追溯草稿，不从模型猜测缺失事实。</Paragraph>
         </div>

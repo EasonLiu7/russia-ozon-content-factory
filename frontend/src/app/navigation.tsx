@@ -51,6 +51,7 @@ import type {
   CapabilityStatus,
 } from "./capabilityCatalog";
 import rawNavigation from "./capabilityNavigation.data.json";
+import { officialWebsiteRouteSuffix } from "./officialWebsiteRoute";
 import {
   MANAGEMENT_CAPABILITY_IDS,
   navigationAreaForCapability,
@@ -286,16 +287,8 @@ const NAVIGATION_ACCESS: Readonly<
 };
 
 function catalogRoute(entry: NavigationCatalogEntry): string | undefined {
-  if (entry.id === "logistics-fulfillment-086") {
-    return "/workspace/fulfillment";
-  }
-  if (entry.status === "AVAILABLE" && entry.route) {
-    return `/workspace${entry.route}`;
-  }
-  if (entry.status === "PLANNED") {
-    return `/workspace/capabilities/${entry.id}`;
-  }
-  return undefined;
+  const routeSuffix = officialWebsiteRouteSuffix(entry);
+  return routeSuffix ? `/workspace${routeSuffix}` : undefined;
 }
 
 function toNavigationItem(entry: NavigationCatalogEntry): NavigationItem {

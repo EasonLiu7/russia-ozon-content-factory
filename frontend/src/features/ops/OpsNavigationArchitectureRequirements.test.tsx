@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { OFFICIAL_WEBSITE_ENTRIES } from "../../app/officialWebsiteEntryProjection";
+import { NAVIGATION_AREAS } from "../../app/navigationPresentation";
 import { OpsNavigationArchitectureRequirements } from "./OpsNavigationArchitectureRequirements";
 
 describe("OpsNavigationArchitectureRequirements", () => {
@@ -13,39 +15,58 @@ describe("OpsNavigationArchitectureRequirements", () => {
         within(domains).getByRole("heading", { level: 3, name }),
       ).toBeInTheDocument();
     }
+    expect(within(domains).getAllByText("典型任务")).toHaveLength(6);
+    expect(within(domains).queryByText("二级功能入口")).not.toBeInTheDocument();
+
+    for (const area of NAVIGATION_AREAS) {
+      const group = domains.querySelector<HTMLElement>(
+        `[data-primary-domain-group="${area.id}"]`,
+      );
+      expect(group).not.toBeNull();
+      const expectedIds = OFFICIAL_WEBSITE_ENTRIES.filter(
+        (entry) =>
+          entry.areaId === area.id && entry.navigationTier === "PRIMARY",
+      ).map((entry) => entry.capabilityId);
+      expect(
+        Array.from(
+          group?.querySelectorAll<HTMLElement>("[data-primary-entry]") ?? [],
+          (entry) => entry.dataset.capabilityId,
+        ),
+      ).toEqual(expectedIds);
+      for (const id of expectedIds) {
+        expect(within(group!).getByText(id)).toBeInTheDocument();
+      }
+      expect(within(group!).getAllByText(/主入口|规划功能/).length).toBeGreaterThan(0);
+      expect(within(group!).getAllByText(/已实现|部分实现|未实现/).length).toBeGreaterThan(0);
+    }
 
     const advanced = screen
       .getByText("展开进阶工具分层与入口边界")
       .closest("details");
     expect(advanced).not.toHaveAttribute("open");
-    expect(
-      Array.from(
-        advanced?.querySelectorAll<HTMLElement>("[data-advanced-entry]") ?? [],
-        (entry) => [
-          entry.dataset.advancedDomain,
-          entry.dataset.capabilityId,
-          entry.textContent,
-        ],
-      ),
-    ).toEqual([
-      ["products", "source-hub-021", "智能条件采集"],
-      ["products", "source-hub-024", "货源商品库"],
-      ["products", "product-hub-035", "货源配对"],
-      ["products", "product-hub-036", "类目与属性"],
-      ["products", "product-hub-040", "商品质检与生命周期"],
-      ["operations", "pricing-profit-059", "利润模拟"],
-      ["operations", "pricing-profit-060", "价格与利润门禁"],
-      ["operations", "listing-online-products-061", "刊登准备池"],
-      ["operations", "listing-online-products-063", "刊登校验与 Dry-run"],
-      ["ai-workbench", "content-ai-042", "多语言文案"],
-      ["ai-workbench", "content-ai-044", "AI 图片工坊"],
-      ["ai-workbench", "content-ai-048", "内容版本与审核"],
-    ]);
+    const advancedEntries = Array.from(
+      advanced?.querySelectorAll<HTMLElement>("[data-advanced-entry]") ?? [],
+    );
+    expect(advancedEntries).toHaveLength(12);
+    for (const entry of advancedEntries) {
+      const id = entry.dataset.capabilityId;
+      expect(id).toBeTruthy();
+      expect(within(entry).getByText(id!)).toBeInTheDocument();
+      expect(within(entry).getByText(/进阶工具/)).toBeInTheDocument();
+      expect(within(entry).getByText(/已实现|部分实现|未实现/)).toBeInTheDocument();
+    }
 
     const management = screen.getByTestId("ops-management-entry-map");
     expect(
       management.querySelectorAll("[data-management-entry]"),
     ).toHaveLength(24);
+    for (const entry of management.querySelectorAll<HTMLElement>("[data-management-entry]")) {
+      const id = entry.dataset.capabilityId;
+      expect(id).toBeTruthy();
+      expect(within(entry).getByText(id!)).toBeInTheDocument();
+      expect(within(entry).getByText(/账户与组织管理/)).toBeInTheDocument();
+      expect(within(entry).getByText(/已实现|部分实现|未实现/)).toBeInTheDocument();
+    }
     for (const entry of [
       "组织资料",
       "业务空间",
@@ -61,7 +82,7 @@ describe("OpsNavigationArchitectureRequirements", () => {
       "数据治理",
       "支持工单与系统状态",
     ]) {
-      expect(within(management).getByText(entry)).toBeInTheDocument();
+      expect(within(management).getByText(new RegExp(`${entry}$`))).toBeInTheDocument();
     }
     expect(within(management).queryByText("审批规则")).not.toBeInTheDocument();
 
@@ -76,5 +97,7 @@ describe("OpsNavigationArchitectureRequirements", () => {
     expect(screen.queryByText(/仅显示被授权的六域与管理入口/)).not.toBeInTheDocument();
     expect(screen.getByText(/规划入口继续可见/)).toBeInTheDocument();
     expect(screen.getByText(/页内吸顶锚点导航（滚动定位）/)).toBeInTheDocument();
+    expect(screen.getByText(/权限以可自定义能力与数据范围为真源/)).toBeInTheDocument();
+    expect(screen.getByText(/岗位名称只作为可编辑预设/)).toBeInTheDocument();
   });
 });

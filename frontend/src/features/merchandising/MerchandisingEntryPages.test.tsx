@@ -70,6 +70,19 @@ it.each([
   expect((await screen.findAllByText(new RegExp(markerB))).length).toBeGreaterThan(0);
 });
 
+it.each([
+  [<SourcePairingPage />, "产品 / 商品中心"],
+  [<CategoryAttributePage />, "产品 / 商品中心"],
+  [<ProductQualityPage />, "产品 / 商品中心"],
+  [<ProfitSimulatorPage />, "运营 / 定价与利润"],
+  [<ProfitGatePage />, "运营 / 定价与利润"],
+  [<ListingReadinessPage />, "运营 / 刊登作业"],
+  [<ListingDryRunPage />, "运营 / 刊登作业"],
+])("%s 使用新六域与专业分组抬头 %s", async (element, eyebrow) => {
+  renderPage(element);
+  expect(await screen.findByText(eyebrow)).toBeVisible();
+});
+
 it("货源中心按商品横向比较主备货源而不是逐条关系列表", async () => {
   renderPage(<SourcePairingPage />);
   expect((await screen.findAllByText("主货源采购价")).length).toBeGreaterThan(0);

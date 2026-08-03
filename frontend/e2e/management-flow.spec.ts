@@ -212,6 +212,14 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
   );
   await expect(page.getByRole("link", { name: /采集任务/u })).toBeVisible();
   await expect(page.getByRole("link", { name: /自有商品导入/u })).toBeVisible();
+  await expect(page.getByText("进阶工具", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /货源配对/u })).not.toBeVisible();
+  await page.getByText("进阶工具", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /货源配对/u })).toBeVisible();
+  await expect(page.getByText("规划功能", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /平台热销与趋势/u })).not.toBeVisible();
+  await page.getByText("规划功能", { exact: true }).click();
+  await expect(page.getByRole("link", { name: /平台热销与趋势/u })).toBeVisible();
 
   await page.goto("/o/controlled-org/w/russia-ozon/capabilities/source-hub-027");
   await expect(
@@ -251,6 +259,13 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
     top: "68px",
   });
 
+  await page.evaluate(() => window.scrollTo(0, 800));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const headerBox = await page.locator(".gx-header").boundingBox();
+  const stickySidebarBox = await sidebar.boundingBox();
+  expect(Math.round(headerBox?.y ?? -1)).toBe(0);
+  expect(Math.round(stickySidebarBox?.y ?? -1)).toBe(68);
+
   await page.getByRole("button", { name: "折叠导航" }).click();
   const visibleIconNames = await page
     .getByRole("navigation", { name: "ERP 主导航" })
@@ -269,9 +284,13 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
 });
 
 test("320px 视口可从最左侧访问首页和产品域 @desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
   const api = await installManagementApiFixtures(page);
   await login(page);
-  await page.setViewportSize({ width: 320, height: 700 });
+
+  await expect.poll(
+    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
 
   const topNavigation = page.getByRole("navigation", { name: "ERP 顶部业务域" });
   const scrollContainer = topNavigation.locator(":scope > div");
@@ -283,6 +302,25 @@ test("320px 视口可从最左侧访问首页和产品域 @desktop", async ({ pa
   await expect(home).toBeInViewport();
   await topNavigation.getByRole("link", { name: "产品" }).scrollIntoViewIfNeeded();
   await expect(topNavigation.getByRole("link", { name: "产品" })).toBeInViewport();
+
+  await page.getByRole("button", { name: "展开导航" }).click();
+  await page.getByText("进阶工具", { exact: true }).click();
+  await page.locator(".gx-nav-disclosure--planned > summary").click();
+  const lastPlannedEntry = page
+    .locator(".gx-nav-disclosure--planned .gx-nav-item")
+    .last();
+  await lastPlannedEntry.scrollIntoViewIfNeeded();
+  await expect(lastPlannedEntry).toBeVisible();
+  await expect.poll(
+    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  await page.getByRole("button", { name: "账户与组织管理" }).click();
+  await expect(page.getByRole("dialog", { name: "账户与组织管理" })).toBeVisible();
+  await expect.poll(
+    () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
   api.assertNoUnexpectedRequests();
 });
 
@@ -386,17 +424,39 @@ test("账户管理网关与作业侧栏按业务对象分层 @desktop", async ({
   await expect(panel).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  await page.goto("/o/controlled-org/w/russia-ozon/capabilities/system-ecosystem-145");
+  await trigger.click();
+  await page
+    .getByRole("dialog", { name: "账户与组织管理" })
+    .getByRole("link", { name: /成员与邀请/u })
+    .click();
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/settings\/organization$/u,
+  );
   const topNavigation = page.getByRole("navigation", { name: "ERP 顶部业务域" });
-  await expect(
-    topNavigation.getByRole("link", { name: "AI工作台" }),
-  ).toHaveAttribute("aria-current", "page");
-  const sidebar = page.getByRole("navigation", { name: "ERP 主导航" });
-  await expect(sidebar.getByText("组织资料")).toHaveCount(0);
-  await expect(sidebar.getByText("软件订阅")).toHaveCount(0);
-  await expect(sidebar.getByText("实体审计记录")).toHaveCount(0);
+  await expect(topNavigation.locator('a[aria-current="page"]')).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toHaveCount(0);
+  const managementNavigation = page.getByRole("navigation", {
+    name: "账户与组织管理导航",
+  });
+  await expect(managementNavigation.getByText("组织资料")).toBeVisible();
+  await expect(managementNavigation.getByText("软件订阅")).toBeVisible();
+  await expect(managementNavigation.getByText("实体审计记录")).toBeVisible();
+  await expect(managementNavigation.getByText("审批规则")).toHaveCount(0);
 
-  await expect(sidebar.getByRole("link", { name: /审批规则/u })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(
+    /\/o\/controlled-org\/w\/russia-ozon\/imports$/u,
+  );
+  await expect(topNavigation.getByRole("link", { name: "产品" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "账户与组织管理导航" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /自有商品导入/u })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   api.assertNoUnexpectedRequests();
 });
 

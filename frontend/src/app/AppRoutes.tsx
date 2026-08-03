@@ -9,6 +9,7 @@ import {
   useLocation,
   useNavigate,
   useParams,
+  useSearchParams,
 } from "react-router";
 
 import { logout } from "@/features/auth/api";
@@ -28,6 +29,19 @@ import { IMPORTS_ROUTE } from "./navigation";
 import { sessionQueryKey } from "./queryClient";
 import { RequireCapability } from "./RequireCapability";
 import { RequireSession } from "./RequireSession";
+import {
+  sharedRouteViewId,
+  type SharedRouteKey,
+} from "./sharedRouteFocus";
+
+function RequireSharedRouteCapability({ route }: { route: SharedRouteKey }) {
+  const [searchParams] = useSearchParams();
+  return (
+    <RequireCapability
+      navigationItemId={sharedRouteViewId(route, searchParams)}
+    />
+  );
+}
 
 const LoginPage = lazy(async () => {
   const module = await import("@/features/auth/LoginPage");
@@ -339,7 +353,7 @@ function ErpRouteTree() {
           }
         >
           <Route
-            element={<RequireCapability navigationItemId="workbench-006" />}
+            element={<RequireSharedRouteCapability route="dashboard" />}
           >
             <Route
               path="dashboard"
@@ -352,7 +366,7 @@ function ErpRouteTree() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="automation-center-118" />
+              <RequireSharedRouteCapability route="automation" />
             }
           >
             <Route
@@ -636,7 +650,7 @@ function ErpRouteTree() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="orders-after-sales-074" />
+              <RequireSharedRouteCapability route="orders" />
             }
           >
             <Route
@@ -664,7 +678,7 @@ function ErpRouteTree() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="finance-settlement-130" />
+              <RequireSharedRouteCapability route="finance" />
             }
           >
             <Route
@@ -678,7 +692,7 @@ function ErpRouteTree() {
           </Route>
           <Route
             element={
-              <RequireCapability navigationItemId="orders-after-sales-081" />
+              <RequireSharedRouteCapability route="insights" />
             }
           >
             <Route

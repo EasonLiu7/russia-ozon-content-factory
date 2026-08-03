@@ -1,6 +1,6 @@
 import { StyleProvider } from "@ant-design/cssinjs";
 import { ConfigProvider } from "antd";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -31,6 +31,7 @@ import {
   type ResolvedNavigationItem,
 } from "./navigation";
 import { APP_THEME } from "./theme";
+import { navigationAreaForCapability } from "./navigationPresentation";
 
 type AppShellProps = PropsWithChildren<{
   accountEmail?: string;
@@ -62,12 +63,15 @@ function workspaceRoute(pathname: string): string {
 
 function isNavigationItemActive(
   item: ResolvedNavigationItem,
-  pathname: string,
+  location: string,
 ): boolean {
   if (!item.route) return false;
-  const currentRoute = workspaceRoute(pathname);
-  const itemRoute = workspaceRoute(item.route);
-  if (currentRoute !== itemRoute) return false;
+  const currentRoute = workspaceRoute(location);
+  const currentPath = currentRoute.split(/[?#]/u, 1)[0]?.replace(/\/+$/u, "");
+  const itemPath = workspaceRoute(item.route)
+    .split(/[?#]/u, 1)[0]
+    ?.replace(/\/+$/u, "");
+  if (currentPath !== itemPath) return false;
   const owner = capabilityIdForPath(currentRoute);
   return owner ? owner === item.id : true;
 }
@@ -193,6 +197,66 @@ function NavigationGroups({
   ));
 }
 
+function ManagementNavigation({
+  currentLocation,
+  sections,
+}: {
+  currentLocation: string;
+  sections: ReturnType<typeof resolveAccountManagementSections>;
+}) {
+  const activeCapabilityId = capabilityIdForPath(currentLocation);
+  return (
+    <nav aria-label="账户与组织管理导航" className="gx-navigation">
+      {sections.map((section) => (
+        <section className="gx-nav-group" key={section.id}>
+          <h2 className="gx-nav-group__label">{section.label}</h2>
+          <ul className="gx-nav-group__items">
+            {section.entries.map((entry) => {
+              const active = entry.id === activeCapabilityId;
+              const Icon = entry.icon ?? Settings;
+              if (entry.route) {
+                return (
+                  <li key={entry.id}>
+                    <Link
+                      aria-label={`${entry.label}（${entry.stateLabel}）`}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "gx-nav-item",
+                        active && "gx-nav-item--active",
+                      )}
+                      title={`${entry.label}（${entry.stateLabel}）`}
+                      to={entry.route}
+                    >
+                      <Icon aria-hidden="true" size={18} />
+                      <span className="gx-nav-item__label">{entry.label}</span>
+                      <span className="gx-nav-item__status">{entry.stateLabel}</span>
+                    </Link>
+                  </li>
+                );
+              }
+              return (
+                <li key={entry.id}>
+                  <button
+                    aria-label={`${entry.label}（${entry.stateLabel}）`}
+                    className="gx-nav-item gx-nav-item--disabled"
+                    disabled
+                    title={`${entry.label}（${entry.stateLabel}）`}
+                    type="button"
+                  >
+                    <Icon aria-hidden="true" size={18} />
+                    <span className="gx-nav-item__label">{entry.label}</span>
+                    <span className="gx-nav-item__status">{entry.stateLabel}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </nav>
+  );
+}
+
 export function AppShell({
   accountEmail,
   capabilities,
@@ -203,11 +267,17 @@ export function AppShell({
   const narrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const [collapsed, setCollapsed] = useState(narrowViewport);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [plannedOpen, setPlannedOpen] = useState(false);
   const previousNarrowViewport = useRef(narrowViewport);
   const location = useLocation();
   const organization = useOptionalOrganization();
   const routePrefix = organization?.path("") ?? "/workspace";
-  const routeDomain = domainForPath(location.pathname);
+  const currentLocation = `${location.pathname}${location.search}`;
+  const activeCapabilityId = capabilityIdForPath(currentLocation);
+  const managementMode =
+    activeCapabilityId !== undefined &&
+    navigationAreaForCapability(activeCapabilityId) === "management";
+  const routeDomain = domainForPath(currentLocation);
   const [activeDomainId, setActiveDomainId] = useState(
     routeDomain?.id ?? DOMAIN_NAVIGATION[0].id,
   );
@@ -239,7 +309,9 @@ export function AppShell({
     () =>
       filterGroups(
         navigationGroups,
-        (item) => item.navigationTier === "PRIMARY",
+        (item) =>
+          item.navigationTier === "PRIMARY" &&
+          item.implementationStatus !== "NOT_IMPLEMENTED",
       ),
     [navigationGroups],
   );
@@ -247,7 +319,17 @@ export function AppShell({
     () =>
       filterGroups(
         navigationGroups,
-        (item) => item.navigationTier === "ADVANCED",
+        (item) =>
+          item.navigationTier === "ADVANCED" &&
+          item.implementationStatus !== "NOT_IMPLEMENTED",
+      ),
+    [navigationGroups],
+  );
+  const plannedGroups = useMemo(
+    () =>
+      filterGroups(
+        navigationGroups,
+        (item) => item.implementationStatus === "NOT_IMPLEMENTED",
       ),
     [navigationGroups],
   );
@@ -275,12 +357,23 @@ export function AppShell({
     0,
   );
   const advancedHasActiveItem = advancedGroups.some((group) =>
-    group.items.some((item) => isNavigationItemActive(item, location.pathname)),
+    group.items.some((item) => isNavigationItemActive(item, currentLocation)),
+  );
+  const plannedCount = plannedGroups.reduce(
+    (total, group) => total + group.items.length,
+    0,
+  );
+  const plannedHasActiveItem = plannedGroups.some((group) =>
+    group.items.some((item) => isNavigationItemActive(item, currentLocation)),
   );
 
   useEffect(() => {
     if (advancedHasActiveItem) setAdvancedOpen(true);
   }, [advancedHasActiveItem]);
+
+  useEffect(() => {
+    if (plannedHasActiveItem) setPlannedOpen(true);
+  }, [plannedHasActiveItem]);
 
   return (
     <StyleProvider layer>
@@ -295,7 +388,7 @@ export function AppShell({
               </span>
             </div>
             <TopDomainNav
-              activeDomainId={routeDomain?.id ?? ""}
+              activeDomainId={managementMode ? "" : routeDomain?.id ?? ""}
               domains={DOMAIN_NAVIGATION}
               hrefForDomain={(domainId) =>
                 domainLandingRoute(domainId, routePrefix) ?? routePrefix
@@ -313,7 +406,7 @@ export function AppShell({
 
           <aside className="gx-sidebar" id="erp-navigation-panel">
             <div className="gx-sidebar__heading">
-              <span>{activeDomain.label}</span>
+              <span>{managementMode ? "账户与组织管理" : activeDomain.label}</span>
               <button
                 aria-controls="erp-navigation-panel"
                 aria-expanded={!collapsed}
@@ -325,8 +418,14 @@ export function AppShell({
                 {collapsed ? <ChevronRight aria-hidden="true" size={17} /> : <ChevronLeft aria-hidden="true" size={17} />}
               </button>
             </div>
+            {managementMode ? (
+              <ManagementNavigation
+                currentLocation={currentLocation}
+                sections={accountManagementSections}
+              />
+            ) : (
             <nav aria-label="ERP 主导航" className="gx-navigation">
-              <NavigationGroups groups={primaryGroups} pathname={location.pathname} />
+              <NavigationGroups groups={primaryGroups} pathname={currentLocation} />
               {advancedCount > 0 ? (
                 <details
                   className="gx-nav-disclosure"
@@ -340,12 +439,31 @@ export function AppShell({
                   <NavigationGroups
                     groups={advancedGroups}
                     groupHeadingSuffix="进阶"
-                    pathname={location.pathname}
+                    pathname={currentLocation}
+                    showDomainHeadings={false}
+                  />
+                </details>
+              ) : null}
+              {plannedCount > 0 ? (
+                <details
+                  className="gx-nav-disclosure gx-nav-disclosure--planned"
+                  onToggle={(event) => setPlannedOpen(event.currentTarget.open)}
+                  open={plannedOpen}
+                >
+                  <summary aria-label={`规划功能（${plannedCount} 项）`}>
+                    <span>规划功能</span>
+                    <small>{plannedCount}</small>
+                  </summary>
+                  <NavigationGroups
+                    groups={plannedGroups}
+                    groupHeadingSuffix="规划"
+                    pathname={currentLocation}
                     showDomainHeadings={false}
                   />
                 </details>
               ) : null}
             </nav>
+            )}
           </aside>
 
           <div className="gx-workspace">

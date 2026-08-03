@@ -12,16 +12,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { NAVIGATION_CAPABILITIES } from "../../app/navigation";
+import { OFFICIAL_WEBSITE_ENTRIES } from "../../app/officialWebsiteEntryProjection";
 import {
   NAVIGATION_AREAS,
-  navigationAreaForCapability,
-  navigationTierForCapability,
+  type OperationalNavigationAreaId,
 } from "../../app/navigationPresentation";
+import { OpsOfficialWebsiteEntryReference } from "./OpsOfficialWebsiteEntryReference";
 
 type SixDomain = {
+  areaId: OperationalNavigationAreaId;
   deliverable: string;
-  entries: readonly string[];
+  typicalTasks: readonly string[];
   icon: LucideIcon;
   label: string;
   purpose: string;
@@ -29,67 +30,77 @@ type SixDomain = {
 
 const SIX_DOMAINS: readonly SixDomain[] = [
   {
+    areaId: "home",
     label: "首页",
     icon: LayoutDashboard,
     purpose: "先回答今天要处理什么、哪里异常、经营是否偏离目标，再进入具体业务对象。",
-    entries: ["经营总览", "今日待办", "审批与异常", "最近工作与快捷继续"],
+    typicalTasks: ["经营总览", "今日待办", "审批与异常", "最近工作与快捷继续"],
     deliverable: "一个按账号权限聚合、可下钻且不制造假指标的工作入口。",
   },
   {
+    areaId: "products",
     label: "产品",
     icon: Boxes,
     purpose: "把市场机会、货源事实、候选商品和标准商品组织为一条可追溯商品资产链。",
-    entries: ["选品项目与结果", "采集与来源商品", "候选商品", "标准商品与发布准备"],
+    typicalTasks: ["选品项目与结果", "采集与来源商品", "候选商品", "标准商品与发布准备"],
     deliverable: "同一商品身份贯穿发现、认领、编辑、版本和下游交接。",
   },
   {
+    areaId: "operations",
     label: "运营",
     icon: Store,
     purpose: "面向平台、店铺与在线商品处理刊登、销售、价格、活动、订单和客户协同。",
-    entries: ["刊登与在线商品", "店铺经营", "价格与促销", "订单与客户服务"],
+    typicalTasks: ["刊登与在线商品", "店铺经营", "价格与促销", "订单与客户服务"],
     deliverable: "运营人员围绕店铺结果工作，不再按后台技术模块寻找功能。",
   },
   {
+    areaId: "fulfillment",
     label: "履约",
     icon: Truck,
     purpose: "连接采购、供应商、库存、仓储、物流、退换货和履约异常。",
-    entries: ["采购与供应商", "库存与仓储", "物流与配送", "退换货与履约异常"],
+    typicalTasks: ["采购与供应商", "库存与仓储", "物流与配送", "退换货与履约异常"],
     deliverable: "订单承诺、库存占用和真实履约状态能够一致追踪与恢复。",
   },
   {
+    areaId: "ai-workbench",
     label: "AI工作台",
     icon: Bot,
     purpose: "集中承载内容、图片、自动化建议、任务编排和需要人工接管的智能作业。",
-    entries: ["AI 内容", "AI 图片", "自动化建议", "任务、审批与异常队列"],
+    typicalTasks: ["AI 内容", "AI 图片", "自动化建议", "任务、审批与异常队列"],
     deliverable: "每次智能处理都有输入版本、费用、产物、人工修订和失败恢复。",
   },
   {
+    areaId: "data",
     label: "数据",
     icon: BarChart3,
     purpose: "统一经营分析、财务结算、成本利润、用量和可追溯的数据口径。",
-    entries: ["经营分析", "财务与结算", "成本与利润", "资源用量与数据质量"],
+    typicalTasks: ["经营分析", "财务与结算", "成本与利润", "资源用量与数据质量"],
     deliverable: "所有指标可以追溯范围、周期、来源和计算版本。",
   },
 ] as const;
 
-const MANAGEMENT_GROUPS = [
-  {
-    label: "组织与权限",
-    entries: ["组织资料", "业务空间", "成员与邀请", "角色与权限", "团队与数据范围", "实体审计记录"],
-  },
-  {
-    label: "订阅与资源",
-    entries: ["软件订阅", "AI 资源", "内容存储", "账单与发票"],
-  },
-  {
-    label: "集成与开放",
-    entries: ["集成中心", "凭据保险箱", "插件中心", "执行终端", "开发者中心", "Webhook", "应用与服务市场"],
-  },
-  {
-    label: "安全、数据与支持",
-    entries: ["安全中心", "通知规则", "数据导入导出", "数据治理", "基础设置与字典", "帮助与新手引导", "支持工单与系统状态"],
-  },
-] as const;
+const PRIMARY_ENTRIES_BY_AREA = new Map(
+  NAVIGATION_AREAS.map((area) => [
+    area.id,
+    OFFICIAL_WEBSITE_ENTRIES.filter(
+      (entry) =>
+        entry.areaId === area.id && entry.navigationTier === "PRIMARY",
+    ),
+  ] as const),
+);
+
+const MANAGEMENT_GROUPS = Array.from(
+  OFFICIAL_WEBSITE_ENTRIES.filter(({ areaId }) => areaId === "management").reduce(
+    (groups, entry) => {
+      const entries = groups.get(entry.professionalGroupLabel) ?? [];
+      entries.push(entry);
+      groups.set(entry.professionalGroupLabel, entries);
+      return groups;
+    },
+    new Map<string, Array<(typeof OFFICIAL_WEBSITE_ENTRIES)[number]>>(),
+  ),
+  ([label, entries]) => ({ label, entries }),
+);
 
 const LEGACY_MAPPING = [
   ["工作台", "首页", "整体迁移", "总览、待办、审批和最近工作收敛到首页。"],
@@ -106,11 +117,9 @@ const LEGACY_MAPPING = [
 const ADVANCED_TOOLS = NAVIGATION_AREAS.map((area) => ({
   areaId: area.id,
   label: area.label,
-  entries: NAVIGATION_CAPABILITIES.filter(
-    (capability) =>
-      navigationAreaForCapability(capability.id) === area.id &&
-      navigationTierForCapability(capability.id) === "ADVANCED",
-  ).map(({ id, label }) => ({ id, label })),
+  entries: OFFICIAL_WEBSITE_ENTRIES.filter(
+    (entry) => entry.areaId === area.id && entry.navigationTier === "ADVANCED",
+  ),
 })).filter(({ entries }) => entries.length > 0);
 
 const DELIVERY_REQUIREMENTS = [
@@ -150,17 +159,37 @@ export function OpsNavigationArchitectureRequirements() {
       </p>
 
       <div className="gx-ops-navigation-architecture__domains" data-testid="ops-six-domain-map">
-        {SIX_DOMAINS.map(({ deliverable, entries, icon: Icon, label, purpose }) => (
+        {SIX_DOMAINS.map(({ areaId, deliverable, icon: Icon, label, purpose, typicalTasks }) => {
+          const primaryEntries = PRIMARY_ENTRIES_BY_AREA.get(areaId) ?? [];
+          return (
           <article key={label}>
             <div className="gx-ops-navigation-architecture__domain-title">
               <Icon aria-hidden="true" /><h3>{label}</h3>
             </div>
             <p>{purpose}</p>
-            <strong>二级功能入口</strong>
-            <ul>{entries.map((entry) => <li key={entry}>{entry}</li>)}</ul>
+            <strong>典型任务</strong>
+            <ul>{typicalTasks.map((task) => <li key={task}>{task}</li>)}</ul>
+            <details
+              className="gx-ops-navigation-architecture__primary-entries"
+              data-primary-domain-group={areaId}
+            >
+              <summary>查看官网实际入口（{primaryEntries.length} 个）</summary>
+              <div>
+                {primaryEntries.map((entry) => (
+                  <div
+                    data-capability-id={entry.capabilityId}
+                    data-primary-entry
+                    key={entry.capabilityId}
+                  >
+                    <OpsOfficialWebsiteEntryReference capabilityId={entry.capabilityId} />
+                  </div>
+                ))}
+              </div>
+            </details>
             <footer><b>最终交付</b><span>{deliverable}</span></footer>
           </article>
-        ))}
+          );
+        })}
       </div>
 
       <details className="gx-ops-navigation-architecture__advanced">
@@ -171,14 +200,14 @@ export function OpsNavigationArchitectureRequirements() {
             <article data-advanced-domain-group={areaId} key={areaId}>
               <h3>{label}进阶工具（{entries.length} 个入口）</h3>
               {entries.map((entry) => (
-                <p
+                <div
                   data-advanced-domain={areaId}
                   data-advanced-entry
-                  data-capability-id={entry.id}
-                  key={entry.id}
+                  data-capability-id={entry.capabilityId}
+                  key={entry.capabilityId}
                 >
-                  {entry.label}
-                </p>
+                  <OpsOfficialWebsiteEntryReference capabilityId={entry.capabilityId} />
+                </div>
               ))}
             </article>
           ))}
@@ -196,7 +225,11 @@ export function OpsNavigationArchitectureRequirements() {
           <article key={group.label}>
             <h3>{group.label}<span>{group.entries.length} 个入口</span></h3>
             <ol>
-              {group.entries.map((entry) => <li data-management-entry key={entry}>{entry}</li>)}
+              {group.entries.map((entry) => (
+                <li data-management-entry data-capability-id={entry.capabilityId} key={entry.capabilityId}>
+                  <OpsOfficialWebsiteEntryReference capabilityId={entry.capabilityId} />
+                </li>
+              ))}
             </ol>
           </article>
         ))}
@@ -207,7 +240,7 @@ export function OpsNavigationArchitectureRequirements() {
       </div>
       <div className="gx-ops-navigation-architecture__warning">
         <strong>目标权限模型不等于当前实现</strong>
-        <p>当前后端仍使用六个固定组织角色：主账号、管理员、运营、审核、发布、只读；尚无可持久化、可版本化的自定义角色与独立数据范围模型。</p>
+        <p>当前后端仍使用六个固定组织角色：主账号、管理员、运营、审核、发布、只读；尚无可持久化、可版本化的自定义角色与独立数据范围模型。目标态的权限以可自定义能力与数据范围为真源，岗位名称只作为可编辑预设。</p>
       </div>
       <div className="gx-ops-requirements__matrix-wrap">
         <table className="gx-ops-requirements__matrix">
@@ -215,7 +248,7 @@ export function OpsNavigationArchitectureRequirements() {
           <tbody>
             <tr><th scope="row">主账号</th><td>账户与组织管理</td><td>管理组织、成员、角色、数据范围、订阅和资源；禁止删除最后一个有效主账号或把自己锁出组织。</td><td>拥有可审计的组织最高权限，但高风险动作仍需二次确认和后端校验。</td></tr>
             <tr><th scope="row">子账号</th><td>六个业务域结构对所有账号保持固定；权限只改变二级入口的可用、只读、无权限或上下文状态，不按岗位生成不同导航。</td><td>有效权限由角色能力与组织、业务空间、市场、店铺、仓库等数据范围共同计算；撤权后异步任务和下载也必须失效。</td><td>导航、直接路由和 API 返回保持一致，不能通过输入地址越权。</td></tr>
-            <tr><th scope="row">自定义角色</th><td>账户与组织管理 → 角色与权限</td><td>创建、复制、编辑、版本比较、成员分配、归档、有效权限预览；预设角色锁定且只能复制后修改。</td><td>形成持久化角色、能力关系、数据范围、乐观锁、审计和安全迁移，不以浏览器状态代替权限。</td></tr>
+            <tr><th scope="row">自定义角色</th><td>账户与组织管理 → 角色与权限</td><td>创建、复制、编辑、版本比较、成员分配、归档、有效权限预览；预设按岗位提供但允许复制后完整修改，岗位名称不参与授权计算。</td><td>形成持久化角色、能力关系、数据范围、乐观锁、审计和安全迁移，不以浏览器状态代替权限。</td></tr>
           </tbody>
         </table>
       </div>

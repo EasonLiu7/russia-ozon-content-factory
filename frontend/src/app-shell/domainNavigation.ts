@@ -71,10 +71,22 @@ function domainForCapability(
 }
 
 function normalizedWorkspacePath(pathname: string): string {
-  return pathname.split(/[?#]/u, 1)[0]?.replace(
+  const normalized = pathname.split(/[?#]/u, 1)[0]?.replace(
     /^\/o\/[^/]+\/w\/[^/]+/,
     "/workspace",
   ) ?? pathname;
+  return normalized.length > 1 ? normalized.replace(/\/+$/u, "") : normalized;
+}
+
+function focusedCapabilityId(location: string): string | undefined {
+  const query = location.split("?", 2)[1]?.split("#", 1)[0];
+  if (!query) return undefined;
+  const capabilityId = new URLSearchParams(query).get("view") ?? undefined;
+  const item = capabilityId ? getNavigationItemById(capabilityId) : undefined;
+  if (!item?.route) return undefined;
+  const currentPath = normalizedWorkspacePath(location);
+  const itemPath = normalizedWorkspacePath(item.route);
+  return currentPath === itemPath ? capabilityId : undefined;
 }
 
 const EXACT_ROUTE_CAPABILITY_OWNERS: Readonly<Record<string, string>> = {
@@ -82,6 +94,7 @@ const EXACT_ROUTE_CAPABILITY_OWNERS: Readonly<Record<string, string>> = {
   "/workspace/automation/suggestions": "automation-center-118",
   "/workspace/orders": "orders-after-sales-074",
   "/workspace/fulfillment": "logistics-fulfillment-086",
+  "/workspace/settings/billing": "system-ecosystem-147",
   "/workspace/finance": "finance-settlement-130",
   "/workspace/insights": "orders-after-sales-081",
 };
@@ -101,6 +114,8 @@ const PARAMETERIZED_ROUTE_CAPABILITY_OWNERS: ReadonlyArray<{
 ];
 
 export function capabilityIdForPath(pathname: string): string | undefined {
+  const focusedId = focusedCapabilityId(pathname);
+  if (focusedId) return focusedId;
   const workspacePath = normalizedWorkspacePath(pathname);
 
   const capabilityId =

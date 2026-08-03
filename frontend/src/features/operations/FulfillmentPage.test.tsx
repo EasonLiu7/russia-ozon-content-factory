@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { getFulfillmentObservation } from "./api";
@@ -42,11 +43,28 @@ it("shows FBS/FBO order and cancellation status without write controls", async (
     returns: [],
   });
   render(
-    <QueryClientProvider client={new QueryClient()}>
-      <FulfillmentPage />
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={["/workspace/orders?view=orders-after-sales-074"]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <FulfillmentPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
   expect(await screen.findByText("FBS-1")).toBeInTheDocument();
   expect(screen.getByText("buyer cancelled")).toBeInTheDocument();
   expect(screen.getByText("不会确认发货、取消订单、处理退货或执行退款。")).toBeInTheDocument();
+});
+
+it("keeps the fulfillment workspace semantics on a trailing-slash deep link", async () => {
+  vi.mocked(getFulfillmentObservation).mockResolvedValue({ orders: [], returns: [] });
+  render(
+    <MemoryRouter initialEntries={["/workspace/fulfillment/"]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <FulfillmentPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+
+  expect(
+    await screen.findByRole("heading", { level: 2, name: "履约工作台" }),
+  ).toBeInTheDocument();
 });

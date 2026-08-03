@@ -40,11 +40,12 @@ describe("domain navigation", () => {
     ["/o/acme/w/ru-ozon/imports", "products"],
     ["/workspace/products/product-42/skus", "products"],
     ["/workspace/products/product-42/facts", "ai-workbench"],
-    ["/workspace/automation/suggestions", "ai-workbench"],
-    ["/workspace/insights", "operations"],
+    ["/workspace/automation/suggestions?view=automation-center-114", "ai-workbench"],
+    ["/workspace/insights?view=store-operations-072", "operations"],
     ["/workspace/capabilities/orders-after-sales-074", "operations"],
     ["/o/acme/w/global/capabilities/system-ecosystem-145", "ai-workbench"],
     ["/workspace/fulfillment", "fulfillment"],
+    ["/workspace/fulfillment/", "fulfillment"],
   ])("resolves %s to %s after refresh", (path, domainId) => {
     expect(domainForPath(path)?.id).toBe(domainId);
     expect(groupsForDomain(domainId).length).toBeGreaterThan(0);
@@ -67,11 +68,28 @@ describe("domain navigation", () => {
     expect(capabilityIdForPath("/workspace/insights")).toBe(
       "orders-after-sales-081",
     );
+    expect(
+      capabilityIdForPath(
+        "/workspace/insights?view=store-operations-072",
+      ),
+    ).toBe("store-operations-072");
+    expect(
+      capabilityIdForPath(
+        "/workspace/orders?view=orders-after-sales-083",
+      ),
+    ).toBe("orders-after-sales-083");
+    expect(
+      capabilityIdForPath("/workspace/orders?view=content-ai-042"),
+    ).toBe("orders-after-sales-074");
     expect(capabilityIdForPath("/workspace/products/product-42/facts")).toBe(
       "content-ai-041",
     );
     expect(capabilityIdForPath("/workspace/products/product-42/skus")).toBe(
       "product-hub-034",
+    );
+    expect(capabilityIdForPath("/workspace/dashboard/")).toBe("workbench-006");
+    expect(capabilityIdForPath("/workspace/settings/organization/")).toBe(
+      "system-ecosystem-142",
     );
   });
 
@@ -82,12 +100,12 @@ describe("domain navigation", () => {
         domainLandingRoute(id, "/o/acme/w/global"),
       ]),
     ).toEqual([
-      ["home", "/o/acme/w/global/dashboard"],
+      ["home", "/o/acme/w/global/dashboard?view=workbench-006"],
       ["products", "/o/acme/w/global/products/master"],
       ["operations", "/o/acme/w/global/platform/products"],
       ["fulfillment", "/o/acme/w/global/fulfillment"],
-      ["ai-workbench", "/o/acme/w/global/automation/suggestions"],
-      ["data", "/o/acme/w/global/finance"],
+      ["ai-workbench", "/o/acme/w/global/automation/suggestions?view=automation-center-118"],
+      ["data", "/o/acme/w/global/finance?view=finance-settlement-130"],
     ]);
     expect(domainLandingRoute("unknown", "/o/acme/w/global")).toBeUndefined();
   });

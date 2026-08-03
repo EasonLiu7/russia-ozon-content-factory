@@ -19,7 +19,7 @@ describe("OpsSourcingRequirementsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("链接采集 → 认领 → 智能编辑 → 发布")).toBeInTheDocument();
     expect(screen.getByText("选品器 → 认领 → 智能编辑 → 发布")).toBeInTheDocument();
-    expect(screen.getByText("专业入口不再是主流程必经页")).toBeInTheDocument();
+    expect(screen.getByText("进阶工具不再是主流程必经页")).toBeInTheDocument();
     expect(screen.getByText(/选品结果认领后与链接采集共用同一套商品主数据/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "协作者应当在哪里看到什么" })).toBeInTheDocument();
     expect(screen.getByText("POST /api/v1/selection/results/:id/claim")).toBeInTheDocument();
@@ -102,7 +102,25 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "入口、对象与最终交付矩阵" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("market-selection-014.projects")).toBeInTheDocument();
+    expect(screen.getAllByText("market-selection-014").length).toBeGreaterThan(0);
+    for (const section of ["选品项目库", "选品器", "运行中心", "机会信号与商品结果"]) {
+      expect(screen.getByText(`同页功能区：${section}`)).toBeInTheDocument();
+    }
+    for (const fakeId of [
+      "market-selection-014.projects",
+      "market-selection-014.designer",
+      "market-selection-014.runs",
+      "market-selection-014.results",
+    ]) {
+      expect(screen.queryByText(fakeId)).not.toBeInTheDocument();
+    }
+    for (const fakeRoute of [
+      "/selection/projects/:projectId/designer",
+      "/selection/runs",
+      "/selection/results",
+    ]) {
+      expect(screen.queryByText(fakeRoute)).not.toBeInTheDocument();
+    }
     for (const id of [
       "market-selection-011",
       "market-selection-012",
@@ -117,15 +135,23 @@ describe("OpsSourcingRequirementsPage", () => {
       "source-collection-tasks",
       "owned-product-import",
     ]) {
-      expect(screen.getByText(id)).toBeInTheDocument();
+      expect(screen.getAllByText(id).length).toBeGreaterThan(0);
     }
-    expect(screen.getByText("source-hub-016")).toBeInTheDocument();
+    expect(screen.getAllByText("source-hub-016").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("产品 → 主入口 → 选品项目与机会池").length).toBeGreaterThan(0);
     for (const route of ["/sourcing/intake", "/sourcing/adapter", "/sourcing/rules", "/sourcing/tasks", "/imports"]) {
-      expect(screen.getByText(route)).toBeInTheDocument();
+      expect(screen.getAllByText(route).length).toBeGreaterThan(0);
     }
-    for (const heading of ["必须完整实现的能力", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
-      expect(screen.getByRole("columnheader", { name: heading })).toBeInTheDocument();
+    const deliveryContract = document.getElementById("contracts");
+    expect(deliveryContract).not.toBeNull();
+    expect(deliveryContract?.querySelector(".gx-ops-requirements__matrix--contract")).toBeNull();
+    const deliveryCards = deliveryContract?.querySelectorAll<HTMLElement>("[data-delivery-contract]") ?? [];
+    expect(deliveryCards.length).toBeGreaterThan(0);
+    const firstDeliveryCard = deliveryCards[0];
+    for (const heading of ["核心业务对象", "接口资源族", "关键状态", "关键权限", "异常与恢复", "对应验收场景"]) {
+      expect(within(firstDeliveryCard).getByText(heading)).toBeInTheDocument();
     }
+    expect(within(firstDeliveryCard).getByText("完成后的最终结果")).toBeInTheDocument();
     expect(screen.getAllByText(/机会信号 → 选品商品结果 → 候选商品/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/采集发现结果 → 来源商品 → 候选商品/).length).toBeGreaterThan(0);
     expect(
@@ -150,5 +176,7 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(
       screen.getByRole("link", { name: "继续阅读候选商品与标准商品需求" }),
     ).toHaveAttribute("href", "/ops/product-requirements/candidate-products");
+    expect(screen.getByText("所需能力与数据范围")).toBeInTheDocument();
+    expect(screen.getByText(/岗位名称只作为可编辑权限预设示例/)).toBeInTheDocument();
   });
 });

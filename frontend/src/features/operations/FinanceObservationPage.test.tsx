@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { getFinanceSummary } from "./api";
@@ -16,7 +17,13 @@ it("labels platform net result without presenting it as final profit", async () 
     platform_net_result: "1500.25", transaction_count: 1,
     latest_observed_at: "2026-07-31T00:00:00Z",
   });
-  render(<QueryClientProvider client={new QueryClient()}><FinanceObservationPage /></QueryClientProvider>);
-  expect(await screen.findByText("平台净结果不等于最终利润")).toBeInTheDocument();
-  expect(screen.getByText(/尚未扣除采购成本/)).toBeInTheDocument();
+  render(
+    <MemoryRouter initialEntries={["/workspace/finance?view=finance-settlement-130"]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <FinanceObservationPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("订单平台贡献不等于最终利润")).toBeInTheDocument();
+  expect(screen.getByText(/采购、物流、税费与汇率成本尚未接入/)).toBeInTheDocument();
 });

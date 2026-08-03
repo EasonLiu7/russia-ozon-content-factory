@@ -141,7 +141,7 @@ export function SourceRulesPage() {
     <main style={{ padding: 24, width: "100%" }}>
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Text type="secondary">选品与货源 / 自动采集</Text>
+          <Text type="secondary">产品 / 采集与货源</Text>
           <Title level={2} style={{ margin: "6px 0" }}>智能采集策略</Title>
           <Paragraph type="secondary">按真实选品条件持续发现候选货源，并保留策略版本和运行记录。</Paragraph>
         </div>

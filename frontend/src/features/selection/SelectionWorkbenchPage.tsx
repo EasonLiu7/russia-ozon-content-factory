@@ -205,7 +205,7 @@ export function SelectionWorkbenchPage() {
       <Space orientation="vertical" size={20} style={{ width: "100%" }}>
         <Flex justify="space-between" align="end" gap={16} wrap>
           <div>
-            <Text type="secondary">选品与货源 / 市场与选品</Text>
+            <Text type="secondary">产品 / 市场选品</Text>
             <Title level={2} style={{ margin: "6px 0" }}>选品项目与结果池</Title>
             <Paragraph type="secondary" style={{ maxWidth: 920, marginBottom: 0 }}>
               保存可复用选品条件，运行后先查看版本化结果，再把确认商品一键认领到统一智能编辑器；市场范围、证据覆盖和缺失数据始终可见。

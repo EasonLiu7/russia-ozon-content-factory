@@ -150,7 +150,7 @@ function SourceWorkspace({ mode }: { mode: SourceWorkspaceMode }) {
     <main style={{ padding: 24, width: "100%" }}>
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Text type="secondary">选品与货源 / 货源中心</Text>
+          <Text type="secondary">产品 / 采集与货源</Text>
           <Title level={2} style={{ margin: "6px 0" }}>
             {mode === "INTAKE" ? "单个 / 多链接采集" : mode === "TASKS" ? "采集任务" : "插件与来源链接导入"}
           </Title>

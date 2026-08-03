@@ -23,12 +23,13 @@ describe("CapabilityStatusPage", () => {
     expect(screen.getByText("未实现")).toBeInTheDocument();
     expect(screen.getByText(/当前只有产品定义，不具备业务能力/)).toBeInTheDocument();
     expect(screen.getByText("只读 · 当前无业务写入")).toBeInTheDocument();
-    expect(screen.getByText("订单与客服")).toBeInTheDocument();
+    expect(screen.getByText("运营")).toBeInTheDocument();
+    expect(screen.getByText("规划功能")).toBeInTheDocument();
     expect(screen.getAllByText("订单与售后")).toHaveLength(2);
     expect(screen.getByText("销售订单")).toBeInTheDocument();
     for (const label of [
       "业务定位",
-      "适用岗位",
+      "推荐职责 / 可编辑角色模板",
       "核心业务对象",
       "全部业务对象",
       "页面必须具备的结构",

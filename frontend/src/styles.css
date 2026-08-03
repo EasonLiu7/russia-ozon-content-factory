@@ -1233,6 +1233,10 @@
   .gx-ops-navigation-architecture__domains p { color: #526175; font-size: 13px; line-height: 1.7; margin: 13px 0; }
   .gx-ops-navigation-architecture__domains > article > strong { color: #25364b; font-size: 12px; }
   .gx-ops-navigation-architecture__domains ul { color: #58677a; display: grid; font-size: 12px; gap: 7px; line-height: 1.55; margin: 10px 0 18px; padding-left: 18px; }
+  .gx-ops-navigation-architecture__primary-entries { border-top: 1px solid #dce3ea; margin: 0 0 16px; }
+  .gx-ops-navigation-architecture__primary-entries > summary { color: #33455b; cursor: pointer; font-size: 12px; font-weight: 760; padding: 12px 0; }
+  .gx-ops-navigation-architecture__primary-entries > div { display: grid; gap: 8px; max-height: 440px; overflow-y: auto; padding: 0 3px 4px 0; }
+  .gx-ops-navigation-architecture__primary-entries [data-primary-entry] { background: #f5f7f9; border: 1px solid #dce3ea; border-radius: 9px; padding: 10px; }
   .gx-ops-navigation-architecture__domains footer { border-top: 1px solid #dce3ea; display: grid; gap: 5px; margin-top: auto; padding-top: 14px; }
   .gx-ops-navigation-architecture__domains footer b { color: #a83323; font-size: 11px; }
   .gx-ops-navigation-architecture__domains footer span { color: #425268; font-size: 12px; line-height: 1.6; }
@@ -1250,7 +1254,7 @@
   .gx-ops-navigation-architecture__advanced > div { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 18px; }
   .gx-ops-navigation-architecture__advanced article { background: rgb(255 255 255 / 72%); border-radius: 10px; padding: 14px; }
   .gx-ops-navigation-architecture__advanced h3 { font-size: 13px; margin: 0 0 6px; }
-  .gx-ops-navigation-architecture__advanced article p { color: #675a3c; font-size: 12px; line-height: 1.65; margin: 0; }
+  .gx-ops-navigation-architecture__advanced [data-advanced-entry] { border-top: 1px solid #eadbb8; margin-top: 9px; padding-top: 9px; }
 
   .gx-ops-navigation-architecture__subheading { align-items: center; display: flex; gap: 11px; margin: 30px 0 14px; }
   .gx-ops-navigation-architecture__subheading > svg { color: #d33c27; height: 20px; width: 20px; }
@@ -1261,8 +1265,8 @@
   .gx-ops-navigation-architecture__management article { border: 1px solid #d8e0e8; border-radius: 12px; min-width: 0; padding: 18px; }
   .gx-ops-navigation-architecture__management h3 { align-items: center; display: flex; font-size: 15px; justify-content: space-between; margin: 0 0 12px; }
   .gx-ops-navigation-architecture__management h3 span { background: #eef2f6; border-radius: 999px; color: #647286; font-size: 10px; padding: 4px 7px; }
-  .gx-ops-navigation-architecture__management ol { display: grid; gap: 7px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding-left: 22px; }
-  .gx-ops-navigation-architecture__management li { color: #526175; font-size: 12px; line-height: 1.55; }
+  .gx-ops-navigation-architecture__management ol { display: grid; gap: 9px; grid-template-columns: 1fr; list-style: none; margin: 0; padding: 0; }
+  .gx-ops-navigation-architecture__management li { background: #f7f9fb; border: 1px solid #e0e6ec; border-radius: 9px; color: #526175; font-size: 12px; line-height: 1.55; padding: 10px; }
 
   .gx-ops-navigation-architecture__warning { align-items: flex-start; background: #fff0ec; border-left: 4px solid #d33c27; border-radius: 10px; display: grid; gap: 5px; margin-bottom: 16px; padding: 15px 18px; }
   .gx-ops-navigation-architecture__warning strong { color: #8d2d20; }
@@ -1484,7 +1488,6 @@
 
   .gx-ops-requirements__matrix { border-collapse: collapse; min-width: 820px; width: 100%; }
   .gx-ops-requirements__matrix--wide { min-width: 1100px; }
-  .gx-ops-requirements__matrix--contract { min-width: 2300px; }
   .gx-ops-requirements__matrix thead { background: #142033; color: #fff; }
   .gx-ops-requirements__matrix th,
   .gx-ops-requirements__matrix td { border-bottom: 1px solid #dde3e9; font-size: 13px; line-height: 1.65; padding: 15px 17px; text-align: left; vertical-align: top; }
@@ -1495,6 +1498,99 @@
   .gx-ops-requirements__matrix tbody tr:last-child th,
   .gx-ops-requirements__matrix tbody tr:last-child td { border-bottom: 0; }
   .gx-ops-requirements__matrix code { color: #a83323; font-size: 12px; white-space: normal; }
+
+  .gx-ops-official-entry {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .gx-ops-official-entry strong {
+    color: #243449;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .gx-ops-official-entry__identity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    min-width: 0;
+  }
+
+  .gx-ops-official-entry code,
+  .gx-ops-official-entry em {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .gx-ops-official-entry em {
+    color: #667589;
+    font-size: 12px;
+  }
+
+  .gx-ops-delivery-contracts {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 18px;
+  }
+
+  .gx-ops-delivery-contract {
+    background: #fff;
+    border: 1px solid #d5dde6;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .gx-ops-delivery-contract__header {
+    align-items: flex-start;
+    background: #142033;
+    color: #fff;
+    display: grid;
+    gap: 13px;
+    grid-template-columns: 32px minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .gx-ops-delivery-contract__header > span {
+    align-items: center;
+    background: #e54a33;
+    border-radius: 8px;
+    display: flex;
+    font-size: 10px;
+    font-weight: 820;
+    height: 30px;
+    justify-content: center;
+  }
+
+  .gx-ops-delivery-contract__header h3 { color: #fff; font-size: 17px; margin: 0 0 7px; }
+  .gx-ops-delivery-contract__header p { color: #cbd4df; font-size: 12px; line-height: 1.65; margin: 0; }
+  .gx-ops-delivery-contract__official-entry { background: #f4f7f9; border-bottom: 1px solid #dce3ea; padding: 14px 18px; }
+
+  .gx-ops-delivery-contract__fields {
+    display: grid;
+    gap: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+    padding: 0 18px;
+  }
+
+  .gx-ops-delivery-contract__fields > div { border-bottom: 1px solid #e1e6eb; min-width: 0; padding: 14px 0; }
+  .gx-ops-delivery-contract__fields > div:nth-child(odd) { padding-right: 15px; }
+  .gx-ops-delivery-contract__fields > div:nth-child(even) { border-left: 1px solid #e1e6eb; padding-left: 15px; }
+  .gx-ops-delivery-contract__fields dt { color: #8c392c; font-size: 10px; font-weight: 820; letter-spacing: .04em; margin-bottom: 6px; }
+  .gx-ops-delivery-contract__fields dd { color: #526175; font-size: 12px; line-height: 1.65; margin: 0; overflow-wrap: anywhere; }
+  .gx-ops-delivery-contract__fields code { color: #a83323; font-size: 11px; white-space: normal; }
+
+  .gx-ops-delivery-contract__result { background: #eef4f1; margin-top: auto; padding: 15px 18px; }
+  .gx-ops-delivery-contract__result strong { color: #276247; font-size: 11px; }
+  .gx-ops-delivery-contract__result p { color: #3f5f50; font-size: 12px; line-height: 1.65; margin: 6px 0 0; }
+
   .gx-ops-requirements__subheading { font-size: 19px; margin: 28px 0 14px; }
 
   .gx-ops-requirements__field-grid--two { grid-template-columns: repeat(2, 1fr); }
@@ -1618,6 +1714,7 @@
   .gx-ops-flow-change__steps > div:nth-child(4) { border-top: 1px solid #e0e5eb; }
   .gx-ops-navigation-architecture__domains { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gx-ops-navigation-architecture__status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gx-ops-delivery-contracts { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 620px) {
@@ -1634,6 +1731,9 @@
   .gx-ops-navigation-architecture__management ol { grid-template-columns: 1fr; }
   .gx-ops-navigation-architecture__flow { align-items: flex-start; flex-direction: column; }
   .gx-ops-navigation-architecture__flow svg { transform: rotate(90deg); }
+  .gx-ops-delivery-contract__fields { grid-template-columns: 1fr; }
+  .gx-ops-delivery-contract__fields > div:nth-child(odd) { padding-right: 0; }
+  .gx-ops-delivery-contract__fields > div:nth-child(even) { border-left: 0; padding-left: 0; }
 }
 
 @layer components {
@@ -2407,6 +2507,17 @@
 }
 
 @media (max-width: 620px) {
+  .gx-app-shell:not(.gx-app-shell--collapsed) {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .gx-app-shell:not(.gx-app-shell--collapsed) .gx-sidebar {
+    box-shadow: 12px 0 30px rgb(20 32 51 / 18%);
+    left: 0;
+    position: fixed;
+    width: min(244px, calc(100vw - 24px));
+  }
+
   .gx-header {
     grid-template-columns: 112px minmax(0, 1fr) 72px;
   }

@@ -55,6 +55,7 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
     total: 1,
     items: [{
       id: "p1",
+      catalog_product_id: "catalog-p1",
       product_code: "GX-001",
       name: "旅行收纳袋",
       brand: "光序",
@@ -134,6 +135,7 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   );
 
   expect(await screen.findByText("旅行收纳袋")).toBeInTheDocument();
+  expect(screen.getByText("产品 / 商品生产")).toBeInTheDocument();
   expect(screen.getAllByText(/GX-001 · 1 SKU/).length).toBeGreaterThan(0);
   expect(screen.getByText("刊登就绪")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "运行 Ozon Dry-run" }));
@@ -147,6 +149,50 @@ it("展示真实商品生命周期、主备货源与可操作建档入口", asyn
   fireEvent.click(screen.getByRole("button", { name: "创建标准商品" }));
   expect(screen.getByText("认领真实 1688 快照")).toBeInTheDocument();
   expect(screen.getByText("自有供应链建档")).toBeInTheDocument();
+}, 30_000);
+
+it("刷新带商品上下文的工作台后仍提供 SKU 配置与事实证据实体入口", async () => {
+  vi.mocked(listMasterProducts).mockResolvedValue({
+    total: 1,
+    items: [{
+      id: "master-42",
+      catalog_product_id: "catalog-42",
+      product_code: "GX-042",
+      name: "可追溯收纳盒",
+      brand: null,
+      default_language: "zh-CN",
+      status: "DRAFT",
+      row_version: 1,
+      variants: [{ id: "variant-42", sku_code: "GX-042-A", option_values: {}, barcode: null, status: "ACTIVE" }],
+      sources: [], platform_mappings: [], pricing_quotes: [], revisions: [],
+      readiness: { has_primary_source: false, mapped_platforms: [], listing_ready: false },
+      production_summary: {
+        identity: { thumbnail_url: "https://example.test/catalog-42.jpg", image_state: "AVAILABLE", source_title: "可追溯收纳盒", source_platform: "SELF_OWNED", supplier_name: "测试供应商", variant_summary: "1 个 SKU" },
+        stage: "SOURCE", stage_label: "货源准备", blockers: ["PRIMARY_SOURCE_REQUIRED"], next_action: { code: "EDIT_SOURCES", label: "补充主货源" },
+        metrics: { sku_count: 1, source_count: 0, backup_source_count: 0, attribute_completion: 0, latest_margin_rate: null }, assignee: null,
+      },
+    }],
+  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/o/guangxu/w/ru-ozon/products/master?productId=master-42&panel=overview"]}>
+        <Routes>
+          <Route path="/o/:organizationSlug/w/:businessSpaceSlug/products/master" element={<ProductWorkbenchPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByLabelText("商品生产进度")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "SKU 制作配置" })).toHaveAttribute(
+    "href",
+    "/o/guangxu/w/ru-ozon/products/catalog-42/skus",
+  );
+  expect(screen.getByRole("link", { name: "事实证据" })).toHaveAttribute(
+    "href",
+    "/o/guangxu/w/ru-ozon/products/catalog-42/facts",
+  );
 }, 15_000);
 
 it("以可辨识商品队列和同页作业面板承载日常生产而不是步骤跳转", async () => {
@@ -226,6 +272,7 @@ it("商品认领入口直接展示标准化建档语义而不是总工作台标�
   );
 
   expect(await screen.findByRole("heading", { name: "商品认领与标准化" })).toBeInTheDocument();
+  expect(screen.getByText("产品 / 商品生产")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "认领或创建商品" })).toBeInTheDocument();
   expect(screen.queryByText("P1-S02 全链路工作区")).not.toBeInTheDocument();
   expect(await screen.findByText("1688 旅行收纳袋候选")).toBeInTheDocument();
