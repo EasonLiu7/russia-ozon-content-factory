@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -40,27 +40,25 @@ function LocationProbe() {
 }
 
 describe("final ERP AppShell", () => {
-  it("keeps brand, nine catalog containers and account actions in separate header zones", () => {
+  it("把品牌、六个业务结果域和账户管理放在独立头部区域", () => {
     renderShell();
 
     const banner = screen.getByRole("banner");
     expect(banner.querySelector(".gx-brand")).toHaveTextContent("光序 ERP");
     expect(
-      screen.getByRole("navigation", { name: "ERP 顶部容器" }),
+      screen.getByRole("navigation", { name: "ERP 顶部业务域" }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("账号与全局操作")).toHaveTextContent(
       "owner@example.com",
     );
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "工作台",
-      "选品与货源",
-      "商品与内容",
-      "刊登与店铺",
-      "订单与客服",
-      "采购与履约",
-      "自动化",
-      "数据与财务",
-      "系统与生态",
+    const topNavigation = screen.getByRole("navigation", { name: "ERP 顶部业务域" });
+    expect(within(topNavigation).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "首页",
+      "产品",
+      "运营",
+      "履约",
+      "AI工作台",
+      "数据",
     ]);
   });
 
@@ -79,23 +77,34 @@ describe("final ERP AppShell", () => {
     );
   });
 
-  it("keeps one top-container tab stop and supports arrow-key activation", async () => {
-    const user = userEvent.setup();
+  it("使用可复制和可在新标签打开的页面链接切换业务域", () => {
     renderShell();
 
-    const tabs = screen.getAllByRole("tab");
-    const activeTab = screen.getByRole("tab", { name: "选品与货源" });
-    expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([activeTab]);
-    expect(
-      tabs.filter((tab) => tab !== activeTab).every((tab) => tab.tabIndex === -1),
-    ).toBe(true);
+    const topNavigation = screen.getByRole("navigation", { name: "ERP 顶部业务域" });
+    const activeLink = within(topNavigation).getByRole("link", { name: "产品" });
+    expect(activeLink).toHaveAttribute("aria-current", "page");
+    expect(activeLink).toHaveAttribute("href", "/workspace/products/master");
+    expect(within(topNavigation).getByRole("link", { name: "运营" })).toHaveAttribute(
+      "href",
+      "/workspace/platform/products",
+    );
+  });
 
-    activeTab.focus();
-    await user.keyboard("{ArrowRight}");
+  it("Ctrl 点击新标签时不污染当前标签的业务域和侧栏", () => {
+    renderShell();
 
-    const nextTab = screen.getByRole("tab", { name: "商品与内容" });
-    expect(nextTab).toHaveFocus();
-    expect(nextTab).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("link", { name: "AI工作台" }), {
+      button: 0,
+      ctrlKey: true,
+    });
+
+    expect(screen.getByLabelText("当前路由")).toHaveTextContent("/workspace/imports");
+    expect(screen.getByRole("link", { name: "产品" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("heading", { name: "市场与选品" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "内容与 AI" })).not.toBeInTheDocument();
   });
 
   it("shows container, domain, group and entry levels and switches them together", async () => {
@@ -104,33 +113,47 @@ describe("final ERP AppShell", () => {
 
     expect(screen.getByRole("heading", { name: "市场与选品" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "货源中心" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "商品中心" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "自有供应链" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "自有商品导入" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "自有商品导入（部分可用）" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "内容与 AI" }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "商品与内容" }));
+    await user.click(screen.getByRole("link", { name: "AI工作台" }));
 
-    expect(screen.getByRole("heading", { name: "商品中心" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "内容与 AI" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "自动化中心" })).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "市场与选品" }),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("当前路由")).toHaveTextContent(
-      "/workspace/capabilities/source-hub-027",
+      "/workspace/automation/suggestions",
     );
   });
 
-  it("restores the active top container from a planned capability deep link", () => {
+  it("从规划能力深链恢复对应业务域", () => {
     renderShell("/workspace/capabilities/orders-after-sales-074");
 
-    expect(screen.getByRole("tab", { name: "订单与客服" })).toHaveAttribute(
-      "aria-selected",
-      "true",
+    expect(screen.getByRole("link", { name: "运营" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
     expect(screen.getByRole("heading", { name: "订单与售后" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "销售订单" })).toBeInTheDocument();
+  });
+
+  it("默认只折叠进阶工具，并在原业务分组直接保留规划入口", () => {
+    renderShell();
+
+    expect(screen.getByText(/进阶工具/).closest("details")).not.toHaveAttribute("open");
+    expect(screen.queryByText("规划能力")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "关键词 / 类目采集（规划中）" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("规划中").length).toBeGreaterThan(0);
   });
 
   it("shows immutable organization and business-space context", () => {
@@ -172,6 +195,8 @@ describe("final ERP AppShell", () => {
     const panel = screen.getByRole("dialog", { name: "账户与组织管理" });
     expect(within(panel).getByRole("link", { name: /组织资料/u })).toBeVisible();
     expect(within(panel).getByRole("link", { name: /软件订阅/u })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: /集成中心/u })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: /安全中心/u })).toBeVisible();
 
     const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
     expect(within(sidebar).queryByText("组织资料")).not.toBeInTheDocument();

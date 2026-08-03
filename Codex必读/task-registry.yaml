@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "revision": 101,
+  "revision": 104,
   "delivery_mode": "功能里程碑持续上线",
   "current_stage_id": "P1-S02",
-  "current_main_task_id": "P1-S02-T11",
+  "current_main_task_id": "P1-S02-T12",
   "main_tasks": [
     {
       "id": "P0-S01-T01",
@@ -1395,6 +1395,22 @@
         {"from": "已批准待实施", "to": "实施中", "at": "2026-08-02T22:05:00Z", "evidence": "branch:codex/p1-s02-t11-unified-product-flow; production platform writes remain disabled"},
         {"from": "实施中", "to": "已实施待验证", "at": "2026-08-02T23:02:35Z", "evidence": "code:selection projects, versioned runs, honest result pool, idempotent claim, four-stage unified editor navigation and OPS change disclosure"},
         {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-08-02T23:02:36Z", "evidence": "backend 1044 passed and 93 skipped; frontend full suite, lint, build and focused dual-entry tests passed; external_write remains false"}
+      ]
+    },
+    {
+      "id": "P1-S02-T12",
+      "parent_id": "P1-S02",
+      "plan_path": "docs/superpowers/plans/2026-08-03-p1-s02-t12-官网信息架构与管理中心实施计划.md",
+      "acceptance_path": "docs/acceptance/P1-S02-T12-官网信息架构与管理中心验证记录.md",
+      "status": "已验证待验收",
+      "status_updated_at": "2026-08-03T03:00:26Z",
+      "status_history": [
+        {"from": null, "to": "草拟中", "at": "2026-08-03T01:05:35Z", "evidence": "user:requested a complete official App information architecture redesign"},
+        {"from": "草拟中", "to": "待批准", "at": "2026-08-03T01:05:36Z", "evidence": "assistant:presented six business outcome domains, progressive navigation and management-center design"},
+        {"from": "待批准", "to": "已批准待实施", "at": "2026-08-03T01:05:37Z", "evidence": "user:accepted the design with exact naming, advanced-tool, role, planned-entry and sticky-navigation corrections"},
+        {"from": "已批准待实施", "to": "实施中", "at": "2026-08-03T01:05:39Z", "evidence": "branch:codex/p1-s02-t12-navigation-redesign; navigation and requirement truth only; production writes remain disabled"},
+        {"from": "实施中", "to": "已实施待验证", "at": "2026-08-03T03:00:25Z", "evidence": "code:six-domain App shell, URL-driven routes, account management center, shared sticky navigation and OPS truth implemented"},
+        {"from": "已实施待验证", "to": "已验证待验收", "at": "2026-08-03T03:00:26Z", "evidence": "tests:full serial Vitest, final focused regression, production build and 10 Playwright scenarios passed; final review no findings"}
       ]
     }
   ]

@@ -146,10 +146,8 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
     const initialPanel = (["overview", "sources", "mapping", "pricing", "content", "package"] as const).find((value) => value === panel) ?? "overview";
     const origin = search.get("origin") === "selection" ? "selection" : "link";
     return (
-      <>
-        <div style={{ padding: "20px clamp(18px, 3vw, 44px) 0" }}>
-          <WorkflowNavigator current="EDIT" origin={origin} />
-        </div>
+      <div className="gx-product-workbench-flow">
+        <WorkflowNavigator current="EDIT" origin={origin} sticky />
         <CommercialProductWorkbench
           products={items}
           loading={products.isLoading}
@@ -211,7 +209,7 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
             </Form>
           </Space>
         </Modal>
-      </>
+      </div>
     );
   }
   return (
@@ -235,7 +233,7 @@ export function ProductWorkbenchPage({ focus = "overview" }: Props) {
         </Flex>
 
         <CapabilityImplementationNotice capabilityId={intakeFocused ? "product-hub-033" : "product-hub-032"} />
-        <WorkflowNavigator current="CLAIM" origin={search.get("origin") === "selection" ? "selection" : "link"} />
+        <WorkflowNavigator current="CLAIM" origin={search.get("origin") === "selection" ? "selection" : "link"} sticky />
 
         {intakeFocused ? (
           <Alert

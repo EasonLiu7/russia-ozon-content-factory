@@ -51,6 +51,13 @@ import type {
   CapabilityStatus,
 } from "./capabilityCatalog";
 import rawNavigation from "./capabilityNavigation.data.json";
+import {
+  MANAGEMENT_CAPABILITY_IDS,
+  navigationAreaForCapability,
+  navigationTierForCapability,
+  type NavigationAreaId,
+  type NavigationTier,
+} from "./navigationPresentation";
 
 type NavigationCatalogEntry = {
   id: string;
@@ -91,6 +98,8 @@ export type NavigationItem = {
   requiredCapabilities: readonly string[];
   futureStage: string;
   contextKind?: "PRODUCT" | "ENTITY";
+  navigationAreaId: NavigationAreaId;
+  navigationTier: NavigationTier;
 };
 
 export type NavigationGroup = {
@@ -118,21 +127,7 @@ export type ResolvedNavigationGroup = Omit<NavigationGroup, "items"> & {
   items: ResolvedNavigationItem[];
 };
 
-export const ACCOUNT_MANAGEMENT_CAPABILITY_IDS: ReadonlySet<string> = new Set([
-  "system-ecosystem-140",
-  "system-ecosystem-141",
-  "system-ecosystem-142",
-  "system-ecosystem-143",
-  "system-ecosystem-144",
-  "system-ecosystem-147",
-  "system-ecosystem-148",
-  "system-ecosystem-149",
-  "system-ecosystem-150",
-]);
-
-const CONTEXT_ONLY_SIDEBAR_IDS: ReadonlySet<string> = new Set([
-  "system-ecosystem-146",
-]);
+export const ACCOUNT_MANAGEMENT_CAPABILITY_IDS = MANAGEMENT_CAPABILITY_IDS;
 
 export const IMPORTS_ROUTE = "/workspace/imports";
 
@@ -208,14 +203,15 @@ const FALLBACK_ENTRY_ICONS: readonly LucideIcon[] = [
 ];
 
 function iconForEntry(entry: NavigationCatalogEntry): LucideIcon {
-  const catalogIndex = NAVIGATION_CATALOG.findIndex(
-    (candidate) => candidate.id === entry.id,
-  );
   const semanticRule = ENTRY_ICON_RULES.find(({ pattern }) =>
     pattern.test(`${entry.label} ${entry.groupLabel}`),
   );
   const icons = semanticRule?.icons ?? FALLBACK_ENTRY_ICONS;
-  return icons[Math.max(0, catalogIndex) % icons.length] ?? Circle;
+  const stableHash = [...entry.id].reduce(
+    (hash, character) => (hash * 31 + character.charCodeAt(0)) >>> 0,
+    0,
+  );
+  return icons[stableHash % icons.length] ?? Circle;
 }
 
 const NAVIGATION_ACCESS: Readonly<
@@ -290,6 +286,9 @@ const NAVIGATION_ACCESS: Readonly<
 };
 
 function catalogRoute(entry: NavigationCatalogEntry): string | undefined {
+  if (entry.id === "logistics-fulfillment-086") {
+    return "/workspace/fulfillment";
+  }
   if (entry.status === "AVAILABLE" && entry.route) {
     return `/workspace${entry.route}`;
   }
@@ -300,6 +299,11 @@ function catalogRoute(entry: NavigationCatalogEntry): string | undefined {
 }
 
 function toNavigationItem(entry: NavigationCatalogEntry): NavigationItem {
+  const navigationAreaId = navigationAreaForCapability(entry.id);
+  const navigationTier = navigationTierForCapability(entry.id);
+  if (!navigationAreaId || !navigationTier) {
+    throw new Error(`导航能力 ${entry.id} 缺少展示合同`);
+  }
   const access = NAVIGATION_ACCESS[entry.id] ?? {
     requiredCapabilities: [],
   };
@@ -319,6 +323,8 @@ function toNavigationItem(entry: NavigationCatalogEntry): NavigationItem {
     requiredCapabilities: access.requiredCapabilities,
     futureStage: entry.targetStage,
     contextKind: access.contextKind,
+    navigationAreaId,
+    navigationTier,
   };
 }
 
@@ -461,8 +467,7 @@ export function filterOperationalNavigationGroups(
       ...group,
       items: group.items.filter(
         ({ id }) =>
-          !ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id) &&
-          !CONTEXT_ONLY_SIDEBAR_IDS.has(id),
+          !ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id),
       ),
     }))
     .filter(({ items }) => items.length > 0);

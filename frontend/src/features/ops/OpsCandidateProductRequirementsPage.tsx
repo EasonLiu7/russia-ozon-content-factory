@@ -18,9 +18,25 @@ import {
   Tags,
   Workflow,
 } from "lucide-react";
+import { StickyAnchorNavigation } from "@/shared/components/StickyAnchorNavigation";
 import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
+import { OpsNavigationArchitectureRequirements } from "./OpsNavigationArchitectureRequirements";
 import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
 import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
+
+const candidateRequirementSections = [
+  { id: "navigation-architecture", label: "官网信息架构" },
+  { id: "candidate-flow", label: "主链路" },
+  { id: "candidate-tree", label: "功能树" },
+  { id: "candidate-page", label: "候选页面" },
+  { id: "candidate-data", label: "字段" },
+  { id: "candidate-tools", label: "可选工具" },
+  { id: "master-editor", label: "标准商品" },
+  { id: "candidate-to-master", label: "转换契约" },
+  { id: "candidate-state", label: "状态权限" },
+  { id: "candidate-contract", label: "开发矩阵" },
+  { id: "candidate-acceptance", label: "完成标准" },
+] as const;
 
 const officialRoute = (id: string, fallback: string) => CAPABILITY_CATALOG.find((entry) => entry.id === id)?.route ?? fallback;
 
@@ -226,13 +242,10 @@ export function OpsCandidateProductRequirementsPage() {
 
       <OpsUnifiedProductFlowChange focus="production" />
 
-      <nav className="gx-ops-requirements__toc" aria-label="候选与标准商品页面目录">
-        <a href="#candidate-flow">主链路</a><a href="#candidate-tree">功能树</a><a href="#candidate-page">候选页面</a>
-        <a href="#candidate-data">字段</a><a href="#candidate-tools">可选工具</a><a href="#master-editor">标准商品</a>
-        <a href="#candidate-to-master">转换契约</a><a href="#candidate-state">状态权限</a><a href="#candidate-contract">开发矩阵</a><a href="#candidate-acceptance">完成标准</a>
-      </nav>
+      <StickyAnchorNavigation ariaLabel="候选与标准商品页面目录" items={candidateRequirementSections} />
 
       <main className="gx-ops-requirements__content">
+        <OpsNavigationArchitectureRequirements />
         <section className="gx-ops-requirements__section" id="candidate-flow">
           <div className="gx-ops-requirements__section-heading"><Workflow /><div><span>01 · 主链路</span><h2>从选品结果到多市场商品生产</h2></div></div>
           <div className="gx-ops-requirements__workflow gx-ops-requirements__workflow--five" data-testid="candidate-master-flow">

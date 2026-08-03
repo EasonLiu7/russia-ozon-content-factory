@@ -8,29 +8,27 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import {
-  matchPath,
-  NavLink,
-  useLocation,
-  useNavigate,
-} from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 
 import { ContextBar } from "@/app-shell/ContextBar";
 import {
   DOMAIN_NAVIGATION,
+  capabilityIdForPath,
+  domainLandingRoute,
   domainForPath,
 } from "@/app-shell/domainNavigation";
 import { GlobalActions } from "@/app-shell/GlobalActions";
 import { TopDomainNav } from "@/app-shell/TopDomainNav";
+import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { cn } from "@/shared/lib/cn";
-import { useOptionalOrganization } from "@/features/organization/OrganizationProvider";
 
 import { resolveAccountManagementSections } from "./accountManagementNavigation";
 import {
   filterOperationalNavigationGroups,
-  NAVIGATION_DOMAINS,
   resolveNavigationItems,
+  type ResolvedNavigationGroup,
+  type ResolvedNavigationItem,
 } from "./navigation";
 import { APP_THEME } from "./theme";
 
@@ -46,8 +44,153 @@ const NARROW_VIEWPORT_QUERY = "(max-width: 900px)";
 function productIdFromPath(pathname: string): string | undefined {
   return (
     matchPath("/workspace/products/:productId/skus", pathname) ??
-    matchPath("/o/:organizationSlug/w/:workspaceSlug/products/:productId/skus", pathname)
+    matchPath("/workspace/products/:productId/facts", pathname) ??
+    matchPath(
+      "/o/:organizationSlug/w/:workspaceSlug/products/:productId/skus",
+      pathname,
+    ) ??
+    matchPath(
+      "/o/:organizationSlug/w/:workspaceSlug/products/:productId/facts",
+      pathname,
+    )
   )?.params.productId;
+}
+
+function workspaceRoute(pathname: string): string {
+  return pathname.replace(/^\/o\/[^/]+\/w\/[^/]+/, "/workspace");
+}
+
+function isNavigationItemActive(
+  item: ResolvedNavigationItem,
+  pathname: string,
+): boolean {
+  if (!item.route) return false;
+  const currentRoute = workspaceRoute(pathname);
+  const itemRoute = workspaceRoute(item.route);
+  if (currentRoute !== itemRoute) return false;
+  const owner = capabilityIdForPath(currentRoute);
+  return owner ? owner === item.id : true;
+}
+
+function navigationStatusLabel(item: ResolvedNavigationItem): string | null {
+  if (
+    item.availability === "PLANNED" ||
+    item.implementationStatus === "NOT_IMPLEMENTED"
+  ) {
+    return "规划中";
+  }
+  if (item.disabledReason === "当前账号能力不足") return "无权限";
+  if (item.availability === "CONTEXTUAL") return "需上下文";
+  if (item.implementationStatus === "PARTIAL") return "部分可用";
+  return null;
+}
+
+function filterGroups(
+  groups: readonly ResolvedNavigationGroup[],
+  predicate: (item: ResolvedNavigationItem) => boolean,
+): ResolvedNavigationGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(predicate),
+    }))
+    .filter(({ items }) => items.length > 0);
+}
+
+function NavigationGroups({
+  groups,
+  groupHeadingSuffix,
+  pathname,
+  showDomainHeadings = true,
+}: {
+  groups: readonly ResolvedNavigationGroup[];
+  groupHeadingSuffix?: string;
+  pathname: string;
+  showDomainHeadings?: boolean;
+}) {
+  const domains = [
+    ...new Map(
+      groups.map((group) => [
+        group.domainId,
+        {
+          id: group.domainId,
+          label: group.domainLabel,
+          groups: groups.filter(
+            (candidate) => candidate.domainId === group.domainId,
+          ),
+        },
+      ]),
+    ).values(),
+  ];
+
+  return domains.map((domain) => (
+    <section className="gx-nav-domain" key={domain.id}>
+      {showDomainHeadings ? (
+        <h2 className="gx-nav-domain__label">{domain.label}</h2>
+      ) : null}
+      {domain.groups.map((group) => (
+        <section className="gx-nav-group" key={group.id}>
+          <h3 className="gx-nav-group__label">
+            {groupHeadingSuffix
+              ? `${group.label}（${groupHeadingSuffix}）`
+              : group.label}
+          </h3>
+          <ul className="gx-nav-group__items">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const status = navigationStatusLabel(item);
+              const accessibleName = status
+                ? `${item.label}（${status}）`
+                : item.label;
+
+              if (!item.disabled && item.route) {
+                const active = isNavigationItemActive(item, pathname);
+                return (
+                  <li key={item.id}>
+                    <Link
+                      aria-current={active ? "page" : undefined}
+                      aria-label={accessibleName}
+                      className={cn(
+                        "gx-nav-item",
+                        active && "gx-nav-item--active",
+                      )}
+                      title={accessibleName}
+                      to={item.route}
+                    >
+                      <Icon aria-hidden="true" size={18} />
+                      <span className="gx-nav-item__label">{item.label}</span>
+                      {status ? (
+                        <span className="gx-nav-item__status">{status}</span>
+                      ) : null}
+                    </Link>
+                  </li>
+                );
+              }
+
+              const reason = item.disabledReason ?? "当前不可用";
+              return (
+                <li key={item.id}>
+                  <button
+                    aria-label={`${item.label}（${status ?? reason}：${reason}）`}
+                    className="gx-nav-item gx-nav-item--disabled"
+                    disabled
+                    title={`${item.label} · ${reason}`}
+                    type="button"
+                  >
+                    <Icon aria-hidden="true" size={18} />
+                    <span className="gx-nav-item__label">{item.label}</span>
+                    <span className="gx-nav-item__status">
+                      {status ?? reason}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </section>
+  ));
 }
 
 export function AppShell({
@@ -59,15 +202,18 @@ export function AppShell({
 }: AppShellProps) {
   const narrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const [collapsed, setCollapsed] = useState(narrowViewport);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const previousNarrowViewport = useRef(narrowViewport);
   const location = useLocation();
   const organization = useOptionalOrganization();
   const routePrefix = organization?.path("") ?? "/workspace";
-  const navigate = useNavigate();
   const routeDomain = domainForPath(location.pathname);
-  const [activeDomainId, setActiveDomainId] = useState(routeDomain.id);
+  const [activeDomainId, setActiveDomainId] = useState(
+    routeDomain?.id ?? DOMAIN_NAVIGATION[0].id,
+  );
   const activeDomain =
-    DOMAIN_NAVIGATION.find(({ id }) => id === activeDomainId) ?? routeDomain;
+    DOMAIN_NAVIGATION.find(({ id }) => id === activeDomainId) ??
+    DOMAIN_NAVIGATION[0];
   const resolvedNavigationGroups = useMemo(
     () =>
       resolveNavigationItems({
@@ -77,12 +223,33 @@ export function AppShell({
       }),
     [capabilities, location.pathname, productId, routePrefix],
   );
+  const operationalNavigationGroups = useMemo(
+    () => filterOperationalNavigationGroups(resolvedNavigationGroups),
+    [resolvedNavigationGroups],
+  );
   const navigationGroups = useMemo(
     () =>
-      filterOperationalNavigationGroups(resolvedNavigationGroups).filter(
-        (group) => activeDomain.groups.includes(group.id),
+      filterGroups(
+        operationalNavigationGroups,
+        (item) => item.navigationAreaId === activeDomain.id,
       ),
-    [activeDomain.groups, resolvedNavigationGroups],
+    [activeDomain.id, operationalNavigationGroups],
+  );
+  const primaryGroups = useMemo(
+    () =>
+      filterGroups(
+        navigationGroups,
+        (item) => item.navigationTier === "PRIMARY",
+      ),
+    [navigationGroups],
+  );
+  const advancedGroups = useMemo(
+    () =>
+      filterGroups(
+        navigationGroups,
+        (item) => item.navigationTier === "ADVANCED",
+      ),
+    [navigationGroups],
   );
   const accountManagementSections = useMemo(
     () =>
@@ -92,83 +259,54 @@ export function AppShell({
       }),
     [capabilities, routePrefix],
   );
-  const navigationDomains = useMemo(
-    () =>
-      NAVIGATION_DOMAINS.filter(
-        (domain) => domain.containerId === activeDomain.id,
-      ).map((domain) => ({
-        ...domain,
-        groups: navigationGroups.filter(
-          (group) => group.domainId === domain.id,
-        ),
-      })),
-    [activeDomain.id, navigationGroups],
-  );
 
   useEffect(() => {
-    setActiveDomainId(routeDomain.id);
-  }, [routeDomain.id]);
+    if (routeDomain) setActiveDomainId(routeDomain.id);
+  }, [routeDomain]);
 
   useEffect(() => {
-    if (previousNarrowViewport.current === narrowViewport) {
-      return;
-    }
+    if (previousNarrowViewport.current === narrowViewport) return;
     previousNarrowViewport.current = narrowViewport;
     setCollapsed(narrowViewport);
   }, [narrowViewport]);
 
-  function selectDomain(domainId: string) {
-    setActiveDomainId(domainId);
-    const selectedDomain = DOMAIN_NAVIGATION.find(({ id }) => id === domainId);
-    if (!selectedDomain) {
-      return;
-    }
-    const firstRoute = filterOperationalNavigationGroups(
-      resolveNavigationItems({
-        capabilities,
-        productId: productId ?? productIdFromPath(location.pathname),
-        routePrefix,
-      }),
-    )
-      .filter((group) => selectedDomain.groups.includes(group.id))
-      .flatMap((group) => group.items)
-      .find((item) => !item.disabled && item.route)?.route;
-    if (firstRoute) {
-      void navigate(firstRoute);
-    }
-  }
+  const advancedCount = advancedGroups.reduce(
+    (total, group) => total + group.items.length,
+    0,
+  );
+  const advancedHasActiveItem = advancedGroups.some((group) =>
+    group.items.some((item) => isNavigationItemActive(item, location.pathname)),
+  );
+
+  useEffect(() => {
+    if (advancedHasActiveItem) setAdvancedOpen(true);
+  }, [advancedHasActiveItem]);
 
   return (
     <StyleProvider layer>
       <ConfigProvider theme={APP_THEME}>
-        <div
-          className={cn("gx-app-shell", collapsed && "gx-app-shell--collapsed")}
-        >
+        <div className={cn("gx-app-shell", collapsed && "gx-app-shell--collapsed")}>
           <header className="gx-header">
             <div className="gx-brand">
-              <span aria-hidden="true" className="gx-brand__mark">
-                光
-              </span>
+              <span aria-hidden="true" className="gx-brand__mark">光</span>
               <span>
                 <span className="gx-brand__name">光序 ERP</span>
                 <small>COMMERCE OS</small>
               </span>
             </div>
             <TopDomainNav
-              activeDomainId={activeDomain.id}
+              activeDomainId={routeDomain?.id ?? ""}
               domains={DOMAIN_NAVIGATION}
-              onSelect={selectDomain}
+              hrefForDomain={(domainId) =>
+                domainLandingRoute(domainId, routePrefix) ?? routePrefix
+              }
             />
             <GlobalActions
               accountEmail={accountEmail}
-              businessSpaceName={
-                organization?.businessSpaceName ?? "未选择业务空间"
-              }
+              businessSpaceName={organization?.businessSpaceName ?? "未选择业务空间"}
               narrowViewport={narrowViewport}
               onLogout={onLogout}
-              organizationName={
-                organization?.organizationName ?? "未选择组织"
-              }
+              organizationName={organization?.organizationName ?? "未选择组织"}
               sections={accountManagementSections}
             />
           </header>
@@ -184,85 +322,29 @@ export function AppShell({
                 onClick={() => setCollapsed((current) => !current)}
                 type="button"
               >
-                {collapsed ? (
-                  <ChevronRight aria-hidden="true" size={17} />
-                ) : (
-                  <ChevronLeft aria-hidden="true" size={17} />
-                )}
+                {collapsed ? <ChevronRight aria-hidden="true" size={17} /> : <ChevronLeft aria-hidden="true" size={17} />}
               </button>
             </div>
             <nav aria-label="ERP 主导航" className="gx-navigation">
-              {navigationDomains.map((domain) => (
-                <section className="gx-nav-domain" key={domain.id}>
-                  <h2 className="gx-nav-domain__label">{domain.label}</h2>
-                  {domain.groups.map((group) => (
-                    <section className="gx-nav-group" key={group.id}>
-                      <h3 className="gx-nav-group__label">{group.label}</h3>
-                      <ul className="gx-nav-group__items">
-                        {group.items.map((navigationItem) => {
-                          const Icon = navigationItem.icon;
-                          if (
-                            !navigationItem.disabled &&
-                            navigationItem.route
-                          ) {
-                            return (
-                              <li key={navigationItem.id}>
-                                <NavLink
-                                  aria-label={navigationItem.label}
-                                  className={({ isActive }) =>
-                                    cn(
-                                      "gx-nav-item",
-                                      isActive && "gx-nav-item--active",
-                                    )
-                                  }
-                                  title={navigationItem.label}
-                                  to={navigationItem.route}
-                                >
-                                  <Icon aria-hidden="true" size={18} />
-                                  <span className="gx-nav-item__label">
-                                    {navigationItem.label}
-                                  </span>
-                                  {navigationItem.implementationStatus !==
-                                  "IMPLEMENTED" ? (
-                                    <span className="gx-nav-item__status">
-                                      {navigationItem.implementationStatus ===
-                                      "NOT_IMPLEMENTED"
-                                        ? "未实现"
-                                        : "部分实现"}
-                                    </span>
-                                  ) : null}
-                                </NavLink>
-                              </li>
-                            );
-                          }
-
-                          const reason =
-                            navigationItem.disabledReason ?? "当前不可用";
-                          return (
-                            <li key={navigationItem.id}>
-                              <button
-                                aria-label={`${navigationItem.label}，${reason}`}
-                                className="gx-nav-item gx-nav-item--disabled"
-                                disabled
-                                title={`${navigationItem.label} · ${reason}`}
-                                type="button"
-                              >
-                                <Icon aria-hidden="true" size={18} />
-                                <span className="gx-nav-item__label">
-                                  {navigationItem.label}
-                                </span>
-                                <span className="gx-nav-item__status">
-                                  {reason}
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  ))}
-                </section>
-              ))}
+              <NavigationGroups groups={primaryGroups} pathname={location.pathname} />
+              {advancedCount > 0 ? (
+                <details
+                  className="gx-nav-disclosure"
+                  onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+                  open={advancedOpen}
+                >
+                  <summary aria-label={`进阶工具，${advancedCount} 项`}>
+                    <span>进阶工具</span>
+                    <small>{advancedCount}</small>
+                  </summary>
+                  <NavigationGroups
+                    groups={advancedGroups}
+                    groupHeadingSuffix="进阶"
+                    pathname={location.pathname}
+                    showDomainHeadings={false}
+                  />
+                </details>
+              ) : null}
             </nav>
           </aside>
 

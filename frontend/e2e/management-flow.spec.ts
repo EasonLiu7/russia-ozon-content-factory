@@ -193,43 +193,35 @@ test("窄视口支持键盘导航和中文可访问名称且 reduced-motion 生�
   api.assertNoUnexpectedRequests();
 });
 
-test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @desktop", async ({
+test("应用壳六个顶部业务域与侧边导航联动且上下文保持只读 @desktop", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   const api = await installManagementApiFixtures(page);
   await login(page);
 
-  const topContainers = [
-    "工作台",
-    "选品与货源",
-    "商品与内容",
-    "刊登与店铺",
-    "订单与客服",
-    "采购与履约",
-    "自动化",
-    "数据与财务",
-    "系统与生态",
-  ];
-  await expect(page.getByRole("tab")).toHaveCount(topContainers.length);
-  for (const name of topContainers) {
-    await expect(page.getByRole("tab", { name })).toBeVisible();
+  const topNavigation = page.getByRole("navigation", { name: "ERP 顶部业务域" });
+  const topDomains = ["首页", "产品", "运营", "履约", "AI工作台", "数据"];
+  await expect(topNavigation.getByRole("link")).toHaveCount(topDomains.length);
+  for (const name of topDomains) {
+    await expect(topNavigation.getByRole("link", { name })).toBeVisible();
   }
-  await expect(page.getByRole("tab", { name: "选品与货源" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await expect(topNavigation.getByRole("link", { name: "产品" })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
-  await expect(page.getByRole("link", { name: "采集任务" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "自有商品导入" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /采集任务/u })).toBeVisible();
+  await expect(page.getByRole("link", { name: /自有商品导入/u })).toBeVisible();
 
-  await page.getByRole("tab", { name: "商品与内容" }).click();
-  await expect(page.getByRole("tab", { name: "商品与内容" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  await page.goto("/o/controlled-org/w/russia-ozon/capabilities/source-hub-027");
+  await expect(
+    topNavigation.getByRole("link", { name: "AI工作台" }),
+  ).toHaveAttribute(
+    "aria-current",
+    "page",
   );
   await expect(page.getByRole("heading", { name: "来源素材与证据" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "采集任务" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /采集任务/u })).toHaveCount(0);
   await expect(page).toHaveURL(/\/capabilities\/source-hub-027$/u);
 
   await expect(page.getByLabel("组织上下文")).toHaveAttribute(
@@ -269,10 +261,28 @@ test("应用壳九个顶部容器与侧边导航联动且上下文保持只读 @
       ),
     );
   expect(new Set(visibleIconNames).size).toBeGreaterThanOrEqual(4);
-  await expect(page.getByRole("link", { name: "标准商品（SPU）" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /自动化场景/u })).toHaveAttribute(
     "title",
-    "标准商品（SPU）",
+    "自动化场景（部分可用）",
   );
+  api.assertNoUnexpectedRequests();
+});
+
+test("320px 视口可从最左侧访问首页和产品域 @desktop", async ({ page }) => {
+  const api = await installManagementApiFixtures(page);
+  await login(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+
+  const topNavigation = page.getByRole("navigation", { name: "ERP 顶部业务域" });
+  const scrollContainer = topNavigation.locator(":scope > div");
+  await scrollContainer.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+
+  const home = topNavigation.getByRole("link", { name: "首页" });
+  await expect(home).toBeInViewport();
+  await topNavigation.getByRole("link", { name: "产品" }).scrollIntoViewIfNeeded();
+  await expect(topNavigation.getByRole("link", { name: "产品" })).toBeInViewport();
   api.assertNoUnexpectedRequests();
 });
 
@@ -368,20 +378,25 @@ test("账户管理网关与作业侧栏按业务对象分层 @desktop", async ({
     "href",
     "/o/controlled-org/w/russia-ozon/settings/billing/subscription",
   );
+  await expect(panel.getByText("集成与开放", { exact: true })).toBeVisible();
+  await expect(panel.getByText("安全、数据与支持", { exact: true })).toBeVisible();
   await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  await page.getByRole("tab", { name: "系统与生态" }).click();
+  await page.goto("/o/controlled-org/w/russia-ozon/capabilities/system-ecosystem-145");
+  const topNavigation = page.getByRole("navigation", { name: "ERP 顶部业务域" });
+  await expect(
+    topNavigation.getByRole("link", { name: "AI工作台" }),
+  ).toHaveAttribute("aria-current", "page");
   const sidebar = page.getByRole("navigation", { name: "ERP 主导航" });
   await expect(sidebar.getByText("组织资料")).toHaveCount(0);
   await expect(sidebar.getByText("软件订阅")).toHaveCount(0);
   await expect(sidebar.getByText("实体审计记录")).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "自动化" }).click();
-  await expect(sidebar.getByRole("link", { name: "审批规则" })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /审批规则/u })).toBeVisible();
   api.assertNoUnexpectedRequests();
 });
 

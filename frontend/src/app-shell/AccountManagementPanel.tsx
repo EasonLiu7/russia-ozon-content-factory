@@ -44,6 +44,13 @@ export function AccountManagementPanel({
         </div>
       </header>
 
+      <div className="gx-account-management__account-model">
+        <strong>主账号与子账号</strong>
+        <p>
+          目标模型为注册账号默认成为主账号，并可添加子账号。当前成员与邀请仅部分可用；完全自定义角色、权限矩阵和可修改的角色预设仍处于规划中，现有固定角色不会伪装为完整权限系统。
+        </p>
+      </div>
+
       <div className="gx-account-management__sections">
         {sections.map((section) => (
           <section

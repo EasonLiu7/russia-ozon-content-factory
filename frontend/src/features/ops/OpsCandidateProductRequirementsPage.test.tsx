@@ -29,6 +29,10 @@ describe("OpsCandidateProductRequirementsPage", () => {
     expect(screen.getByText(/真实 Ozon 写入仍未开放/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "协作者应当在哪里看到什么" })).toBeInTheDocument();
     expect(screen.getByText("商品与内容 → 商品自动化生产工作台（/products/master）")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "官网信息架构" }),
+    ).toHaveAttribute("href", "#navigation-architecture");
+    expect(screen.getByTestId("ops-navigation-architecture")).toBeInTheDocument();
 
     const featureTree = screen.getByTestId("candidate-master-feature-tree");
     for (const name of [

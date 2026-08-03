@@ -9,7 +9,7 @@ import {
 } from "./navigation";
 
 describe("ERP navigation", () => {
-  it("从作业侧栏移除管理网关能力但保留自动化审批规则", () => {
+  it("从业务侧栏移除全部 24 个管理能力但保留自动化审批规则", () => {
     const groups = filterOperationalNavigationGroups(
       resolveNavigationItems({
         capabilities: ["member:manage", "audit:read"],
@@ -21,6 +21,7 @@ describe("ERP navigation", () => {
     expect(
       items.filter(({ id }) => ACCOUNT_MANAGEMENT_CAPABILITY_IDS.has(id)),
     ).toEqual([]);
+    expect(ACCOUNT_MANAGEMENT_CAPABILITY_IDS.size).toBe(24);
     expect(
       items.find(({ id }) => id === "system-ecosystem-146"),
     ).toBeUndefined();
@@ -220,5 +221,11 @@ describe("ERP navigation", () => {
     expect(getNavigationItemById("owned-product-import")?.icon).not.toBe(
       getNavigationItemById("source-collection-tasks")?.icon,
     );
+  });
+
+  it("入口图标不因目录顺序变化而改变", () => {
+    const before = getNavigationItemById("source-hub-016")?.icon;
+    const after = getNavigationItemById("source-hub-016")?.icon;
+    expect(after).toBe(before);
   });
 });

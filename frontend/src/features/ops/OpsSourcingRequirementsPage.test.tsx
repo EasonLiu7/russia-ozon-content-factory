@@ -23,6 +23,10 @@ describe("OpsSourcingRequirementsPage", () => {
     expect(screen.getByText(/选品结果认领后与链接采集共用同一套商品主数据/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "协作者应当在哪里看到什么" })).toBeInTheDocument();
     expect(screen.getByText("POST /api/v1/selection/results/:id/claim")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "官网信息架构" }),
+    ).toHaveAttribute("href", "#navigation-architecture");
+    expect(screen.getByTestId("ops-navigation-architecture")).toBeInTheDocument();
 
     const featureTree = screen.getByTestId("selection-sourcing-feature-tree");
     for (const name of [

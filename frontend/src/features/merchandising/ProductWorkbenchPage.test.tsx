@@ -183,6 +183,12 @@ it("以可辨识商品队列和同页作业面板承载日常生产而不是步�
   );
 
   expect((await screen.findAllByRole("img", { name: "加厚旅行收纳袋主图" })).length).toBeGreaterThan(0);
+  expect(
+    screen.getByRole("navigation", { name: "商品生产流程" }),
+  ).toHaveClass("gx-workflow-navigator--sticky");
+  expect(
+    screen.getByRole("navigation", { name: "商品生产流程" }).closest(".gx-product-workbench-flow"),
+  ).toContainElement(screen.getByRole("tab", { name: "全部商品 1" }));
   expect(screen.getAllByText("1688 大容量旅行收纳袋").length).toBeGreaterThan(0);
   expect(screen.getByRole("tab", { name: "全部商品 1" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "待补属性 1" })).toBeInTheDocument();

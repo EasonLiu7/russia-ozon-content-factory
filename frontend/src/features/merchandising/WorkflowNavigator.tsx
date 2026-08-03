@@ -1,6 +1,8 @@
 import { Alert, Card, Steps } from "antd";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
+import { cn } from "@/shared/lib/cn";
+
 export type WorkflowStage =
   | "DISCOVERY"
   | "CLAIM"
@@ -23,7 +25,15 @@ function activeIndex(stage: WorkflowStage) {
   return 3;
 }
 
-export function WorkflowNavigator({ current, origin = "link" }: { current: WorkflowStage; origin?: ProductFlowOrigin }) {
+export function WorkflowNavigator({
+  current,
+  origin = "link",
+  sticky = false,
+}: {
+  current: WorkflowStage;
+  origin?: ProductFlowOrigin;
+  sticky?: boolean;
+}) {
   const navigate = useNavigate();
   const { organizationSlug, workspaceSlug, businessSpaceSlug } = useParams();
   const [search] = useSearchParams();
@@ -61,21 +71,29 @@ export function WorkflowNavigator({ current, origin = "link" }: { current: Workf
   };
 
   return (
-    <Card size="small" title="商品生产主流程" styles={{ body: { padding: "14px 18px 12px" } }}>
-      <Steps
-        current={activeIndex(current)}
-        responsive
-        size="small"
-        items={stages}
-        onChange={navigateStage}
-      />
-      <Alert
-        style={{ marginTop: 12 }}
-        type="info"
-        showIcon
-        title="类目、内容、图片、定价等专业能力已收进智能编辑器"
-        description="导航中的专业入口继续用于规则配置、批量处理和异常恢复，不再要求用户逐页跳转。发布阶段当前只开放商品包冻结和零写入预检。"
-      />
-    </Card>
+    <nav
+      aria-label="商品生产流程"
+      className={cn(
+        "gx-workflow-navigator",
+        sticky && "gx-workflow-navigator--sticky",
+      )}
+    >
+      <Card size="small" title="商品生产主流程" styles={{ body: { padding: "14px 18px 12px" } }}>
+        <Steps
+          current={activeIndex(current)}
+          responsive
+          size="small"
+          items={stages}
+          onChange={navigateStage}
+        />
+        <Alert
+          style={{ marginTop: 12 }}
+          type="info"
+          showIcon
+          title="类目、内容、图片、定价等专业能力已收进智能编辑器"
+          description="导航中的进阶入口继续用于规则配置、批量处理和异常恢复，不再要求用户逐页跳转。发布阶段当前只开放商品包冻结和零写入预检。"
+        />
+      </Card>
+    </nav>
   );
 }

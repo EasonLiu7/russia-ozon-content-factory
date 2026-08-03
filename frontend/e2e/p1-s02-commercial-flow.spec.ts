@@ -87,19 +87,27 @@ test("P1-S02-T08 自动化商品生产工作台保留来源并生成可编辑目
   const api = await installP1S02ApiFixture(page);
   await login(page);
 
+  await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto(`${workspace}/products/master`);
   await expect(page.getByRole("heading", { name: "商品生产工作台" })).toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
+  const workflowNavigation = page.getByRole("navigation", { name: "商品生产流程" });
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  const stickyBox = await workflowNavigation.boundingBox();
+  expect(stickyBox).not.toBeNull();
+  expect(stickyBox?.y ?? 0).toBeGreaterThanOrEqual(78);
+  expect(stickyBox?.y ?? Infinity).toBeLessThanOrEqual(84);
   await page.getByText("旅行收纳袋六件套").first().click();
 
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByRole("tab", { name: /俄语内容与 AI 图片/u }).click();
+  await page.getByRole("tab", { name: /目标市场内容与图片/u }).click();
   await expect(page.getByText("来源图片（保留，不会被生成图覆盖）")).toBeVisible();
   await page.getByRole("button", { name: /自动生成俄罗斯市场内容/u }).click();
   await expect(page.getByRole("textbox", { name: /自动生成的俄语标题/u })).toHaveValue("Набор дорожных органайзеров");
   await expect(page.getByText(/IMAGE_GENERATION.*QUEUED/u)).toBeVisible();
 
-  await page.getByRole("tab", { name: /利润定价/u }).click();
+  await page.getByRole("tab", { name: /利润与定价/u }).click();
   await page.getByText(/正式定价配置中心/u).click();
   await expect(page.getByRole("button", { name: "保存组织定价模板" })).toBeVisible();
   await expect(page.getByRole("button", { name: "新增物流报价线路" })).toBeVisible();

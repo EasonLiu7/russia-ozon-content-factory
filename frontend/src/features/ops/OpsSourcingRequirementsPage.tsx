@@ -28,9 +28,30 @@ import {
   TrendingUp,
   Workflow,
 } from "lucide-react";
+import { StickyAnchorNavigation } from "@/shared/components/StickyAnchorNavigation";
 import { CAPABILITY_CATALOG } from "../../app/capabilityCatalog";
+import { OpsNavigationArchitectureRequirements } from "./OpsNavigationArchitectureRequirements";
 import { OpsRequirementScenarioCatalog, OpsScenarioReferences } from "./OpsRequirementScenarioCatalog";
 import { OpsUnifiedProductFlowChange } from "./OpsUnifiedProductFlowChange";
+
+const sourcingRequirementSections = [
+  { id: "navigation-architecture", label: "官网信息架构" },
+  { id: "goal", label: "业务目标" },
+  { id: "architecture", label: "功能树" },
+  { id: "workflow", label: "业务流程" },
+  { id: "methods", label: "十二种预设" },
+  { id: "entrances", label: "采集入口" },
+  { id: "selection", label: "经营闭环" },
+  { id: "data-scope", label: "数据范围" },
+  { id: "fields", label: "货源字段" },
+  { id: "automation", label: "自动处理" },
+  { id: "rules", label: "策略规则" },
+  { id: "model", label: "数据模型" },
+  { id: "ui", label: "页面结构" },
+  { id: "engineering", label: "开发约束" },
+  { id: "contracts", label: "交付矩阵" },
+  { id: "acceptance", label: "完成标准" },
+] as const;
 
 const collectionEntrances = [
   {
@@ -426,14 +447,10 @@ export function OpsSourcingRequirementsPage() {
 
       <OpsUnifiedProductFlowChange focus="discovery" />
 
-      <nav className="gx-ops-requirements__toc" aria-label="页面目录">
-        <a href="#goal">业务目标</a><a href="#architecture">功能树</a><a href="#workflow">业务流程</a><a href="#methods">十二种预设</a><a href="#entrances">采集入口</a>
-        <a href="#selection">经营闭环</a><a href="#data-scope">数据范围</a><a href="#fields">货源字段</a>
-        <a href="#automation">自动处理</a><a href="#rules">策略规则</a><a href="#model">数据模型</a>
-        <a href="#ui">页面结构</a><a href="#engineering">开发约束</a><a href="#contracts">交付矩阵</a><a href="#acceptance">完成标准</a>
-      </nav>
+      <StickyAnchorNavigation ariaLabel="页面目录" items={sourcingRequirementSections} />
 
       <main className="gx-ops-requirements__content">
+        <OpsNavigationArchitectureRequirements />
         <section className="gx-ops-requirements__section" id="goal">
           <div className="gx-ops-requirements__section-heading"><CircleDot /><div><span>01 · 定位</span><h2>真实业务目标与边界</h2></div></div>
           <div className="gx-ops-requirements__two-column">

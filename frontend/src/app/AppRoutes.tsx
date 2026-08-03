@@ -650,6 +650,20 @@ function ErpRouteTree() {
           </Route>
           <Route
             element={
+              <RequireCapability navigationItemId="logistics-fulfillment-086" />
+            }
+          >
+            <Route
+              path="fulfillment"
+              element={
+                <LazyRoute label="正在加载履约工作台…">
+                  <FulfillmentPage />
+                </LazyRoute>
+              }
+            />
+          </Route>
+          <Route
+            element={
               <RequireCapability navigationItemId="finance-settlement-130" />
             }
           >

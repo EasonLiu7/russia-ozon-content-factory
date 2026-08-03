@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { act } from "@testing-library/react";
+import { act, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithAppProviders, screen } from "@/shared/test/render";
@@ -94,13 +94,13 @@ describe("AppShell", () => {
     await user.click(screen.getByRole("button", { name: "折叠导航" }));
 
     expect(screen.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toHaveAttribute(
       "href",
       "/workspace/capabilities/workbench-001",
     );
-    expect(screen.getByRole("link", { name: "今日待办" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toHaveAttribute(
       "title",
-      "今日待办",
+      "今日待办（规划中）",
     );
     expect(
       screen.queryByRole("link", { name: "自有商品导入" }),
@@ -153,20 +153,68 @@ describe("AppShell", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("在自动化侧栏保留审批规则且不常驻管理与实体审计入口", async () => {
+  it("固定六个顶部业务域并只从右上账户入口提供管理能力", async () => {
     const user = userEvent.setup();
     renderWithAppProviders(
       <AppShell capabilities={["audit:read", "member:manage"]}>
         <div>内容</div>
       </AppShell>,
+      { route: "/workspace/dashboard" },
     );
 
-    await user.click(screen.getByRole("tab", { name: "自动化" }));
-    expect(screen.getByRole("link", { name: "审批规则" })).toBeVisible();
+    const topNavigation = screen.getByRole("navigation", {
+      name: "ERP 顶部业务域",
+    });
+    expect(
+      within(topNavigation)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["首页", "产品", "运营", "履约", "AI工作台", "数据"]);
+    expect(within(topNavigation).getByRole("link", { name: "首页" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(topNavigation).getByRole("link", { name: "AI工作台" }),
+    ).toHaveAttribute("href", "/workspace/automation/suggestions");
 
-    await user.click(screen.getByRole("tab", { name: "系统与生态" }));
-    expect(screen.queryByText("组织资料")).not.toBeInTheDocument();
-    expect(screen.queryByText("实体审计记录")).not.toBeInTheDocument();
-    expect(screen.queryByText("软件订阅")).not.toBeInTheDocument();
+    await user.click(
+      within(topNavigation).getByRole("link", { name: "AI工作台" }),
+    );
+    expect(
+      within(topNavigation).getByRole("link", { name: "AI工作台" }),
+    ).toHaveAttribute("aria-current", "page");
+
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).getByRole("link", { name: /审批规则/u })).toBeVisible();
+    expect(within(sidebar).queryByText("组织资料")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("实体审计记录")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("软件订阅")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "账户与组织管理" }));
+    const managementPanel = screen.getByRole("dialog", {
+      name: "账户与组织管理",
+    });
+    expect(within(managementPanel).getByText("组织资料", { exact: true })).toBeVisible();
+    expect(
+      within(managementPanel).getByText("实体审计记录", { exact: true }),
+    ).toBeVisible();
+    expect(within(managementPanel).getByText("软件订阅", { exact: true })).toBeVisible();
+  });
+
+  it("事实证据深链同时恢复 AI 域、商品上下文和唯一高亮", () => {
+    renderWithAppProviders(
+      <AppShell capabilities={["product:read", "content:edit"]}>
+        <div>内容</div>
+      </AppShell>,
+      { route: "/workspace/products/product-42/facts" },
+    );
+
+    expect(
+      screen.getByRole("link", { name: "AI工作台" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.getByRole("link", { name: /事实证据/u }),
+    ).toHaveAttribute("aria-current", "page");
   });
 });
