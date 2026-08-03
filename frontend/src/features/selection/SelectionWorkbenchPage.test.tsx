@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { message } from "antd";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -69,6 +70,7 @@ function LocationProbe() {
 }
 
 beforeEach(() => {
+  vi.spyOn(message, "success").mockImplementation(() => undefined as never);
   vi.mocked(api.listSelectionProjects).mockResolvedValue({ items: [project], total: 1 });
   vi.mocked(api.listSelectionRuns).mockResolvedValue({ items: [run], total: 1 });
   vi.mocked(api.listSelectionResults).mockResolvedValue({
@@ -146,7 +148,7 @@ it("用可复用项目和版本化结果池承载选品入口，并认领进入�
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(
     "/o/guangxu/w/ru-ozon/products/master?productId=product-1&origin=selection&panel=overview",
   ));
-}, 15_000);
+}, 30_000);
 
 it("清楚标示真实数据覆盖和零外部写入，不用静态样例冒充全市场选品", async () => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

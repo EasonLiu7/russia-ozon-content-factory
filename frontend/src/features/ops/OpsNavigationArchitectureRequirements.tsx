@@ -12,17 +12,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { OFFICIAL_WEBSITE_ENTRIES } from "../../app/officialWebsiteEntryProjection";
 import {
-  NAVIGATION_AREAS,
-  type OperationalNavigationAreaId,
-} from "../../app/navigationPresentation";
+  OFFICIAL_WEBSITE_ENTRIES,
+  officialWebsiteEntryById,
+} from "../../app/officialWebsiteEntryProjection";
+import { RESULT_SIDEBAR_NAVIGATION } from "../../app/resultSidebarNavigation";
+import type { OperationalNavigationAreaId } from "../../app/navigationPresentation";
 import { OpsOfficialWebsiteEntryReference } from "./OpsOfficialWebsiteEntryReference";
 
 type SixDomain = {
   areaId: OperationalNavigationAreaId;
   deliverable: string;
-  typicalTasks: readonly string[];
   icon: LucideIcon;
   label: string;
   purpose: string;
@@ -34,7 +34,6 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "首页",
     icon: LayoutDashboard,
     purpose: "先回答今天要处理什么、哪里异常、经营是否偏离目标，再进入具体业务对象。",
-    typicalTasks: ["经营总览", "今日待办", "审批与异常", "最近工作与快捷继续"],
     deliverable: "一个按账号权限聚合、可下钻且不制造假指标的工作入口。",
   },
   {
@@ -42,7 +41,6 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "产品",
     icon: Boxes,
     purpose: "把市场机会、货源事实、候选商品和标准商品组织为一条可追溯商品资产链。",
-    typicalTasks: ["选品项目与结果", "采集与来源商品", "候选商品", "标准商品与发布准备"],
     deliverable: "同一商品身份贯穿发现、认领、编辑、版本和下游交接。",
   },
   {
@@ -50,7 +48,6 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "运营",
     icon: Store,
     purpose: "面向平台、店铺与在线商品处理刊登、销售、价格、活动、订单和客户协同。",
-    typicalTasks: ["刊登与在线商品", "店铺经营", "价格与促销", "订单与客户服务"],
     deliverable: "运营人员围绕店铺结果工作，不再按后台技术模块寻找功能。",
   },
   {
@@ -58,7 +55,6 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "履约",
     icon: Truck,
     purpose: "连接采购、供应商、库存、仓储、物流、退换货和履约异常。",
-    typicalTasks: ["采购与供应商", "库存与仓储", "物流与配送", "退换货与履约异常"],
     deliverable: "订单承诺、库存占用和真实履约状态能够一致追踪与恢复。",
   },
   {
@@ -66,7 +62,6 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "AI工作台",
     icon: Bot,
     purpose: "集中承载内容、图片、自动化建议、任务编排和需要人工接管的智能作业。",
-    typicalTasks: ["AI 内容", "AI 图片", "自动化建议", "任务、审批与异常队列"],
     deliverable: "每次智能处理都有输入版本、费用、产物、人工修订和失败恢复。",
   },
   {
@@ -74,19 +69,12 @@ const SIX_DOMAINS: readonly SixDomain[] = [
     label: "数据",
     icon: BarChart3,
     purpose: "统一经营分析、财务结算、成本利润、用量和可追溯的数据口径。",
-    typicalTasks: ["经营分析", "财务与结算", "成本与利润", "资源用量与数据质量"],
     deliverable: "所有指标可以追溯范围、周期、来源和计算版本。",
   },
 ] as const;
 
-const PRIMARY_ENTRIES_BY_AREA = new Map(
-  NAVIGATION_AREAS.map((area) => [
-    area.id,
-    OFFICIAL_WEBSITE_ENTRIES.filter(
-      (entry) =>
-        entry.areaId === area.id && entry.navigationTier === "PRIMARY",
-    ),
-  ] as const),
+const SIDEBAR_ENTRIES_BY_AREA = new Map(
+  RESULT_SIDEBAR_NAVIGATION.map((area) => [area.id, area.entries] as const),
 );
 
 const MANAGEMENT_GROUPS = Array.from(
@@ -114,16 +102,8 @@ const LEGACY_MAPPING = [
   ["系统与生态", "账户与组织管理", "移出业务六域", "24 个账号、组织、资源和系统入口进入独立管理网关。"],
 ] as const;
 
-const ADVANCED_TOOLS = NAVIGATION_AREAS.map((area) => ({
-  areaId: area.id,
-  label: area.label,
-  entries: OFFICIAL_WEBSITE_ENTRIES.filter(
-    (entry) => entry.areaId === area.id && entry.navigationTier === "ADVANCED",
-  ),
-})).filter(({ entries }) => entries.length > 0);
-
 const DELIVERY_REQUIREMENTS = [
-  "六域、进阶工具、管理入口和规划状态必须由同一结构化导航真源生成，禁止页面各自维护第二份入口表。",
+  "官网业务侧栏严格只由 27 项结果入口真源生成；164 项能力目录继续承载权限、状态页与深链，不得直接投影回侧栏。",
   "稳定能力 ID 与业务对象身份不因改名改变；旧链接必须保留查询参数、实体参数和页面锚点后重定向到新入口。",
   "导航隐藏只改善体验，真实查看、编辑、批量、导出和管理权限必须由后端按组织、业务空间和数据范围强制校验。",
   "规划入口继续提供只读需求、依赖和完成标准，不请求业务 API、不展示可写按钮，也不以示例数据冒充实现。",
@@ -146,12 +126,12 @@ export function OpsNavigationArchitectureRequirements() {
         </div>
       </div>
       <p className="gx-ops-requirements__section-intro">
-        新官网以六个用户任务域组织业务入口，不删除既有稳定能力 ID。主流程入口保持直接可见，进阶工具默认折叠，账号、组织和系统配置统一进入“账户与组织管理”。
+        新官网以六个用户任务域组织 27 个固定侧栏入口，不删除既有稳定能力 ID。侧栏不再展示旧专业领域、内部能力目录、“进阶工具”或“规划功能”折叠区；每个结果入口直接显示当前上线状态，账号、组织和系统配置统一进入“账户与组织管理”。
       </p>
 
       <div className="gx-ops-navigation-architecture__flow" aria-label="新官网导航分层">
-        <strong>六个业务域</strong><ArrowRight aria-hidden="true" /><span>主流程入口直接可见</span>
-        <ArrowRight aria-hidden="true" /><span>进阶工具按需展开</span>
+        <strong>六个业务域</strong><ArrowRight aria-hidden="true" /><span>27 个结果入口直接可见</span>
+        <ArrowRight aria-hidden="true" /><span>能力状态在入口内呈现</span>
         <ArrowRight aria-hidden="true" /><span>账户与组织管理独立承载 24 个管理入口</span>
       </div>
       <p className="gx-ops-requirements__section-intro">
@@ -159,8 +139,8 @@ export function OpsNavigationArchitectureRequirements() {
       </p>
 
       <div className="gx-ops-navigation-architecture__domains" data-testid="ops-six-domain-map">
-        {SIX_DOMAINS.map(({ areaId, deliverable, icon: Icon, label, purpose, typicalTasks }) => {
-          const primaryEntries = PRIMARY_ENTRIES_BY_AREA.get(areaId) ?? [];
+        {SIX_DOMAINS.map(({ areaId, deliverable, icon: Icon, label, purpose }) => {
+          const sidebarEntries = SIDEBAR_ENTRIES_BY_AREA.get(areaId) ?? [];
           return (
           <article key={label}>
             <div className="gx-ops-navigation-architecture__domain-title">
@@ -168,22 +148,29 @@ export function OpsNavigationArchitectureRequirements() {
             </div>
             <p>{purpose}</p>
             <strong>典型任务</strong>
-            <ul>{typicalTasks.map((task) => <li key={task}>{task}</li>)}</ul>
-            <details
-              className="gx-ops-navigation-architecture__primary-entries"
-              data-primary-domain-group={areaId}
-            >
-              <summary>查看官网实际入口（{primaryEntries.length} 个）</summary>
+            <ul>{sidebarEntries.map((entry) => <li key={entry.id}>{entry.label}</li>)}</ul>
+            <details className="gx-ops-navigation-architecture__primary-entries" data-primary-domain-group={areaId}>
+              <summary>查看官网固定侧栏入口（{sidebarEntries.length} 个）</summary>
               <div>
-                {primaryEntries.map((entry) => (
-                  <div
-                    data-capability-id={entry.capabilityId}
-                    data-primary-entry
-                    key={entry.capabilityId}
-                  >
-                    <OpsOfficialWebsiteEntryReference capabilityId={entry.capabilityId} />
-                  </div>
-                ))}
+                {sidebarEntries.map((entry) => {
+                  const truth = officialWebsiteEntryById(entry.capabilityId);
+                  return (
+                    <div
+                      data-capability-id={entry.capabilityId}
+                      data-primary-entry
+                      key={entry.id}
+                    >
+                      <strong>{entry.label}</strong>
+                      <code>{entry.capabilityId}</code>
+                      <span>{truth?.workspacePathTemplate ?? "无固定页面路由"}</span>
+                      <span>
+                        {truth
+                          ? `${truth.availabilityLabel} · ${truth.implementationStatusLabel}`
+                          : "缺少能力状态"}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </details>
             <footer><b>最终交付</b><span>{deliverable}</span></footer>
@@ -191,28 +178,6 @@ export function OpsNavigationArchitectureRequirements() {
           );
         })}
       </div>
-
-      <details className="gx-ops-navigation-architecture__advanced">
-        <summary>展开进阶工具分层与入口边界</summary>
-        <p>进阶工具不是隐藏功能，也不是普通用户完成单品任务的强制步骤；它们用于规则配置、批量治理、异常处理和高频专业操作。下列入口直接由官网导航真源派生，入口增删或重新分域时不得在本页另建手工清单。</p>
-        <div>
-          {ADVANCED_TOOLS.map(({ areaId, entries, label }) => (
-            <article data-advanced-domain-group={areaId} key={areaId}>
-              <h3>{label}进阶工具（{entries.length} 个入口）</h3>
-              {entries.map((entry) => (
-                <div
-                  data-advanced-domain={areaId}
-                  data-advanced-entry
-                  data-capability-id={entry.capabilityId}
-                  key={entry.capabilityId}
-                >
-                  <OpsOfficialWebsiteEntryReference capabilityId={entry.capabilityId} />
-                </div>
-              ))}
-            </article>
-          ))}
-        </div>
-      </details>
 
       <div className="gx-ops-navigation-architecture__subheading">
         <Settings aria-hidden="true" /><div><span>管理网关</span><h3>24 个管理入口移入账户与组织管理</h3></div>

@@ -210,16 +210,16 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("link", { name: /采集任务/u })).toBeVisible();
-  await expect(page.getByRole("link", { name: /自有商品导入/u })).toBeVisible();
-  await expect(page.getByText("进阶工具", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /货源配对/u })).not.toBeVisible();
-  await page.getByText("进阶工具", { exact: true }).click();
-  await expect(page.getByRole("link", { name: /货源配对/u })).toBeVisible();
-  await expect(page.getByText("规划功能", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /平台热销与趋势/u })).not.toBeVisible();
-  await page.getByText("规划功能", { exact: true }).click();
-  await expect(page.getByRole("link", { name: /平台热销与趋势/u })).toBeVisible();
+  const productNavigation = page.getByRole("navigation", { name: "ERP 主导航" });
+  const productEntries = ["选品", "采集", "候选商品", "标准商品", "内容", "定价", "发布"];
+  await expect(productNavigation.locator(".gx-nav-item")).toHaveCount(productEntries.length);
+  for (const name of productEntries) {
+    await expect(productNavigation.getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByText("进阶工具", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("规划功能", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("商品中心", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("货源中心", { exact: true })).toHaveCount(0);
 
   await page.goto("/o/controlled-org/w/russia-ozon/capabilities/source-hub-027");
   await expect(
@@ -229,7 +229,12 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
     "page",
   );
   await expect(page.getByRole("heading", { name: "来源素材与证据" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /采集任务/u })).toHaveCount(0);
+  const aiNavigation = page.getByRole("navigation", { name: "ERP 主导航" });
+  const aiEntries = ["自动采集", "内容生成", "定价", "刊登", "同步", "异常策略"];
+  await expect(aiNavigation.locator(".gx-nav-item")).toHaveCount(aiEntries.length);
+  for (const name of aiEntries) {
+    await expect(aiNavigation.getByText(name, { exact: true })).toBeVisible();
+  }
   await expect(page).toHaveURL(/\/capabilities\/source-hub-027$/u);
 
   await expect(page.getByLabel("组织上下文")).toHaveAttribute(
@@ -275,10 +280,10 @@ test("应用壳六个顶部业务域与侧边导航联动且上下文保持只�
         [...icon.classList].find((className) => className.startsWith("lucide-")),
       ),
     );
-  expect(new Set(visibleIconNames).size).toBeGreaterThanOrEqual(4);
-  await expect(page.getByRole("link", { name: /自动化场景/u })).toHaveAttribute(
+  expect(new Set(visibleIconNames).size).toBe(visibleIconNames.length);
+  await expect(page.getByRole("link", { name: /自动采集/u })).toHaveAttribute(
     "title",
-    "自动化场景（部分可用）",
+    "自动采集（部分可用）",
   );
   api.assertNoUnexpectedRequests();
 });
@@ -304,13 +309,13 @@ test("320px 视口可从最左侧访问首页和产品域 @desktop", async ({ pa
   await expect(topNavigation.getByRole("link", { name: "产品" })).toBeInViewport();
 
   await page.getByRole("button", { name: "展开导航" }).click();
-  await page.getByText("进阶工具", { exact: true }).click();
-  await page.locator(".gx-nav-disclosure--planned > summary").click();
-  const lastPlannedEntry = page
-    .locator(".gx-nav-disclosure--planned .gx-nav-item")
+  const lastProductEntry = page
+    .getByRole("navigation", { name: "ERP 主导航" })
+    .locator(".gx-nav-item")
     .last();
-  await lastPlannedEntry.scrollIntoViewIfNeeded();
-  await expect(lastPlannedEntry).toBeVisible();
+  await lastProductEntry.scrollIntoViewIfNeeded();
+  await expect(lastProductEntry).toContainText("发布");
+  await expect(lastProductEntry).toBeVisible();
   await expect.poll(
     () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
@@ -453,7 +458,7 @@ test("账户管理网关与作业侧栏按业务对象分层 @desktop", async ({
   );
   await expect(page.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "账户与组织管理导航" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /自有商品导入/u })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: /采集/u })).toHaveAttribute(
     "aria-current",
     "page",
   );

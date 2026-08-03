@@ -74,10 +74,10 @@ it.each([
   [<SourcePairingPage />, "产品 / 商品中心"],
   [<CategoryAttributePage />, "产品 / 商品中心"],
   [<ProductQualityPage />, "产品 / 商品中心"],
-  [<ProfitSimulatorPage />, "运营 / 定价与利润"],
-  [<ProfitGatePage />, "运营 / 定价与利润"],
-  [<ListingReadinessPage />, "运营 / 刊登作业"],
-  [<ListingDryRunPage />, "运营 / 刊登作业"],
+  [<ProfitSimulatorPage />, "产品 / 定价"],
+  [<ProfitGatePage />, "产品 / 定价"],
+  [<ListingReadinessPage />, "产品 / 发布"],
+  [<ListingDryRunPage />, "产品 / 发布"],
 ])("%s 使用新六域与专业分组抬头 %s", async (element, eyebrow) => {
   renderPage(element);
   expect(await screen.findByText(eyebrow)).toBeVisible();

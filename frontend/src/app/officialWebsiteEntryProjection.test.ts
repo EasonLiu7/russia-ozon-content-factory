@@ -60,6 +60,18 @@ describe("official website entry projection", () => {
       entryLayerLabel: "账户与组织管理",
       implementationStatusLabel: "未实现",
     });
+    expect(officialWebsiteEntryById("content-ai-048")).toMatchObject({
+      areaLabel: "产品",
+      routeSuffix: "/content/review",
+    });
+    expect(officialWebsiteEntryById("source-hub-021")).toMatchObject({
+      areaLabel: "AI工作台",
+      routeSuffix: "/sourcing/rules",
+    });
+    expect(officialWebsiteEntryById("pricing-profit-057")).toMatchObject({
+      areaLabel: "AI工作台",
+      availabilityLabel: "规划中",
+    });
   });
 
   it("keeps planned capabilities discoverable without presenting them as usable", () => {

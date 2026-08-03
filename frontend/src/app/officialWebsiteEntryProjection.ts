@@ -11,6 +11,7 @@ import {
   type NavigationAreaId,
   type NavigationTier,
 } from "./navigationPresentation";
+import { resultSidebarDomainForCapability } from "./resultSidebarNavigation";
 import { officialWebsiteRouteSuffix } from "./officialWebsiteRoute";
 
 export { officialWebsiteRouteSuffix } from "./officialWebsiteRoute";
@@ -69,7 +70,9 @@ function entryLayerLabel(
 function projectCapability(
   capability: CapabilityCatalogEntry,
 ): OfficialWebsiteEntryProjection {
-  const areaId = navigationAreaForCapability(capability.id);
+  const areaId =
+    resultSidebarDomainForCapability(capability.id) ??
+    navigationAreaForCapability(capability.id);
   const navigationTier = navigationTierForCapability(capability.id);
   if (!areaId || !navigationTier) {
     throw new Error(`官网入口 ${capability.id} 缺少六域展示合同`);

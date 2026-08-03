@@ -46,5 +46,5 @@ it("内容审核归入 AI 工作台并保留内容审核专业分组", async () 
   );
 
   expect(await screen.findByRole("heading", { name: "内容审核与冻结" })).toBeVisible();
-  expect(screen.getByText("AI工作台 / 内容审核")).toBeVisible();
+  expect(screen.getByText("产品 / 内容")).toBeVisible();
 });

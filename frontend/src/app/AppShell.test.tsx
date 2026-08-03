@@ -76,7 +76,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("heading", { name: "采集任务" })).toBeVisible();
   });
 
-  it("keeps planned entries discoverable in a separate default-collapsed section", async () => {
+  it("首页侧栏只保留工作台，不再倾倒内部规划能力", async () => {
     const user = userEvent.setup();
     renderWithAppProviders(
       <AppShell
@@ -92,21 +92,18 @@ describe("AppShell", () => {
     );
 
     expect(screen.getByRole("navigation", { name: "ERP 主导航" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).not.toBeVisible();
-    expect(screen.getByText("规划功能")).toBeVisible();
-
-    await user.click(screen.getByText("规划功能"));
-    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "工作台（部分可用）" })).toHaveAttribute(
       "href",
-      "/workspace/capabilities/workbench-001",
+      "/workspace/dashboard?view=workbench-006",
     );
+    expect(screen.queryByText("规划功能")).not.toBeInTheDocument();
+    expect(screen.queryByText("今日待办")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "折叠导航" }));
-    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "工作台（部分可用）" })).toHaveAttribute(
       "title",
-      "今日待办（规划中）",
+      "工作台（部分可用）",
     );
-    expect(screen.queryByRole("link", { name: "自有商品导入" })).not.toBeInTheDocument();
   });
 
   it("starts narrow viewports collapsed and keeps the first toggle visual and semantic state aligned", async () => {
@@ -180,7 +177,7 @@ describe("AppShell", () => {
       within(topNavigation).getByRole("link", { name: "AI工作台" }),
     ).toHaveAttribute(
       "href",
-      "/workspace/automation/suggestions?view=automation-center-118",
+      "/workspace/automation/suggestions?view=automation-center-121",
     );
 
     await user.click(
@@ -191,9 +188,10 @@ describe("AppShell", () => {
     ).toHaveAttribute("aria-current", "page");
 
     const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
-    expect(within(sidebar).getByRole("link", { name: /审批规则/u })).not.toBeVisible();
-    await user.click(within(sidebar).getByText("规划功能"));
-    expect(within(sidebar).getByRole("link", { name: /审批规则/u })).toBeVisible();
+    expect(within(sidebar).getByText("自动采集")).toBeVisible();
+    expect(within(sidebar).getByText("内容生成")).toBeVisible();
+    expect(within(sidebar).getByText("异常策略")).toBeVisible();
+    expect(within(sidebar).queryByText("规划功能")).not.toBeInTheDocument();
     expect(within(sidebar).queryByText("组织资料")).not.toBeInTheDocument();
     expect(within(sidebar).queryByText("实体审计记录")).not.toBeInTheDocument();
     expect(within(sidebar).queryByText("软件订阅")).not.toBeInTheDocument();
@@ -209,7 +207,7 @@ describe("AppShell", () => {
     expect(within(managementPanel).getByText("软件订阅", { exact: true })).toBeVisible();
   });
 
-  it("事实证据深链同时恢复 AI 域、商品上下文和唯一高亮", () => {
+  it("专业深链仍恢复所属顶部域，但不把专业能力重新塞回侧栏", () => {
     renderWithAppProviders(
       <AppShell capabilities={["product:read", "content:edit"]}>
         <div>内容</div>
@@ -220,12 +218,12 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("link", { name: "AI工作台" }),
     ).toHaveAttribute("aria-current", "page");
-    expect(
-      screen.getByRole("link", { name: /事实证据/u }),
-    ).toHaveAttribute("aria-current", "page");
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).queryByText("事实证据")).not.toBeInTheDocument();
+    expect(sidebar.querySelectorAll('a[aria-current="page"]')).toHaveLength(0);
   });
 
-  it("进入规划功能深链时自动展开规划分区但平时保持折叠", () => {
+  it("规划能力深链保持可访问，但首页侧栏仍只显示工作台", () => {
     renderWithAppProviders(
       <AppShell capabilities={[]}>
         <div>内容</div>
@@ -233,11 +231,13 @@ describe("AppShell", () => {
       { route: "/workspace/capabilities/workbench-001" },
     );
 
-    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "今日待办（规划中）" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "首页" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).getByText("工作台")).toBeVisible();
+    expect(within(sidebar).queryByText("今日待办")).not.toBeInTheDocument();
   });
 
   it("管理路由切换为账户与组织管理侧栏而不残留业务侧栏", () => {
@@ -295,22 +295,21 @@ describe("AppShell", () => {
       { route: "/workspace/insights?view=store-operations-072" },
     );
 
-    expect(screen.getByRole("link", { name: /广告与流量/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /营销/u })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: /评价与问答/u })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: /客服/u })).not.toHaveAttribute(
       "aria-current",
     );
   });
 
   it.each([
-    ["/workspace/dashboard", "经营总览"],
-    ["/workspace/insights", "评价与问答"],
-    ["/workspace/orders", "订单中心"],
-    ["/workspace/automation/suggestions", "自动化审批门禁"],
-    ["/workspace/finance", "订单利润"],
-  ])("旧共享深链 %s 仍唯一高亮默认入口", (route, label) => {
+    ["/workspace/dashboard", "工作台"],
+    ["/workspace/insights", "客服"],
+    ["/workspace/orders", "订单"],
+    ["/workspace/finance", "财务"],
+  ])("共享深链 %s 唯一高亮结果入口", (route, label) => {
     renderWithAppProviders(
       <AppShell capabilities={[]}>
         <div>内容</div>
@@ -322,10 +321,29 @@ describe("AppShell", () => {
       .getByRole("navigation", { name: "ERP 主导航" })
       .querySelectorAll('a[aria-current="page"]');
     expect(currentLinks).toHaveLength(1);
-    expect(screen.getByRole("link", { name: new RegExp(label, "u") })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: new RegExp(`^${label}`, "u") })).toHaveAttribute(
       "aria-current",
       "page",
     );
+  });
+
+  it("未进入 27 项的共享专业能力不伪造侧栏高亮", () => {
+    renderWithAppProviders(
+      <AppShell capabilities={[]}>
+        <div>内容</div>
+      </AppShell>,
+      { route: "/workspace/automation/suggestions" },
+    );
+
+    expect(screen.getByRole("link", { name: "AI工作台" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen
+        .getByRole("navigation", { name: "ERP 主导航" })
+        .querySelectorAll('a[aria-current="page"]'),
+    ).toHaveLength(0);
   });
 
   it("共享入口携带额外业务查询参数时仍唯一高亮 view 对应入口", () => {
@@ -343,13 +361,13 @@ describe("AppShell", () => {
       .getByRole("navigation", { name: "ERP 主导航" })
       .querySelectorAll('a[aria-current="page"]');
     expect(currentLinks).toHaveLength(1);
-    expect(screen.getByRole("link", { name: /广告与流量/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /营销/u })).toHaveAttribute(
       "aria-current",
       "page",
     );
   });
 
-  it("带尾斜杠的共享深链仍唯一高亮 view 对应入口", () => {
+  it("未进入 27 项的带尾斜杠专业深链不伪造结果入口高亮", () => {
     renderWithAppProviders(
       <AppShell capabilities={[]}>
         <div>内容</div>
@@ -360,8 +378,8 @@ describe("AppShell", () => {
     const currentLinks = screen
       .getByRole("navigation", { name: "ERP 主导航" })
       .querySelectorAll('a[aria-current="page"]');
-    expect(currentLinks).toHaveLength(1);
-    expect(screen.getByRole("link", { name: /退货与退款/u })).toHaveAttribute(
+    expect(currentLinks).toHaveLength(0);
+    expect(screen.getByRole("link", { name: "运营" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -375,7 +393,7 @@ describe("AppShell", () => {
       { route: "/workspace/content/drafts?productId=product-42" },
     );
 
-    expect(screen.getByRole("link", { name: /多语言文案/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /内容生成/u })).toHaveAttribute(
       "aria-current",
       "page",
     );

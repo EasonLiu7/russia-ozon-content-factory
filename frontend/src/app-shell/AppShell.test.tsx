@@ -5,7 +5,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/app/AppShell";
 
-function renderShell(route = "/workspace/imports", onLogout?: () => void) {
+function renderShell(
+  route = "/workspace/imports",
+  onLogout?: () => void,
+  capabilities: readonly string[] = [
+    "audit:read",
+    "import:create",
+    "member:manage",
+    "product:read",
+    "sku:configure",
+  ],
+) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn(() => ({
@@ -18,13 +28,7 @@ function renderShell(route = "/workspace/imports", onLogout?: () => void) {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <AppShell
-        capabilities={[
-          "audit:read",
-          "import:create",
-          "member:manage",
-          "product:read",
-          "sku:configure",
-        ]}
+        capabilities={capabilities}
         onLogout={onLogout}
       >
         <h1>当前工作内容</h1>
@@ -40,6 +44,46 @@ function LocationProbe() {
 }
 
 describe("final ERP AppShell", () => {
+  it.each([
+    ["/workspace/dashboard", "首页", ["工作台"]],
+    [
+      "/workspace/products/master",
+      "产品",
+      ["选品", "采集", "候选商品", "标准商品", "内容", "定价", "发布"],
+    ],
+    [
+      "/workspace/platform/products",
+      "运营",
+      ["店铺", "在线商品", "订单", "客服", "营销"],
+    ],
+    [
+      "/workspace/fulfillment",
+      "履约",
+      ["供应商", "采购", "库存", "仓库", "物流", "履约"],
+    ],
+    [
+      "/workspace/sourcing/rules",
+      "AI工作台",
+      ["自动采集", "内容生成", "定价", "刊登", "同步", "异常策略"],
+    ],
+    ["/workspace/finance", "数据", ["数据", "财务"]],
+  ])("只展示 %s 所属结果域的截图入口", (route, domain, expectedEntries) => {
+    renderShell(route);
+
+    expect(
+      screen.getByText(domain, { selector: ".gx-sidebar__heading span" }),
+    ).toBeVisible();
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(
+      Array.from(sidebar.querySelectorAll(".gx-nav-item__label")).map(
+        (entry) => entry.textContent,
+      ),
+    ).toEqual(expectedEntries);
+    expect(within(sidebar).queryByText("进阶工具")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("规划功能")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("商品中心")).not.toBeInTheDocument();
+  });
+
   it("把品牌、六个业务结果域和账户管理放在独立头部区域", () => {
     renderShell();
 
@@ -103,32 +147,33 @@ describe("final ERP AppShell", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("heading", { name: "市场与选品" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "内容与 AI" })).not.toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).getByRole("link", { name: /采集/u })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      Array.from(sidebar.querySelectorAll(".gx-nav-item__label")).map(
+        (entry) => entry.textContent,
+      ),
+    ).toEqual(["选品", "采集", "候选商品", "标准商品", "内容", "定价", "发布"]);
   });
 
-  it("shows container, domain, group and entry levels and switches them together", async () => {
+  it("切换顶部结果域时只切换截图批准的侧边栏入口", async () => {
     const user = userEvent.setup();
     renderShell();
 
-    expect(screen.getByRole("heading", { name: "市场与选品" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "货源中心" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "商品中心" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "自有供应链" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "自有商品导入（部分可用）" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "内容与 AI" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("商品中心")).not.toBeInTheDocument();
+    expect(screen.queryByText("货源中心")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "AI工作台" }));
 
-    expect(screen.getByRole("heading", { name: "内容与 AI" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "自动化中心" })).toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
     expect(
-      screen.queryByRole("heading", { name: "市场与选品" }),
-    ).not.toBeInTheDocument();
+      Array.from(sidebar.querySelectorAll(".gx-nav-item__label")).map(
+        (entry) => entry.textContent,
+      ),
+    ).toEqual(["自动采集", "内容生成", "定价", "刊登", "同步", "异常策略"]);
     expect(screen.getByLabelText("当前路由")).toHaveTextContent(
       "/workspace/automation/suggestions",
     );
@@ -141,17 +186,18 @@ describe("final ERP AppShell", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("heading", { name: "订单与售后" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "销售订单" })).toBeInTheDocument();
+    const sidebar = screen.getByRole("navigation", { name: "ERP 主导航" });
+    expect(within(sidebar).getByText("订单")).toBeVisible();
+    expect(within(sidebar).queryByText("订单与售后")).not.toBeInTheDocument();
   });
 
-  it("默认只折叠进阶工具，并在原业务分组直接保留规划入口", () => {
-    renderShell();
+  it("不再生成进阶和规划折叠区，但在结果入口直接显示上线状态", () => {
+    renderShell("/workspace/platform/products");
 
-    expect(screen.getByText(/进阶工具/).closest("details")).not.toHaveAttribute("open");
-    expect(screen.queryByText("规划能力")).not.toBeInTheDocument();
+    expect(screen.queryByText("进阶工具")).not.toBeInTheDocument();
+    expect(screen.queryByText("规划功能")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "关键词 / 类目采集（规划中）" }),
+      screen.getByRole("link", { name: "店铺（规划中）" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("规划中").length).toBeGreaterThan(0);
   });

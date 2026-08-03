@@ -27,9 +27,11 @@ import { resolveAccountManagementSections } from "./accountManagementNavigation"
 import {
   filterOperationalNavigationGroups,
   resolveNavigationItems,
-  type ResolvedNavigationGroup,
-  type ResolvedNavigationItem,
 } from "./navigation";
+import {
+  resolveResultSidebarEntries,
+  type ResolvedResultSidebarEntry,
+} from "./resultSidebarNavigation";
 import { APP_THEME } from "./theme";
 import { navigationAreaForCapability } from "./navigationPresentation";
 
@@ -62,21 +64,36 @@ function workspaceRoute(pathname: string): string {
 }
 
 function isNavigationItemActive(
-  item: ResolvedNavigationItem,
+  item: ResolvedResultSidebarEntry,
   location: string,
 ): boolean {
   if (!item.route) return false;
   const currentRoute = workspaceRoute(location);
+  const owner = capabilityIdForPath(currentRoute);
+  if (
+    owner &&
+    (owner === item.capabilityId || item.activeCapabilityIds?.includes(owner))
+  ) {
+    return true;
+  }
   const currentPath = currentRoute.split(/[?#]/u, 1)[0]?.replace(/\/+$/u, "");
   const itemPath = workspaceRoute(item.route)
     .split(/[?#]/u, 1)[0]
     ?.replace(/\/+$/u, "");
+  const operationalPath = currentPath?.replace(/^\/workspace(?=\/|$)/u, "");
+  if (
+    item.activePathPrefixes?.some(
+      (prefix) =>
+        operationalPath === prefix || operationalPath?.startsWith(`${prefix}/`),
+    )
+  ) {
+    return true;
+  }
   if (currentPath !== itemPath) return false;
-  const owner = capabilityIdForPath(currentRoute);
-  return owner ? owner === item.id : true;
+  return owner ? false : true;
 }
 
-function navigationStatusLabel(item: ResolvedNavigationItem): string | null {
+function navigationStatusLabel(item: ResolvedResultSidebarEntry): string | null {
   if (
     item.availability === "PLANNED" ||
     item.implementationStatus === "NOT_IMPLEMENTED"
@@ -89,112 +106,67 @@ function navigationStatusLabel(item: ResolvedNavigationItem): string | null {
   return null;
 }
 
-function filterGroups(
-  groups: readonly ResolvedNavigationGroup[],
-  predicate: (item: ResolvedNavigationItem) => boolean,
-): ResolvedNavigationGroup[] {
-  return groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(predicate),
-    }))
-    .filter(({ items }) => items.length > 0);
-}
-
-function NavigationGroups({
-  groups,
-  groupHeadingSuffix,
+function ResultSidebarNavigation({
+  entries,
   pathname,
-  showDomainHeadings = true,
 }: {
-  groups: readonly ResolvedNavigationGroup[];
-  groupHeadingSuffix?: string;
+  entries: readonly ResolvedResultSidebarEntry[];
   pathname: string;
-  showDomainHeadings?: boolean;
 }) {
-  const domains = [
-    ...new Map(
-      groups.map((group) => [
-        group.domainId,
-        {
-          id: group.domainId,
-          label: group.domainLabel,
-          groups: groups.filter(
-            (candidate) => candidate.domainId === group.domainId,
-          ),
-        },
-      ]),
-    ).values(),
-  ];
+  return (
+    <nav aria-label="ERP 主导航" className="gx-navigation">
+      <ul className="gx-nav-group__items">
+        {entries.map((item) => {
+          const Icon = item.icon;
+          const status = navigationStatusLabel(item);
+          const accessibleName = status
+            ? `${item.label}（${status}）`
+            : item.label;
 
-  return domains.map((domain) => (
-    <section className="gx-nav-domain" key={domain.id}>
-      {showDomainHeadings ? (
-        <h2 className="gx-nav-domain__label">{domain.label}</h2>
-      ) : null}
-      {domain.groups.map((group) => (
-        <section className="gx-nav-group" key={group.id}>
-          <h3 className="gx-nav-group__label">
-            {groupHeadingSuffix
-              ? `${group.label}（${groupHeadingSuffix}）`
-              : group.label}
-          </h3>
-          <ul className="gx-nav-group__items">
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const status = navigationStatusLabel(item);
-              const accessibleName = status
-                ? `${item.label}（${status}）`
-                : item.label;
+          if (!item.disabled && item.route) {
+            const active = isNavigationItemActive(item, pathname);
+            return (
+              <li key={item.id}>
+                <Link
+                  aria-current={active ? "page" : undefined}
+                  aria-label={accessibleName}
+                  className={cn(
+                    "gx-nav-item",
+                    active && "gx-nav-item--active",
+                  )}
+                  title={accessibleName}
+                  to={item.route}
+                >
+                  <Icon aria-hidden="true" size={18} />
+                  <span className="gx-nav-item__label">{item.label}</span>
+                  {status ? (
+                    <span className="gx-nav-item__status">{status}</span>
+                  ) : null}
+                </Link>
+              </li>
+            );
+          }
 
-              if (!item.disabled && item.route) {
-                const active = isNavigationItemActive(item, pathname);
-                return (
-                  <li key={item.id}>
-                    <Link
-                      aria-current={active ? "page" : undefined}
-                      aria-label={accessibleName}
-                      className={cn(
-                        "gx-nav-item",
-                        active && "gx-nav-item--active",
-                      )}
-                      title={accessibleName}
-                      to={item.route}
-                    >
-                      <Icon aria-hidden="true" size={18} />
-                      <span className="gx-nav-item__label">{item.label}</span>
-                      {status ? (
-                        <span className="gx-nav-item__status">{status}</span>
-                      ) : null}
-                    </Link>
-                  </li>
-                );
-              }
-
-              const reason = item.disabledReason ?? "当前不可用";
-              return (
-                <li key={item.id}>
-                  <button
-                    aria-label={`${item.label}（${status ?? reason}：${reason}）`}
-                    className="gx-nav-item gx-nav-item--disabled"
-                    disabled
-                    title={`${item.label} · ${reason}`}
-                    type="button"
-                  >
-                    <Icon aria-hidden="true" size={18} />
-                    <span className="gx-nav-item__label">{item.label}</span>
-                    <span className="gx-nav-item__status">
-                      {status ?? reason}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </section>
-  ));
+          const reason = item.disabledReason ?? "当前不可用";
+          return (
+            <li key={item.id}>
+              <button
+                aria-label={`${item.label}（${status ?? reason}：${reason}）`}
+                className="gx-nav-item gx-nav-item--disabled"
+                disabled
+                title={`${item.label} · ${reason}`}
+                type="button"
+              >
+                <Icon aria-hidden="true" size={18} />
+                <span className="gx-nav-item__label">{item.label}</span>
+                <span className="gx-nav-item__status">{status ?? reason}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
 }
 
 function ManagementNavigation({
@@ -266,8 +238,6 @@ export function AppShell({
 }: AppShellProps) {
   const narrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const [collapsed, setCollapsed] = useState(narrowViewport);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [plannedOpen, setPlannedOpen] = useState(false);
   const previousNarrowViewport = useRef(narrowViewport);
   const location = useLocation();
   const organization = useOptionalOrganization();
@@ -297,41 +267,9 @@ export function AppShell({
     () => filterOperationalNavigationGroups(resolvedNavigationGroups),
     [resolvedNavigationGroups],
   );
-  const navigationGroups = useMemo(
-    () =>
-      filterGroups(
-        operationalNavigationGroups,
-        (item) => item.navigationAreaId === activeDomain.id,
-      ),
+  const resultSidebarEntries = useMemo(
+    () => resolveResultSidebarEntries(operationalNavigationGroups, activeDomain.id),
     [activeDomain.id, operationalNavigationGroups],
-  );
-  const primaryGroups = useMemo(
-    () =>
-      filterGroups(
-        navigationGroups,
-        (item) =>
-          item.navigationTier === "PRIMARY" &&
-          item.implementationStatus !== "NOT_IMPLEMENTED",
-      ),
-    [navigationGroups],
-  );
-  const advancedGroups = useMemo(
-    () =>
-      filterGroups(
-        navigationGroups,
-        (item) =>
-          item.navigationTier === "ADVANCED" &&
-          item.implementationStatus !== "NOT_IMPLEMENTED",
-      ),
-    [navigationGroups],
-  );
-  const plannedGroups = useMemo(
-    () =>
-      filterGroups(
-        navigationGroups,
-        (item) => item.implementationStatus === "NOT_IMPLEMENTED",
-      ),
-    [navigationGroups],
   );
   const accountManagementSections = useMemo(
     () =>
@@ -351,29 +289,6 @@ export function AppShell({
     previousNarrowViewport.current = narrowViewport;
     setCollapsed(narrowViewport);
   }, [narrowViewport]);
-
-  const advancedCount = advancedGroups.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  );
-  const advancedHasActiveItem = advancedGroups.some((group) =>
-    group.items.some((item) => isNavigationItemActive(item, currentLocation)),
-  );
-  const plannedCount = plannedGroups.reduce(
-    (total, group) => total + group.items.length,
-    0,
-  );
-  const plannedHasActiveItem = plannedGroups.some((group) =>
-    group.items.some((item) => isNavigationItemActive(item, currentLocation)),
-  );
-
-  useEffect(() => {
-    if (advancedHasActiveItem) setAdvancedOpen(true);
-  }, [advancedHasActiveItem]);
-
-  useEffect(() => {
-    if (plannedHasActiveItem) setPlannedOpen(true);
-  }, [plannedHasActiveItem]);
 
   return (
     <StyleProvider layer>
@@ -424,45 +339,10 @@ export function AppShell({
                 sections={accountManagementSections}
               />
             ) : (
-            <nav aria-label="ERP 主导航" className="gx-navigation">
-              <NavigationGroups groups={primaryGroups} pathname={currentLocation} />
-              {advancedCount > 0 ? (
-                <details
-                  className="gx-nav-disclosure"
-                  onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-                  open={advancedOpen}
-                >
-                  <summary aria-label={`进阶工具，${advancedCount} 项`}>
-                    <span>进阶工具</span>
-                    <small>{advancedCount}</small>
-                  </summary>
-                  <NavigationGroups
-                    groups={advancedGroups}
-                    groupHeadingSuffix="进阶"
-                    pathname={currentLocation}
-                    showDomainHeadings={false}
-                  />
-                </details>
-              ) : null}
-              {plannedCount > 0 ? (
-                <details
-                  className="gx-nav-disclosure gx-nav-disclosure--planned"
-                  onToggle={(event) => setPlannedOpen(event.currentTarget.open)}
-                  open={plannedOpen}
-                >
-                  <summary aria-label={`规划功能（${plannedCount} 项）`}>
-                    <span>规划功能</span>
-                    <small>{plannedCount}</small>
-                  </summary>
-                  <NavigationGroups
-                    groups={plannedGroups}
-                    groupHeadingSuffix="规划"
-                    pathname={currentLocation}
-                    showDomainHeadings={false}
-                  />
-                </details>
-              ) : null}
-            </nav>
+              <ResultSidebarNavigation
+                entries={resultSidebarEntries}
+                pathname={currentLocation}
+              />
             )}
           </aside>
 

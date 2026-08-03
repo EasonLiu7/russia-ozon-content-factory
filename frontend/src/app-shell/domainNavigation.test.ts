@@ -38,6 +38,11 @@ describe("domain navigation", () => {
   it.each([
     ["/workspace/imports", "products"],
     ["/o/acme/w/ru-ozon/imports", "products"],
+    ["/workspace/content/review", "products"],
+    ["/workspace/pricing/simulator", "products"],
+    ["/workspace/publication/readiness", "products"],
+    ["/workspace/sourcing/rules", "ai-workbench"],
+    ["/workspace/content/drafts", "ai-workbench"],
     ["/workspace/products/product-42/skus", "products"],
     ["/workspace/products/product-42/facts", "ai-workbench"],
     ["/workspace/automation/suggestions?view=automation-center-114", "ai-workbench"],
@@ -104,7 +109,10 @@ describe("domain navigation", () => {
       ["products", "/o/acme/w/global/products/master"],
       ["operations", "/o/acme/w/global/platform/products"],
       ["fulfillment", "/o/acme/w/global/fulfillment"],
-      ["ai-workbench", "/o/acme/w/global/automation/suggestions?view=automation-center-118"],
+      [
+        "ai-workbench",
+        "/o/acme/w/global/automation/suggestions?view=automation-center-121",
+      ],
       ["data", "/o/acme/w/global/finance?view=finance-settlement-130"],
     ]);
     expect(domainLandingRoute("unknown", "/o/acme/w/global")).toBeUndefined();

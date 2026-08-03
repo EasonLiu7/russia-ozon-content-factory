@@ -19,6 +19,7 @@ import {
   navigationAreaForCapability,
   type OperationalNavigationAreaId,
 } from "@/app/navigationPresentation";
+import { resultSidebarDomainForCapability } from "@/app/resultSidebarNavigation";
 
 export type DomainNavigationStatus = "AVAILABLE" | "BETA" | "PLANNED";
 
@@ -66,7 +67,9 @@ function findDomain(id: string | undefined): DomainNavigationItem | undefined {
 function domainForCapability(
   capabilityId: string,
 ): DomainNavigationItem | undefined {
-  const areaId = navigationAreaForCapability(capabilityId);
+  const areaId =
+    resultSidebarDomainForCapability(capabilityId) ??
+    navigationAreaForCapability(capabilityId);
   return areaId === "management" ? undefined : findDomain(areaId);
 }
 
@@ -164,7 +167,7 @@ export function domainLandingRoute(
     return undefined;
   }
   const landingItem = getNavigationItemById(capabilityId);
-  if (!landingItem?.route || landingItem.navigationTier !== "PRIMARY") {
+  if (!landingItem?.route) {
     return undefined;
   }
   return withRoutePrefix(landingItem.route, routePrefix);

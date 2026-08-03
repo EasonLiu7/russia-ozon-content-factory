@@ -99,7 +99,7 @@ export function ContentReviewPage() {
     <main style={{ padding: 24, width: "100%" }}>
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
         <div>
-          <Text type="secondary">AI工作台 / 内容审核</Text>
+          <Text type="secondary">产品 / 内容</Text>
           <Title level={2} style={{ margin: "6px 0" }}>内容审核与冻结</Title>
           <Paragraph type="secondary">
             质量门禁先检查事实阻塞、必填内容和高风险声明，再由运营人员明确批准或驳回。

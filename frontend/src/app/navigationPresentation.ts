@@ -35,7 +35,7 @@ export const NAVIGATION_AREAS: readonly NavigationArea[] = [
   {
     id: "ai-workbench",
     label: "AI工作台",
-    landingCapabilityIds: ["automation-center-118"],
+    landingCapabilityIds: ["automation-center-121"],
   },
   {
     id: "data",

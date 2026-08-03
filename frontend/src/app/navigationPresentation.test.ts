@@ -37,16 +37,18 @@ describe("navigation presentation contract", () => {
       {
         id: "ai-workbench",
         label: "AI工作台",
-        landingCapabilityIds: ["automation-center-118"],
+        landingCapabilityIds: ["automation-center-121"],
       },
       { id: "data", label: "数据", landingCapabilityIds: ["finance-settlement-130"] },
     ]);
 
     for (const area of NAVIGATION_AREAS) {
       expect(area.landingCapabilityIds).toHaveLength(1);
-      expect(navigationTierForCapability(area.landingCapabilityIds[0] ?? "")).toBe(
-        "PRIMARY",
+      const landing = NAVIGATION_CAPABILITIES.find(
+        ({ id }) => id === area.landingCapabilityIds[0],
       );
+      expect(landing?.route).toBeTruthy();
+      expect(landing?.implementationStatus).not.toBe("NOT_IMPLEMENTED");
     }
   });
 

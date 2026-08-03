@@ -39,5 +39,5 @@ it("智能采集策略归入产品域并保留采集与货源专业分组", asyn
   );
 
   expect(await screen.findByRole("heading", { name: "智能采集策略" })).toBeVisible();
-  expect(screen.getByText("产品 / 采集与货源")).toBeVisible();
+  expect(screen.getByText("AI工作台 / 自动采集")).toBeVisible();
 });

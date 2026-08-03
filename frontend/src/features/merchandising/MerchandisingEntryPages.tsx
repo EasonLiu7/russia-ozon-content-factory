@@ -308,7 +308,7 @@ export function ProfitSimulatorPage() {
     onSuccess: async (settled) => { setBatchResult({ succeeded: settled.filter((item) => item.status === "fulfilled").length, failed: settled.filter((item) => item.status === "rejected").length }); await refresh(); },
   });
   return <Page>
-    <PageHeader eyebrow="运营 / 定价与利润" title="利润模拟" description="采用 Ozon 运营定价工具的双门禁逻辑：目标毛利与最低人民币利润取更高售价，并叠加汇率波动、贴标、包装、物流线路与卢布取整。所有策略和最终售价均可人工调整并保留快照。" />
+    <PageHeader eyebrow="产品 / 定价" title="利润模拟" description="采用 Ozon 运营定价工具的双门禁逻辑：目标毛利与最低人民币利润取更高售价，并叠加汇率波动、贴标、包装、物流线路与卢布取整。所有策略和最终售价均可人工调整并保留快照。" />
     <CapabilityImplementationNotice capabilityId="pricing-profit-059" />
     <WorkflowNavigator current="PRICING" />
     <Flex gap={18} align="start" wrap>
@@ -331,7 +331,7 @@ export function ProfitGatePage() {
   const rows = useMemo(() => (products.data?.items ?? []).flatMap((product) => product.pricing_quotes.map((quote) => ({ product, variant: product.variants.find((item) => item.id === quote.variant_id), quote }))), [products.data]);
   const latest = rows.filter((row, index, all) => all.findIndex((candidate) => candidate.quote.variant_id === row.quote.variant_id) === index);
   return <Page>
-    <PageHeader eyebrow="运营 / 定价与利润" title="价格与利润门禁" description="这里展示每个 SKU 最新一次定价快照的门禁结论，而不是再次提供同一套试算表单。未通过项会明确显示毛利、阈值和阻断代码。" extra={<Button type="primary" onClick={() => navigate(`/o/${organizationSlug}/w/${businessSpaceSlug}/pricing/simulator`)}>新建利润试算</Button>} />
+    <PageHeader eyebrow="产品 / 定价" title="价格与利润门禁" description="这里展示每个 SKU 最新一次定价快照的门禁结论，而不是再次提供同一套试算表单。未通过项会明确显示毛利、阈值和阻断代码。" extra={<Button type="primary" onClick={() => navigate(`/o/${organizationSlug}/w/${businessSpaceSlug}/pricing/simulator`)}>新建利润试算</Button>} />
     <CapabilityImplementationNotice capabilityId="pricing-profit-060" />
     <WorkflowNavigator current="PRICING" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="已定价 SKU" value={latest.length} /></Card><Card style={{ flex: 1 }}><Statistic title="通过门禁" value={latest.filter((row) => row.quote.gate.passed).length} /></Card><Card style={{ flex: 1 }}><Statistic title="低利润阻断" value={latest.filter((row) => !row.quote.gate.passed).length} /></Card></Flex>
@@ -383,7 +383,7 @@ export function ListingReadinessPage() {
   const items = packages.data?.items ?? [];
   const productById = new Map((products.data?.items ?? []).map((item) => [item.id, item]));
   return <Page>
-    <PageHeader eyebrow="运营 / 刊登作业" title="刊登准备池" description="这是待刊登商品包队列。审核、驳回、冻结和过期状态都针对不可变商品包版本，不直接修改标准商品，更不会写入 Ozon。" extra={<Button type="primary" disabled={!products.data?.items.length} onClick={() => setCreateFor(products.data?.items[0] ?? null)}>生成待刊登商品包</Button>} />
+    <PageHeader eyebrow="产品 / 发布" title="刊登准备池" description="这是待刊登商品包队列。审核、驳回、冻结和过期状态都针对不可变商品包版本，不直接修改标准商品，更不会写入 Ozon。" extra={<Button type="primary" disabled={!products.data?.items.length} onClick={() => setCreateFor(products.data?.items[0] ?? null)}>生成待刊登商品包</Button>} />
     <CapabilityImplementationNotice capabilityId="listing-online-products-061" />
     <WorkflowNavigator current="READINESS" />
     <Flex gap={16} wrap><Card style={{ flex: 1 }}><Statistic title="待人工审核" value={items.filter((item) => item.status === "PENDING_REVIEW").length} /></Card><Card style={{ flex: 1 }}><Statistic title="门禁阻断" value={items.filter((item) => item.status === "BLOCKED").length} /></Card><Card style={{ flex: 1 }}><Statistic title="已冻结" value={items.filter((item) => item.status === "FROZEN").length} prefix={<PackageCheck size={18} />} /></Card><Card style={{ flex: 1 }}><Statistic title="已过期" value={items.filter((item) => item.status === "STALE").length} /></Card></Flex>
@@ -412,7 +412,7 @@ export function ListingDryRunPage() {
   const items = packages.data?.items ?? [];
   const productById = new Map((products.data?.items ?? []).map((item) => [item.id, item]));
   return <Page>
-    <PageHeader eyebrow="运营 / 刊登作业" title="刊登校验与 Dry-run" description="选择已经冻结的商品包，预览将要校验的 Ozon 载荷并执行字段级只读校验。结果明确记录外部写接口调用次数，当前必须始终为 0。" />
+    <PageHeader eyebrow="产品 / 发布" title="刊登校验与 Dry-run" description="选择已经冻结的商品包，预览将要校验的 Ozon 载荷并执行字段级只读校验。结果明确记录外部写接口调用次数，当前必须始终为 0。" />
     <CapabilityImplementationNotice capabilityId="listing-online-products-063" />
     <WorkflowNavigator current="DRY_RUN" />
     <Alert type="success" showIcon icon={<ShieldCheck size={18} />} title="生产写入硬门禁已启用 · Ozon 写接口调用 0 次" description="本入口只允许 Ozon 查询与 dry-run；不会创建、更新、发布或删除任何 Ozon 商品。" />
